@@ -1,7 +1,33 @@
 # Tiến độ backend FoodRescue (giai đoạn 3–9)
 
-**Cập nhật:** 2026-11-16 (dừng sau T6.5 theo yêu cầu người dùng; task kế tiếp T7.1)
+**Cập nhật:** 2026-11-29 (bổ sung tiến độ Android ↔ backend bên dưới; bảng task backend giữ snapshot lịch sử 2026-11-16).
 **Nguồn chi tiết:** [roadmap-3-9.md](roadmap-3-9.md) (card từng task), thư mục `docs/specs/<task>/` (Gate A, Gate B, báo cáo).
+
+## Kết nối Android ↔ backend — 2026-11-29
+
+Nhánh `feature/fe-be-integration`, worktree `.claude/worktrees/fe-be-integration`; chưa push/PR/merge. Hướng dẫn cấu hình và kịch bản E2E: [FE-BE-INTEGRATION.md](../../../android/FE-BE-INTEGRATION.md).
+
+| Việc theo bàn giao | Kết quả | Commit |
+|---|---|---|
+| 1. Xác nhận/báo thất bại chuyển khoản hoàn tiền | ✅ Admin ghi mã giao dịch, thời gian, chứng từ; ánh xạ FULFILLED và khoản PENDING đúng | `aa34408` |
+| 2. Tạo bảng đối soát | ✅ Draft/rebuild theo cửa hàng/kỳ; payout PENDING và verify có thời gian/chứng từ; danh sách che số tài khoản | `e039d89` |
+| 3. Thông báo | ✅ Inbox, phân trang, badge, đọc từng mục/đọc tất cả, điều hướng theo vai trò; poll khi foreground | `bae9fe5` |
+| 4. Ảnh bìa hộp | ✅ Coil dùng HTTP client có Bearer/refresh; upload ảnh mẫu hộp và giữ fileId khi sửa; ảnh mặc định khi thiếu/lỗi | `625a0b2` |
+| 5. Khiếu nại xuyên suốt | ✅ Chờ UUID server; giữ draft khi lỗi; bổ sung ảnh; PARTIAL và xác nhận hoàn tiền; hiển thị số được duyệt/số đã hoàn | `e0ea97e` |
+| 6. Hồ sơ owner | ✅ NEEDS_INFO và nộp lại; hiển thị PENDING/APPROVED/REJECTED/CANCELLED của yêu cầu sửa, đề nghị trước/sau, lý do và hủy yêu cầu | `050d7cd` |
+| 7. Tài liệu | ✅ Cập nhật hướng dẫn tích hợp và tiến độ; ghi rõ không có VOID đối soát và danh sách suite E2E | Commit tài liệu nối tiếp |
+
+Kiểm chứng trong phiên tiếp tục:
+
+- `sh ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest` xanh. Tổng 281 ca JVM: 272 pass, 9 E2E opt-in skip, 0 failure/error; `ArchitectureBoundaryTest` xanh.
+- Chạy riêng với backend thật ở `:8081`, Postgres tạm ở `:5441`, `PAYMENT_GATEWAY=fake`: `RemoteNotificationE2ETest`, `RemoteCoverE2ETest`, `RemoteComplaintE2ETest`, `RemoteOwnerE2ETest` đều 1/1 pass, không skip. Mỗi suite dùng dữ liệu mới.
+- `RemoteComplaintTest` kiểm khóa/payload/file upload khi mất phản hồi, bổ sung kiểm tra trạng thái trước khi gửi lại và mô tả server dài hơn giới hạn draft. `ComplaintSubmissionStateTest` kiểm không chuyển trang/xóa draft trước khi server xác nhận.
+- E2E owner bắt được lỗi tên/địa chỉ đề nghị bị biến cục bộ của mapper che khuất; đã sửa receiver rõ ràng và chạy lại xanh.
+- Có `RemoteSettlementE2ETest` cho draft/rebuild/chốt/chi trả; đã xanh ở phiên trước theo bản bàn giao, không chạy lại trong phiên này.
+- Không có emulator: chỉ biên dịch APK instrumentation, chưa chạy UI/kiểm tay trên thiết bị. Các ca E2E trên là JVM/API, không phải thao tác UI.
+- Không đổi `.env`, không chạy `gradlew --stop`, không dùng payOS thật và không sửa repo chính. Thêm dependency Coil 3.3.0. Backend `:8081` và container `fr-fe-e2e-db` được dọn sau kiểm thử; dữ liệu DB dev giữ nguyên.
+
+## Lịch sử backend (snapshot 2026-11-16)
 
 Ký hiệu: ✅ xong (build xanh, đã commit) · 🔄 đang làm · ⬜ chưa làm · ⏸️ tạm dừng / cần người dùng quyết.
 
