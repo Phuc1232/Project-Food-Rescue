@@ -1,0 +1,297 @@
+package com.foodrescue.app.feature.account.data.remote
+
+import com.foodrescue.app.core.common.GeoPoint
+import com.foodrescue.app.core.network.*
+import com.foodrescue.app.feature.account.domain.*
+import com.foodrescue.app.feature.complaint.domain.*
+import com.foodrescue.app.feature.finance.domain.*
+import com.foodrescue.app.feature.menu.domain.StoreMenu
+import com.foodrescue.app.feature.order.data.remote.RemoteCustomerOrderGateway
+import com.foodrescue.app.feature.refund.domain.*
+import com.foodrescue.app.feature.staff.data.remote.StoreOpsApi
+import com.foodrescue.app.feature.staff.data.remote.StoreOpsMapping.toMenuItem
+import com.foodrescue.app.feature.store.data.remote.optional
+import com.foodrescue.app.feature.store.domain.*
+import com.foodrescue.app.feature.surprisebox.domain.OwnerBoxCatalog
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import java.security.MessageDigest
+import java.util.UUID
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
+
+private fun at(value: String?) = parseInstantMillisOrNull(value) ?: 0L
+private fun note(text: String?, fallback: String) = (text?.trim()?.takeIf { it.length >= 10 } ?: fallback).take(500)
+private fun profileOf(sub: com.foodrescue.app.feature.store.data.remote.SubmissionDto, contact: String, email: String): OwnerStoreProfile {
+    val parts = sub.address.split(',').map(String::trim).filter(String::isNotBlank)
+    val hours = sub.openingHours.firstOrNull()
+    return OwnerStoreProfile(sub.storeName, "Tiệm bánh", contact, sub.contactPhone, parts.firstOrNull() ?: sub.address,
+        parts.getOrNull(1) ?: "TP. Hồ Chí Minh", sub.businessDescription.orEmpty(), hours?.opensAt ?: "07:00", hours?.closesAt ?: "21:00",
+        GeoPoint(sub.latitude, sub.longitude, 0f), email)
+}
+
+/** T3.2 partner applications: approve or ask for more information. */
+internal class RemoteStoreApplicationRepository(private val api: AdminApi) : StoreApplicationRepository {
+    override suspend fun applications(): List<StoreApplication> = coroutineScope {
+        apiCall { api.applications() }.content.map { s -> async { map(apiCall { api.application(s.id) }, s.storeId) } }.awaitAll()
+    }
+
+    override suspend fun review(accountKey: String, expectedRevision: Long, action: StoreReviewAction, note: String): StoreApplication {
+        val current = apiCall { api.application(accountKey) }
+        if (current.revision.toLong() != expectedRevision || current.status != "SUBMITTED") throw StaleStoreApplication()
+        val decision = if (action == StoreReviewAction.APPROVED) DecisionDto("APPROVE", note.trim().ifBlank { null })
+            else DecisionDto("REQUEST_INFO", note.trim().ifBlank { "Vui lòng bổ sung thông tin hồ sơ." })
+        val storeId = apiCall { api.applications() }.content.firstOrNull { it.id == accountKey }?.storeId ?: accountKey
+        return try { map(apiCall { api.decideApplication(accountKey, decision) }, storeId) }
+        catch (failure: ApiException) { if (failure.error is ApiError.Conflict) throw StaleStoreApplication() else throw failure }
+    }
+
+    private fun map(d: AdminApplicationDetailDto, storeId: String): StoreApplication {
+        val status = when (d.status) { "APPROVED" -> StoreReviewStatus.APPROVED; "SUBMITTED" -> StoreReviewStatus.PENDING; else -> StoreReviewStatus.CHANGES_REQUIRED }
+        val profile = profileOf(d.submission, d.applicant.displayName, d.applicant.email.orEmpty())
+        val history = buildList {
+            add(StoreReviewEvent(StoreReviewAction.SUBMITTED, at(d.submittedAt), d.applicant.displayName.ifBlank { "Chủ cửa hàng" }, submittedProfile = profile))
+            if (status != StoreReviewStatus.PENDING) add(StoreReviewEvent(if (status == StoreReviewStatus.APPROVED) StoreReviewAction.APPROVED
+                else StoreReviewAction.CHANGES_REQUESTED, maxOf(at(d.reviewedAt), at(d.submittedAt)), "Quản trị viên", d.reviewReason.orEmpty()))
+        }
+        return StoreApplication(d.id, stableIntId(storeId), OwnerStore(profile, status, at(d.submittedAt), d.reviewReason.orEmpty(),
+            revision = d.revision.toLong(), reviewHistory = history))
+    }
+}
+
+/** T3.3/T7.5 store supervision: suspend/reactivate a store, block a sale batch (blocking is permanent on the server). */
+internal class RemoteStoreSupervisionRepository(private val api: AdminApi, private val ops: StoreOpsApi,
+    private val clock: () -> Long = System::currentTimeMillis) : StoreSupervisionRepository {
+    override suspend fun stores(): List<SupervisedStore> = apiCall { api.stores() }.content.filter { it.status != "PENDING_APPROVAL" }.map { s ->
+        SupervisedStore(s.id, stableIntId(s.id), OwnerStore(OwnerStoreProfile(name = s.name, contactName = s.owner.displayName,
+            contactEmail = s.owner.email.orEmpty()), StoreReviewStatus.APPROVED, at(s.createdAt), revision = 0,
+            governance = governance(s.status, null, s.statusChangedAt)))
+    }
+
+    override suspend fun detail(accountKey: String): StoreSupervisionDetail = coroutineScope {
+        val d = apiCall { api.store(accountKey) }
+        val menu = async { runCatching { apiCall { ops.menu(accountKey) }.map { it.toMenuItem() } }.getOrDefault(emptyList()) }
+        val p = d.profile
+        val parts = p.address.split(',').map(String::trim)
+        val hours = p.openingHours.firstOrNull()
+        val entry = SupervisedStore(accountKey, stableIntId(accountKey), OwnerStore(OwnerStoreProfile(p.name, "Tiệm bánh", d.owner.displayName, "",
+            parts.firstOrNull() ?: p.address, parts.getOrNull(1) ?: "TP. Hồ Chí Minh", p.description.orEmpty(), hours?.opensAt ?: "07:00",
+            hours?.closesAt ?: "21:00", GeoPoint(p.latitude, p.longitude, 0f), d.owner.email.orEmpty()), StoreReviewStatus.APPROVED,
+            revision = p.version, governance = governance(p.status, p.statusReason, null)))
+        val count = { key: String -> d.orderCounts?.get(key)?.toString()?.toIntOrNull() ?: 0 }
+        StoreSupervisionDetail(entry, StoreMenu(menu.await()), OwnerBoxCatalog(), emptyList(),
+            d.recentHistory.mapIndexed { i, h -> StoreActivity("h$i", at(h.occurredAt), activityTitle(h.action), h.actorRole) },
+            paidOrders = count("CONFIRMED"), activeHolds = count("PENDING_PAYMENT"), loadedAt = clock())
+    }
+
+    override suspend fun decide(accountKey: String, draft: StoreRestrictionDraft): SupervisedStore {
+        val reason = draft.note.trim()
+        try {
+            when (draft.action) {
+                StoreRestrictionAction.SUSPEND_STORE -> apiCall { api.storeStatus(accountKey, StoreStatusDto("SUSPEND", reason, "CONTINUE_IF_SAFE")) }
+                StoreRestrictionAction.RESTORE_STORE -> apiCall { api.storeStatus(accountKey, StoreStatusDto("REACTIVATE", reason)) }
+                StoreRestrictionAction.STOP_BATCH -> apiCallNoContent { api.blockBatch(checkNotNull(draft.batch).id, ReasonBodyDto(reason)) }
+                StoreRestrictionAction.RELEASE_BATCH -> throw ApiException(ApiError.Conflict("BATCH_BLOCKED_PERMANENTLY",
+                    "Đợt bán đã bị chặn không thể mở lại; cửa hàng cần tạo đợt mới.", null))
+            }
+        } catch (failure: ApiException) { if (failure.error.code == "STALE" || failure.error is ApiError.Conflict && draft.action != StoreRestrictionAction.RELEASE_BATCH) throw StaleStoreSupervision() else throw failure }
+        return stores().first { it.accountKey == accountKey }
+    }
+
+    private fun governance(status: String, reason: String?, changedAt: String?) = StoreGovernance(
+        if (status == "SUSPENDED") listOf(StoreRestrictionEvent("suspended", StoreRestrictionAction.SUSPEND_STORE, null, null,
+            note(reason?.let { "Tạm khóa: $it" }, "Cửa hàng đang bị tạm khóa bởi quản trị viên."), "Quản trị viên", at(changedAt))) else emptyList())
+
+    private fun activityTitle(action: String) = when (action) {
+        "STORE_SUSPENDED" -> "Cửa hàng bị tạm khóa"; "STORE_REACTIVATED" -> "Cửa hàng được mở lại"
+        "STORE_PROFILE_UPDATED" -> "Cập nhật hồ sơ"; "STORE_CHANGE_REQUESTED" -> "Yêu cầu đổi thông tin"
+        "STORE_CHANGE_APPROVED" -> "Duyệt đổi thông tin"; "STORE_CHANGE_REJECTED" -> "Từ chối đổi thông tin"
+        "STAFF_INVITED", "STAFF_ACCOUNT_CREATED", "STAFF_INVITATION_ACCEPTED" -> "Nhân viên mới"; "STAFF_REVOKED" -> "Thu hồi quyền nhân viên"
+        else -> action
+    }
+}
+
+/** T3.5 accounts: lock/unlock (locking revokes sessions; open orders need a plan → 409 OUTSTANDING_WORK). */
+internal class RemoteAccountManagementRepository(private val api: AdminApi) : AccountManagementRepository {
+    private val ids = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private fun keyOf(id: String) = MessageDigest.getInstance("SHA-256").digest(id.toByteArray()).joinToString("") { "%02x".format(it) }.also { ids[it] = id }
+
+    override suspend fun accounts(): List<ManagedAccount> = coroutineScope {
+        apiCall { api.accounts() }.content.map { s -> async { map(apiCall { api.account(s.id) }) } }.awaitAll()
+    }
+
+    override suspend fun decide(key: String, decision: AccountDecision): ManagedAccount {
+        val id = ids[key] ?: throw StaleAccountDecision()
+        val current = map(apiCall { api.account(id) })
+        if (current.protected) throw ProtectedAccount()
+        if (current.record.revision != decision.expectedRevision) throw StaleAccountDecision()
+        val action = if (decision.status == AccountStatus.SUSPENDED) "LOCK" else "UNLOCK"
+        return map(apiCall { api.accountStatus(id, AccountStatusDto(action, decision.reason.trim())) })
+    }
+
+    private fun map(d: AdminAccountDetailDto): ManagedAccount {
+        val a = d.account
+        val events = if (a.status == "LOCKED" || a.status == "DISABLED") listOf(AccountStatusEvent("locked", AccountStatus.SUSPENDED,
+            note(d.statusReason, "Tài khoản đang bị khóa bởi quản trị viên."), "Quản trị viên", at(d.statusChangedAt))) else emptyList()
+        val roles = buildSet {
+            add(AccountRole.CUSTOMER); if ("ADMIN" in a.roles) add(AccountRole.ADMIN)
+            if (d.stores.any { it.relation == "OWNER" }) add(AccountRole.OWNER); if (d.stores.any { it.relation == "STAFF" }) add(AccountRole.STAFF)
+        }
+        return ManagedAccount(AccountRecord(keyOf(a.id), CustomerProfile(a.displayName, a.email), at(a.createdAt), null, events.size.toLong(), events),
+            a.displayName, a.email, "", roles, d.stores.map { s ->
+                AccountRelationship(if (s.relation == "OWNER") AccountRole.OWNER else AccountRole.STAFF, stableIntId(s.storeId), s.storeName,
+                    s.assignmentStatus ?: s.storeStatus, s.permissions)
+            }, pendingOrders = d.outstandingCustomerOrders + d.outstandingStoreOrders)
+    }
+}
+
+/** T8.1 complaint review: request information, reject, resolve, or decide with a refund allocation. */
+internal class RemoteComplaintReviewRepository(private val api: AdminApi, private val orders: RemoteCustomerOrderGateway) : ComplaintReviewRepository {
+    override suspend fun load(): List<ComplaintReviewCase> = coroutineScope {
+        apiCall { api.complaints() }.content.map { s -> async { map(apiCall { api.complaint(s.id) }) } }.awaitAll()
+    }
+
+    override suspend fun review(expected: ComplaintReviewCase, action: ComplaintReviewAction, note: String, refundAmount: Long): ComplaintReviewCase {
+        val id = expected.complaint.id
+        val detail = apiCall { api.complaint(id) }
+        if (complaintStatus(detail.complaint) != expected.complaint.status) throw StaleComplaintReview()
+        val reason = note.trim().ifBlank { "Quyết định của quản trị viên" }
+        val key = UUID.nameUUIDFromBytes("$id:$action:$refundAmount".toByteArray()).toString()
+        val result = when (action) {
+            ComplaintReviewAction.RECEIVED -> apiCall { api.requestInfo(id, NoteDto(reason)) }
+            ComplaintReviewAction.REJECTED -> apiCall { api.decideComplaint(id, key, ComplaintDecisionDto("REJECTED", "NONE", reason)) }
+            ComplaintReviewAction.RESOLVED -> apiCall { api.decideComplaint(id, key, ComplaintDecisionDto("APPROVED", "STORE", reason)) }
+            ComplaintReviewAction.REFUND_REQUESTED -> {
+                val payment = detail.payments.firstOrNull { it.refundableAmount > 0 } ?: throw ChangedComplaintOrder()
+                val outcome = if (refundAmount >= detail.money.verifiedPaid) "APPROVED" else "PARTIAL"
+                apiCall { api.decideComplaint(id, key, ComplaintDecisionDto(outcome, "STORE", reason, listOf(AllocationDto(payment.id, refundAmount)))) }
+            }
+        }
+        return map(result)
+    }
+
+    private fun complaintStatus(c: ComplaintDetailDto) = when (c.status) {
+        "OPEN" -> ComplaintStatus.PENDING
+        "INVESTIGATING", "AWAITING_EVIDENCE" -> ComplaintStatus.IN_REVIEW
+        else -> if (c.outcome == "REJECTED") ComplaintStatus.REJECTED else ComplaintStatus.RESOLVED
+    }
+
+    private fun map(d: AdminComplaintDetailDto): ComplaintReviewCase {
+        val c = d.complaint
+        val order = orders.map(d.order, null, d.money, null)
+        val created = at(c.createdAt)
+        return ComplaintReviewCase(d.order.storeId, CustomerComplaint(c.id,
+            ComplaintOrder(d.order.id, d.order.orderCode, d.order.storeName, order.boxSnapshot?.name ?: "Surprise Box", d.order.quantity, d.order.totalAmount, order.createdAtMillis),
+            reasonOf(c.type), c.description, emptyList(), complaintStatus(c), created, maxOf(created, at(c.resolvedAt), at(c.closedAt)),
+            c.decision ?: c.requestedInfoNote), order,
+            refundableAmount = d.payments.sumOf { it.refundableAmount.roundToLong() })
+    }
+
+    companion object {
+        fun reasonOf(type: String) = when (type) {
+            "FOOD_SAFETY" -> ComplaintReason.FOOD_QUALITY; "BOX_VALUE" -> ComplaintReason.MISSING_ITEMS
+            "PICKUP", "NO_SHOW" -> ComplaintReason.PICKUP_ISSUE; "PAYMENT" -> ComplaintReason.PAYMENT_REFUND; else -> ComplaintReason.OTHER
+        }
+        fun typeOf(reason: ComplaintReason) = when (reason) {
+            ComplaintReason.FOOD_QUALITY -> "FOOD_SAFETY"; ComplaintReason.MISSING_ITEMS -> "BOX_VALUE"
+            ComplaintReason.STORE_UNAVAILABLE, ComplaintReason.PICKUP_ISSUE -> "PICKUP"; ComplaintReason.PAYMENT_REFUND -> "PAYMENT"
+            ComplaintReason.OTHER -> "OTHER"
+        }
+    }
+}
+
+/** T6.5 refunds: approve the amount; the bank transfer is confirmed later with transaction id + evidence (server two-step). */
+internal class RemoteAdminRefundRepository(private val api: AdminApi) : AdminRefundRepository {
+    override suspend fun load(): List<RefundCase> = apiCall { api.refunds() }.content.map(::map)
+
+    override suspend fun decide(expected: RefundCase, approve: Boolean, note: String): RefundCase {
+        if (!approve) throw ApiException(ApiError.Conflict("REFUND_CANNOT_BE_REJECTED",
+            "Nghĩa vụ hoàn tiền không thể từ chối; hãy duyệt số tiền phù hợp.", null))
+        return try { map(apiCall { api.approveRefund(expected.id, RefundApproveDto(expected.amount, note.trim().ifBlank { "Duyệt hoàn tiền" })) }) }
+        catch (failure: ApiException) { if (failure.error is ApiError.Conflict) throw StaleRefund() else throw failure }
+    }
+
+    private fun map(r: RefundRequestDto): RefundCase {
+        val source = when {
+            r.reasonCode?.contains("COMPLAINT") == true -> RefundSource.COMPLAINT
+            r.reasonCode?.contains("NO_SHOW") == true -> RefundSource.NO_SHOW_POLICY
+            else -> RefundSource.STORE_CANCELLATION
+        }
+        val created = at(r.createdAt)
+        val transaction = if (r.status == "PENDING") null else ManagedRefund(r.id, source, r.orderId, r.reason.ifBlank { "Hoàn tiền" }, r.requestedAmount, created,
+            when (r.status) { "APPROVED" -> AdminRefundStatus.PROCESSING; "FULFILLED" -> AdminRefundStatus.COMPLETED; else -> AdminRefundStatus.REJECTED },
+            listOfNotNull(RefundEvent(AdminRefundStatus.PENDING, "Hệ thống", created, r.reason),
+                r.approvedAt?.let { RefundEvent(AdminRefundStatus.PROCESSING, "Quản trị viên", maxOf(created, at(it)), "Đã duyệt số tiền") }))
+        return RefundCase(r.customerName ?: r.orderCode, r.orderId, r.id, source, r.orderId, r.reason.ifBlank { "Hoàn tiền" }, r.requestedAmount, created, null, transaction)
+    }
+}
+
+/** T8.4 settlements: confirm, create a payout (transfer reference), verify or fail it. */
+internal class RemoteAdminSettlementRepository(private val api: AdminApi, private val clock: () -> Long = System::currentTimeMillis) : AdminSettlementRepository {
+    override suspend fun load(): AdminFinanceSnapshot = coroutineScope {
+        val names = async { apiCall { api.stores() }.content.associate { it.id to it.name } }
+        val list = apiCall { api.settlements() }.content
+        val payouts = list.map { s -> async { s.storeId to optional { api.payoutAccount(s.storeId) } } }.awaitAll().toMap()
+        val storeNames = names.await()
+        AdminFinanceSnapshot(list.map { s ->
+            val account = payouts[s.storeId]
+            ManagedSettlement(storeNames[s.storeId] ?: "Cửa hàng", record(s), account?.let { StorePayoutAccount(it.bankCode, it.accountHolderName, it.accountNumberMasked) },
+                if (account == null) setOf(SettlementIssue.BANK) else emptySet())
+        }, loadedAt = clock())
+    }
+
+    override suspend fun decide(expected: ManagedSettlement, decision: SettlementDecision): ManagedSettlement {
+        val id = expected.record.id
+        val detail = apiCall { api.settlement(id) }
+        when (decision.action) {
+            SettlementAction.CONFIRM -> apiCallNoContent { api.confirmSettlement(id) }
+            SettlementAction.START -> {
+                val account = optional { api.payoutAccount(detail.storeId) } ?: throw ApiException(ApiError.Conflict("NO_PAYOUT_ACCOUNT", "Cửa hàng chưa có tài khoản nhận tiền đã xác minh.", null))
+                apiCall { api.createPayout(id, CreatePayoutDto(account.id, account.accountVersion, detail.remainingPayableAmount,
+                    decision.transferReference.trim().ifBlank { throw ApiException(ApiError.Validation("TRANSFER_REFERENCE", "Nhập mã giao dịch chuyển khoản.", null, emptyList())) })) }
+            }
+            SettlementAction.COMPLETE -> apiCall { api.verifyPayout(pendingPayout(detail), NoteDto(decision.reason.trim().ifBlank { "Đã đối chiếu sao kê" })) }
+            SettlementAction.FAIL -> apiCall { api.failPayout(pendingPayout(detail), ReasonBodyDto(decision.reason.trim().ifBlank { "Chuyển khoản thất bại" })) }
+            SettlementAction.VOID -> throw ApiException(ApiError.Conflict("SETTLEMENT_VOID_UNSUPPORTED", "Không hủy được bảng đối soát đã lập.", null))
+        }
+        return load().settlements.first { it.record.id == id }
+    }
+
+    private fun pendingPayout(d: AdminSettlementDetailDto) = d.payouts.lastOrNull { it.status == "PENDING" }?.id
+        ?: throw ApiException(ApiError.Conflict("NO_PENDING_PAYOUT", "Chưa có lệnh chi đang chờ xác nhận.", null))
+
+    private fun record(s: AdminSettlementDto): RevenueSettlement {
+        val start = at(s.periodStartsAt); val end = maxOf(at(s.periodEndsAt), start + 1)
+        return RevenueSettlement(s.id, stableIntId(s.storeId), RevenueWindow(start, end),
+            listOf(SettlementLine(s.id, s.settlementCode.ifBlank { s.id.take(8) }, "Kỳ đối soát", 1, s.payableAmount, 0, 0)),
+            when (s.status) { "DRAFT" -> SettlementStatus.PENDING; "CONFIRMED" -> SettlementStatus.READY; "PAID" -> SettlementStatus.PAID
+                "CANCELLED", "VOID" -> SettlementStatus.VOIDED; else -> SettlementStatus.PROCESSING },
+            updatedAt = parseInstantMillisOrNull(s.confirmedAt))
+    }
+}
+
+/** T4.5 versioned financial policy (commission, no-show retention, dispute window 48 h). */
+internal class RemoteFinancialPolicyRepository(private val api: AdminApi, private val clock: () -> Long = System::currentTimeMillis) : FinancialPolicyRepository {
+    override suspend fun load(): FinancialPolicyBook {
+        val list = apiCall { api.policies() }.sortedBy { it.version }
+        var lastPublished = 0L
+        return FinancialPolicyBook(list.mapIndexed { i, p ->
+            val effective = at(p.effectiveFrom)
+            val published = minOf(effective, maxOf(at(p.createdAt), lastPublished)).also { lastPublished = it }
+            FinancialPolicy(FinancialTerms((i + 1).toLong(), (p.commissionRate * 10_000).roundToInt().coerceIn(0, 10_000),
+                noShowRefundBps = (10_000 - (p.noShowRetentionRate * 10_000).roundToInt()).coerceIn(0, 10_000)),
+                effective, published, p.createdAt.ifBlank { "Hệ thống" }.let { "Quản trị viên" }, note(p.reason, "Chính sách tài chính phiên bản ${p.version}"))
+        })
+    }
+
+    override suspend fun publish(expectedRevision: Long, terms: FinancialTerms, effectiveAt: Long, reason: String): FinancialPolicyBook {
+        val latest = apiCall { api.policies() }.maxByOrNull { it.version } ?: throw StaleFinanceData()
+        if (apiCall { api.policies() }.size.toLong() != expectedRevision) throw StaleFinanceData()
+        val refundPercent = terms.cancellationRefundBps / 100
+        apiCall { api.publishPolicy(PolicyWriteDto(latest.version, terms.commissionBps / 10_000.0, 1 - terms.noShowRefundBps / 10_000.0, 48,
+            latest.cancellationTerms.ifBlank { "Khách được hủy trước giờ nhận ${terms.cancellationMinutes} phút và được hoàn $refundPercent%." },
+            latest.refundTerms.ifBlank { "Khoản hoàn được trả về theo giao dịch chuyển khoản gốc." }, formatInstant(maxOf(effectiveAt, clock())), reason.trim())) }
+        return load()
+    }
+}

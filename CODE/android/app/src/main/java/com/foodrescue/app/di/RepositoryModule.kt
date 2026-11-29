@@ -62,6 +62,7 @@ object RepositoryModule {
     private val ownerApi by lazy { NetworkModule.api<com.foodrescue.app.feature.store.data.remote.OwnerApi>() }
     private val ownerContext by lazy { com.foodrescue.app.feature.store.data.remote.OwnerContext(ownerApi) { remoteSession } }
     private fun uploader(context: Context) = com.foodrescue.app.core.network.FileUploader(context, NetworkModule.api())
+    private val adminApi by lazy { NetworkModule.api<com.foodrescue.app.feature.account.data.remote.AdminApi>() }
     private val staffContext by lazy { com.foodrescue.app.feature.staff.data.remote.RemoteStoreContext(storeOps) { remoteSession } }
 
     internal val authViewModelFactory = viewModelFactory {
@@ -71,11 +72,15 @@ object RepositoryModule {
     }
 
     internal fun adminFinanceViewModelFactory(email: String) = viewModelFactory {
-        initializer { com.foodrescue.app.feature.finance.presentation.AdminFinanceViewModel(createSavedStateHandle(),
+        initializer {
+            if (NetworkModule.useRemoteApi) return@initializer com.foodrescue.app.feature.finance.presentation.AdminFinanceViewModel(createSavedStateHandle(), com.foodrescue.app.feature.account.data.remote.RemoteAdminSettlementRepository(adminApi))
+            com.foodrescue.app.feature.finance.presentation.AdminFinanceViewModel(createSavedStateHandle(),
             com.foodrescue.app.feature.finance.data.LocalAdminSettlementRepository(checkNotNull(this[APPLICATION_KEY]), email)) }
     }
     internal fun financialPolicyViewModelFactory(email: String) = viewModelFactory {
-        initializer { com.foodrescue.app.feature.finance.presentation.FinancialPolicyViewModel(
+        initializer {
+            if (NetworkModule.useRemoteApi) return@initializer com.foodrescue.app.feature.finance.presentation.FinancialPolicyViewModel(com.foodrescue.app.feature.account.data.remote.RemoteFinancialPolicyRepository(adminApi))
+            com.foodrescue.app.feature.finance.presentation.FinancialPolicyViewModel(
             com.foodrescue.app.feature.finance.data.LocalFinancialPolicyRepository(checkNotNull(this[APPLICATION_KEY]), email)) }
     }
     internal val accountAccessViewModelFactory = viewModelFactory {
@@ -87,18 +92,24 @@ object RepositoryModule {
 
     internal fun adminUsersViewModelFactory(email: String) = viewModelFactory {
         initializer {
+            if (NetworkModule.useRemoteApi) return@initializer com.foodrescue.app.feature.account.presentation.AdminUsersViewModel(createSavedStateHandle(), com.foodrescue.app.feature.account.data.remote.RemoteAccountManagementRepository(adminApi))
+           
             com.foodrescue.app.feature.account.presentation.AdminUsersViewModel(createSavedStateHandle(),
                 com.foodrescue.app.feature.account.data.LocalAccountManagementRepository(checkNotNull(this[APPLICATION_KEY]), email))
         }
     }
     internal fun storeSupervisionViewModelFactory(email: String) = viewModelFactory {
         initializer {
+            if (NetworkModule.useRemoteApi) return@initializer com.foodrescue.app.feature.store.presentation.StoreSupervisionViewModel(createSavedStateHandle(), com.foodrescue.app.feature.account.data.remote.RemoteStoreSupervisionRepository(adminApi, storeOps))
+           
             com.foodrescue.app.feature.store.presentation.StoreSupervisionViewModel(createSavedStateHandle(),
                 com.foodrescue.app.feature.store.data.LocalStoreSupervisionRepository(checkNotNull(this[APPLICATION_KEY]), email))
         }
     }
     internal fun adminRefundsViewModelFactory(email: String) = viewModelFactory {
         initializer {
+            if (NetworkModule.useRemoteApi) return@initializer com.foodrescue.app.feature.refund.presentation.AdminRefundsViewModel(createSavedStateHandle(), com.foodrescue.app.feature.account.data.remote.RemoteAdminRefundRepository(adminApi))
+           
             val context = checkNotNull(this[APPLICATION_KEY])
             com.foodrescue.app.feature.refund.presentation.AdminRefundsViewModel(createSavedStateHandle(),
                 com.foodrescue.app.feature.refund.data.LocalAdminRefundRepository(context, email,
@@ -107,6 +118,8 @@ object RepositoryModule {
     }
     internal fun adminComplaintsViewModelFactory(email: String) = viewModelFactory {
         initializer {
+            if (NetworkModule.useRemoteApi) return@initializer com.foodrescue.app.feature.complaint.presentation.AdminComplaintsViewModel(createSavedStateHandle(), com.foodrescue.app.feature.account.data.remote.RemoteComplaintReviewRepository(adminApi, remoteOrders))
+           
             com.foodrescue.app.feature.complaint.presentation.AdminComplaintsViewModel(createSavedStateHandle(),
                 com.foodrescue.app.feature.complaint.data.LocalComplaintReviewRepository(checkNotNull(this[APPLICATION_KEY]), email))
         }
@@ -153,6 +166,10 @@ object RepositoryModule {
 
     internal fun complaintViewModelFactory(email: String) = viewModelFactory {
         initializer {
+            if (NetworkModule.useRemoteApi) return@initializer checkNotNull(this[APPLICATION_KEY]).let { context -> val evidence = LocalEvidenceStore(context, email)
+                ComplaintViewModel(com.foodrescue.app.feature.complaint.data.remote.RemoteComplaintRepository(NetworkModule.api(), uploader(context),
+                    LocalComplaintRepository(context, email, evidence)), evidence) }
+           
             val context = checkNotNull(this[APPLICATION_KEY])
             val evidence = LocalEvidenceStore(context, email)
             ComplaintViewModel(LocalComplaintRepository(context, email, evidence), evidence)
@@ -229,6 +246,8 @@ object RepositoryModule {
     }
     internal fun storeApplicationsViewModelFactory(email: String) = viewModelFactory {
         initializer {
+            if (NetworkModule.useRemoteApi) return@initializer StoreApplicationsViewModel(createSavedStateHandle(), com.foodrescue.app.feature.account.data.remote.RemoteStoreApplicationRepository(adminApi))
+           
             StoreApplicationsViewModel(createSavedStateHandle(),
                 LocalStoreApplicationRepository(checkNotNull(this[APPLICATION_KEY]), email))
         }
