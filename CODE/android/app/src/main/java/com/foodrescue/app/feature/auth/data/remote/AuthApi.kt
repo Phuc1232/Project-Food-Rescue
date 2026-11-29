@@ -18,10 +18,12 @@ internal interface AuthApi {
     @Headers(AuthInterceptor.PUBLIC) @POST("api/v1/auth/reset-password") suspend fun reset(@Body body: ResetDto): Response<Unit>
     @POST("api/v1/auth/logout") suspend fun logout(): Response<Unit>
     @POST("api/v1/auth/logout-all") suspend fun logoutAll(): Response<Unit>
+    @POST("api/v1/auth/change-password") suspend fun changePassword(@Body body: ChangePasswordDto): Response<Unit>
 }
 
 @Serializable internal data class RegisterDto(val email: String, val password: String, val displayName: String)
 @Serializable internal data class CodeDto(val email: String, val code: String)
 @Serializable internal data class EmailDto(val email: String)
 @Serializable internal data class LoginDto(val email: String, val password: String)
+@Serializable internal data class ChangePasswordDto(val currentPassword: String, val newPassword: String)
 @Serializable internal data class ResetDto(val email: String, val code: String, val newPassword: String)

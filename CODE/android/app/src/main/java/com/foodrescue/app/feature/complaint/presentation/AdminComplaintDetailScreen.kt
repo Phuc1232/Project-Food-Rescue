@@ -18,7 +18,7 @@ import com.foodrescue.app.feature.order.presentation.component.HandoverHistory
 
 @Composable
 internal fun AdminComplaintDetailScreen(state: AdminComplaintsState, onBack: () -> Unit, onReceive: () -> Unit,
-    onDecide: (ComplaintReviewAction) -> Unit, onRefresh: () -> Unit, modifier: Modifier = Modifier) {
+    onDecide: (ComplaintReviewAction) -> Unit, onRefresh: () -> Unit, modifier: Modifier = Modifier, onClose: (() -> Unit)? = null) {
     val row = state.selected ?: return
     val complaint = row.complaint
     var section by rememberSaveable(row.key) { mutableIntStateOf(0) }
@@ -26,6 +26,12 @@ internal fun AdminComplaintDetailScreen(state: AdminComplaintsState, onBack: () 
         FoodRescueButton(if (complaint.status == ComplaintStatus.PENDING) "Tiếp nhận khiếu nại" else "Ra quyết định",
             { if (complaint.status == ComplaintStatus.PENDING) onReceive() else onDecide(ComplaintReviewAction.RESOLVED) },
             Modifier.fillMaxWidth(), enabled = !state.busy && state.error == null)
+    }) else if (onClose != null && row.canClose) ({
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Hồ sơ tự đóng khi khoản hoàn cuối cùng được xác nhận chuyển. Chỉ đóng tay khi mọi khoản hoàn đã hoàn tất.",
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            OutlinedButton(onClose, Modifier.fillMaxWidth(), enabled = !state.busy) { Text("Kiểm tra và đóng hồ sơ") }
+        }
     }) else null) {
         ComplaintReviewBadge(complaint)
         Text(complaint.reason.label, style = MaterialTheme.typography.headlineMedium)

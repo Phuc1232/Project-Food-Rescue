@@ -94,7 +94,7 @@ internal class RemoteOwnerStoreRepository(
             contactName = local.profile.contactName.ifBlank { name })
         OwnerStore(merged, status, parseInstantMillisOrNull(application.current.submittedAt),
             application.current.reviewReason.orEmpty(),
-            payout?.let { StorePayoutAccount(it.bankCode, it.accountHolderName, it.accountNumberMasked) },
+            payout?.let { StorePayoutAccount(it.bankCode, it.accountHolderName, it.accountNumberMasked, verified = it.verifiedAt != null) },
             profile?.version ?: application.current.revision.toLong(),
             profileChanges = changes.map { change ->
                 fun StoreChangeValuesDto.values() = StoreChangeValues(this.name, this.address, this.latitude, this.longitude)
@@ -379,7 +379,7 @@ internal class RemoteRevenueRepository(private val api: OwnerApi, private val co
                 when (s.status) { "DRAFT" -> SettlementStatus.PENDING; "CONFIRMED" -> SettlementStatus.READY; "PARTIALLY_PAID", "PAYING" -> SettlementStatus.PROCESSING
                     "PAID" -> SettlementStatus.PAID; "CANCELLED", "VOID" -> SettlementStatus.VOIDED; else -> SettlementStatus.PROCESSING },
                 updatedAt = parseInstantMillisOrNull(s.confirmedAt))
-        }, payout.await()?.let { StorePayoutAccount(it.bankCode, it.accountHolderName, it.accountNumberMasked) },
+        }, payout.await()?.let { StorePayoutAccount(it.bankCode, it.accountHolderName, it.accountNumberMasked, verified = it.verifiedAt != null) },
             entries.firstOrNull()?.commissionBps ?: 1000, clock())
     }
 }

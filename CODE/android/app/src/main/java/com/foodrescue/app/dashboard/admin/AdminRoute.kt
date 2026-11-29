@@ -31,7 +31,8 @@ import com.foodrescue.app.feature.order.presentation.AdminCancellationsViewModel
 internal enum class AdminStoresTab(val label: String) { APPLICATIONS("Xét duyệt"), SUPERVISION("Giám sát"), CHANGES("Đổi thông tin") }
 internal enum class AdminCasesTab(val label: String) { COMPLAINTS("Khiếu nại"), CANCELLATIONS("Yêu cầu hủy") }
 
-internal enum class AdminFinanceTab(val label: String) { REFUNDS("Hoàn tiền"), SETTLEMENTS("Đối soát"), POLICY("Chính sách") }
+internal enum class AdminFinanceTab(val label: String) { STATS("Thống kê"), REFUNDS("Hoàn tiền"), PAYMENTS("Giao dịch"),
+    SETTLEMENTS("Đối soát"), POLICY("Chính sách") }
 
 internal enum class AdminTab(val label: String, val icon: FoodRescueIcon, val available: Boolean = false) {
     OVERVIEW("Tổng quan", FoodRescueIcon.HOME, true), STORES("Cửa hàng", FoodRescueIcon.STORE, true),
@@ -44,7 +45,8 @@ internal fun AdminRoute(email: String, vm: StoreApplicationsViewModel, complaint
     supervision: StoreSupervisionViewModel? = null, users: AdminUsersViewModel? = null,
     settlements: AdminFinanceViewModel? = null, policy: FinancialPolicyViewModel? = null,
     notifications: NotificationsViewModel? = null, cancellations: AdminCancellationsViewModel? = null,
-    storeChanges: StoreChangeReviewViewModel? = null) {
+    storeChanges: StoreChangeReviewViewModel? = null, onChangePassword: (() -> Unit)? = null,
+    statistics: FinanceStatisticsViewModel? = null, payments: AdminPaymentsViewModel? = null) {
     val state = vm.state
     val cases = complaints.state
     val finance = refunds?.state
@@ -68,10 +70,13 @@ internal fun AdminRoute(email: String, vm: StoreApplicationsViewModel, complaint
         if (tab == AdminTab.FINANCE) when (financeTab) {
             AdminFinanceTab.SETTLEMENTS -> settlements?.refresh()
             AdminFinanceTab.POLICY -> policy?.refresh()
+            AdminFinanceTab.STATS -> statistics?.refresh()
+            AdminFinanceTab.PAYMENTS -> payments?.refresh()
             AdminFinanceTab.REFUNDS -> Unit
         }
     } }
     LaunchedEffect(settlementState?.notice) { settlementState?.notice?.let { snackbar.showSnackbar(it); settlements.consumeNotice() } }
+    LaunchedEffect(payments?.state?.notice) { payments?.state?.notice?.let { snackbar.showSnackbar(it); payments.consumeNotice() } }
     LaunchedEffect(policyState?.notice) { policyState?.notice?.let { snackbar.showSnackbar(it); policy.consumeNotice() } }
     SideEffect { window?.let { WindowCompat.getInsetsController(it, it.decorView).apply {
         isAppearanceLightStatusBars = true; isAppearanceLightNavigationBars = true
@@ -135,16 +140,18 @@ internal fun AdminRoute(email: String, vm: StoreApplicationsViewModel, complaint
                 settlements::reason, settlements::reference, settlements::review, settlements::confirm, settlements::dismiss,
                 onTransferredAt = settlements::transferredAt, onEvidence = settlements::evidence)
             settlementState?.selected != null -> AdminSettlementDetailScreen(settlementState, back, settlements::prepare, settlements::refresh,
-                onRebuild = settlements::rebuild)
+                onRebuild = settlements::rebuild, onVerifyAccount = settlements::verifyAccount)
             people?.selected != null && people.draft != null -> AdminUserDecisionScreen(people, back, users::reason,
                 users::review, users::confirm, users::dismiss)
             people?.selected != null -> AdminUserDetailScreen(people, back, users::prepare, users::refresh)
             supervisionState?.draft != null -> StoreRestrictionDecisionScreen(supervisionState, back,
                 supervision::note, supervision::review, supervision::confirm, supervision::dismiss)
-            box != null -> SupervisedPackedBoxScreen(box, detail, back)
-            menuItem != null -> SupervisedMenuItemScreen(menuItem, back)
+            box != null -> SupervisedPackedBoxScreen(box, detail, back, busy = supervisionState.busy, error = supervisionState.error,
+                onBlock = supervision::blockBox)
+            menuItem != null -> SupervisedMenuItemScreen(menuItem, back, audit = detail.priceAudits[menuItem.id])
             supervisionState?.selectedKey != null -> StoreSupervisionDetailScreen(supervisionState, back,
-                supervision::section, supervision::prepare, supervision::openBox, supervision::openMenu, supervision::refresh)
+                supervision::section, supervision::prepare, supervision::openBox, supervision::openMenu, supervision::refresh,
+                onAuditFilter = supervision::auditFilter, onAuditReload = supervision::loadAudit)
             finance?.selected != null && finance.approve != null -> AdminRefundDecisionScreen(finance, back, refunds::note,
                 refunds::review, refunds::confirm, refunds::dismiss)
             finance?.selected != null && finance.transferAction != null -> AdminRefundTransferScreen(finance, back, refunds::bankTransactionId,
@@ -152,7 +159,8 @@ internal fun AdminRoute(email: String, vm: StoreApplicationsViewModel, complaint
             finance?.selected != null -> AdminRefundDetailScreen(finance, back, refunds::prepare, refunds::refresh, onTransfer = refunds::prepareTransfer)
             cases.selected != null && cases.decision != null -> AdminComplaintDecisionScreen(cases, back, complaints::decide,
                 complaints::note, complaints::amount, complaints::prepareConfirmation, complaints::confirm, complaints::dismissConfirmation)
-            cases.selected != null -> AdminComplaintDetailScreen(cases, back, complaints::receive, complaints::decide, complaints::refresh)
+            cases.selected != null -> AdminComplaintDetailScreen(cases, back, complaints::receive, complaints::decide, complaints::refresh,
+                onClose = complaints::close)
             showMap && selected != null -> StoreApplicationMapScreen(selected, { showMap = false })
             state.decision != null && selected != null -> StoreApplicationDecisionScreen(state, vm::note,
                 vm::cancelDecision, vm::prepareConfirmation, vm::confirm, vm::dismissConfirmation)
@@ -201,7 +209,8 @@ internal fun AdminRoute(email: String, vm: StoreApplicationsViewModel, complaint
                     AdminTab.FINANCE -> Column(Modifier.fillMaxSize()) {
                         if (settlements != null && policy != null) FlowRow(Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            AdminFinanceTab.entries.forEach { section -> FilterChip(financeTab == section,
+                            AdminFinanceTab.entries.filter { (it != AdminFinanceTab.STATS || statistics != null) &&
+                                (it != AdminFinanceTab.PAYMENTS || payments != null) }.forEach { section -> FilterChip(financeTab == section,
                                 { financeTab = section }, label = { Text(section.label) }) }
                         }
                         Box(Modifier.weight(1f)) { when (financeTab) {
@@ -211,6 +220,9 @@ internal fun AdminRoute(email: String, vm: StoreApplicationsViewModel, complaint
                                 settlementState, settlements::search, settlements::filter, settlements::open, settlements::refresh,
                                 onCreate = settlements::startDraft)
                             AdminFinanceTab.POLICY -> if (policy != null && policyState != null) FinancialPolicyScreen(policyState, policy::edit, policy::refresh)
+                            AdminFinanceTab.STATS -> if (statistics != null) FinanceStatisticsScreen(statistics.state, statistics::period,
+                                statistics::store, statistics::refresh)
+                            AdminFinanceTab.PAYMENTS -> if (payments != null) AdminPaymentsScreen(payments)
                         } }
                     }
                     AdminTab.USERS -> if (users != null && people != null) AdminUsersScreen(people,
@@ -221,7 +233,10 @@ internal fun AdminRoute(email: String, vm: StoreApplicationsViewModel, complaint
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 110.dp))
     }
     if (showAccount) AlertDialog(onDismissRequest = { showAccount = false }, title = { Text("Quản trị viên") },
-        text = { Text(email) }, confirmButton = { TextButton({ showAccount = false; onLogout() }, enabled = !state.busy && !cases.busy && finance?.busy != true && supervisionState?.busy != true && people?.busy != true && settlementState?.busy != true && policyState?.busy != true) { Text("Đăng xuất") } },
+        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(email)
+            if (onChangePassword != null) TextButton({ showAccount = false; onChangePassword() }) { Text("Đổi mật khẩu") }
+        } }, confirmButton = { TextButton({ showAccount = false; onLogout() }, enabled = !state.busy && !cases.busy && finance?.busy != true && supervisionState?.busy != true && people?.busy != true && settlementState?.busy != true && policyState?.busy != true) { Text("Đăng xuất") } },
         dismissButton = { TextButton({ showAccount = false }) { Text("Đóng") } })
 }
 

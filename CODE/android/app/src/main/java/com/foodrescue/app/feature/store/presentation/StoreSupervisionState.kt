@@ -13,7 +13,10 @@ internal data class StoreSupervisionState(val stores: List<SupervisedStore> = em
     val selectedKey: String? = null, val section: SupervisionSection = SupervisionSection.OVERVIEW,
     val boxId: String? = null, val menuId: String? = null, val draft: StoreRestrictionDraft? = null,
     val attempted: Boolean = false, val confirming: Boolean = false, val error: String? = null,
-    val notice: String? = null) {
+    val notice: String? = null,
+    /** UC-76 (remote): server audit log of the open store with its filter; null until loaded. */
+    val auditFilter: AuditFilter = AuditFilter(), val audit: List<StoreAuditEntry>? = null, val auditLoading: Boolean = false,
+    val auditError: String? = null, val supportsAudit: Boolean = false) {
     val restrictedCount get() = stores.count { it.store.governance.let { g -> g.suspension != null || g.blockedBatches.isNotEmpty() } }
     val visible get() = stores.filter { entry ->
         val restricted = entry.store.governance.let { it.suspension != null || it.blockedBatches.isNotEmpty() }

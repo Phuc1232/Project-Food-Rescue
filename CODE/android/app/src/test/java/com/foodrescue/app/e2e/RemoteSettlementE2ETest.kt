@@ -21,9 +21,6 @@ class RemoteSettlementE2ETest {
         val (put, account) = E2e.raw("PUT", "api/v1/stores/$store/finance/payout-account", owner.token, buildJsonObject {
             put("bankCode", "VCB"); put("accountNumber", "0123456789"); put("accountHolderName", "NGUYEN VAN AN") })
         assertTrue("$put $account", put in 200..201)
-        val active = E2e.raw("GET", "api/v1/admin/finance/stores/$store/payout-accounts", admin.token).second!!.jsonObject["activeAccount"]!!.jsonObject
-        assertEquals(200, E2e.raw("POST", "api/v1/admin/finance/stores/$store/payout-accounts/${active["id"]!!.jsonPrimitive.content}/verify", admin.token,
-            buildJsonObject { put("expectedVersion", active["accountVersion"]!!.jsonPrimitive.int); put("note", "Đã gọi xác minh chủ tài khoản") }).first)
 
         val uploader = E2e.PdfUploader(admin.http.create())
         val repo = RemoteAdminSettlementRepository(admin.http.create(), uploader)
@@ -38,8 +35,14 @@ class RemoteSettlementE2ETest {
         assertTrue(draft.blocking.isEmpty()); assertEquals(listOf(SettlementAction.CONFIRM), draft.actions)
         assertEquals("rebuilding keeps the same draft", draft.record.id, repo.createDraft(store, period).record.id)
 
-        val ready = repo.decide(draft, SettlementDecision(SettlementAction.CONFIRM, "Đã kiểm tra số liệu kỳ"))
-        assertEquals(SettlementStatus.READY, ready.record.status); assertEquals(listOf(SettlementAction.START), ready.actions)
+        val unverified = repo.decide(draft, SettlementDecision(SettlementAction.CONFIRM, "Đã kiểm tra số liệu kỳ"))
+        assertEquals(SettlementStatus.READY, unverified.record.status)
+        // UC-42/UC-82: the account is not verified yet → no payout action until the admin verifies it through the app.
+        assertNull(unverified.payout); assertTrue(SettlementIssue.BANK in unverified.issues)
+        assertEquals("0123456789".takeLast(4), unverified.unverifiedAccount!!.maskedNumber.takeLast(4))
+        assertTrue(unverified.actions.none { it == SettlementAction.START })
+        val ready = repo.verifyPayoutAccount(unverified, "Đã gọi xác minh chủ tài khoản")
+        assertNull(ready.unverifiedAccount); assertEquals(listOf(SettlementAction.START), ready.actions)
         assertNotNull(ready.payout)
         val first = "E2E-PAY-$now"
         val processing = repo.decide(ready, SettlementDecision(SettlementAction.START, "Chuyển khoản kỳ đối soát", first))

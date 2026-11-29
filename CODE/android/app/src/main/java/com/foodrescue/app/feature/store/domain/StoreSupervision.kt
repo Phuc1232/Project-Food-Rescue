@@ -65,10 +65,18 @@ internal data class SupervisedStore(val accountKey: String, val storeId: Int, va
 internal data class StoreActivity(val id: String, val atMillis: Long, val title: String, val detail: String)
 internal data class StoreSupervisionDetail(val entry: SupervisedStore, val menu: StoreMenu,
     val catalog: OwnerBoxCatalog, val boxes: List<PackedBox>, val activity: List<StoreActivity>,
-    val paidOrders: Int, val activeHolds: Int, val loadedAt: Long)
+    val paidOrders: Int, val activeHolds: Int, val loadedAt: Long,
+    /** Remote: UC-75 price audit per menu item id (empty offline). */
+    val priceAudits: Map<String, MenuPriceAudit> = emptyMap())
 
 internal interface StoreSupervisionRepository {
     suspend fun stores(): List<SupervisedStore>
     suspend fun detail(accountKey: String): StoreSupervisionDetail
     suspend fun decide(accountKey: String, draft: StoreRestrictionDraft): SupervisedStore
+    /** UC-78: stop selling one packed box (server only); orders holding it are cancelled/refunded by the server. [key] makes a retry safe. */
+    suspend fun blockBox(accountKey: String, boxId: String, reason: String, key: String): StoreSupervisionDetail =
+        throw UnsupportedOperationException()
+    /** UC-76 (server only): audit log of the store, newest first, filtered on the server by object and period. */
+    suspend fun history(accountKey: String, filter: AuditFilter, nowMillis: Long): List<StoreAuditEntry> = throw UnsupportedOperationException()
+    val supportsAuditLog: Boolean get() = false
 }

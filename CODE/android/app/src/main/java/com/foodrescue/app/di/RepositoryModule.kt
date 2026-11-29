@@ -70,6 +70,22 @@ object RepositoryModule {
     private val adminApi by lazy { NetworkModule.api<com.foodrescue.app.feature.account.data.remote.AdminApi>() }
     private val staffContext by lazy { com.foodrescue.app.feature.staff.data.remote.RemoteStoreContext(storeOps) { remoteSession } }
 
+    internal fun financeStatisticsViewModelFactory() = viewModelFactory {
+        initializer { com.foodrescue.app.feature.finance.presentation.FinanceStatisticsViewModel(
+            com.foodrescue.app.feature.account.data.remote.RemoteFinanceStatisticsRepository(adminApi)) }
+    }
+    internal fun adminPaymentsViewModelFactory() = viewModelFactory {
+        initializer { com.foodrescue.app.feature.finance.presentation.AdminPaymentsViewModel(
+            com.foodrescue.app.feature.account.data.remote.RemoteAdminPaymentRepository(adminApi)) }
+    }
+    internal fun storeEntitlementsViewModelFactory() = viewModelFactory {
+        initializer { com.foodrescue.app.feature.finance.presentation.StoreEntitlementsViewModel(
+            com.foodrescue.app.feature.store.data.remote.RemoteStoreEntitlementRepository(ownerApi, ownerContext)) }
+    }
+    internal fun changePasswordViewModelFactory() = viewModelFactory {
+        initializer { com.foodrescue.app.feature.auth.presentation.ChangePasswordViewModel(authRepository()) }
+    }
+
     /** Remote only: admin queues of cancellation requests and store change requests. */
     internal fun adminCancellationsViewModelFactory() = viewModelFactory {
         initializer { com.foodrescue.app.feature.order.presentation.AdminCancellationsViewModel(

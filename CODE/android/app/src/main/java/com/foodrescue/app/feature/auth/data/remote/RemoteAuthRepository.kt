@@ -11,6 +11,8 @@ import com.foodrescue.app.feature.account.data.remote.ProfileUpdateDto
 import com.foodrescue.app.feature.account.domain.CustomerProfile
 import com.foodrescue.app.feature.auth.domain.AccountSession
 import com.foodrescue.app.feature.auth.domain.AuthRepository
+import com.foodrescue.app.feature.auth.domain.PasswordChangedSignInAgain
+import com.foodrescue.app.feature.auth.domain.WrongCurrentPassword
 import com.foodrescue.app.feature.auth.domain.StoreAccess
 
 internal class RemoteAuthRepository(
@@ -49,6 +51,18 @@ internal class RemoteAuthRepository(
 
     override suspend fun logoutAll() {
         try { apiCallNoContent { auth.logoutAll() } } finally { tokens.clear() }
+    }
+
+    override suspend fun changePassword(email: String, currentPassword: String, newPassword: String): AccountSession {
+        try { apiCallNoContent { auth.changePassword(ChangePasswordDto(currentPassword, newPassword)) } }
+        catch (failure: ApiException) {
+            // 401 after the token refresh retry = the current password did not match (the session itself is still valid).
+            if (failure.error is ApiError.Unauthorized && failure.error.code == "AUTHENTICATION_FAILED") throw WrongCurrentPassword()
+            throw failure
+        }
+        // Every session (including this one) was revoked: sign in again with the new password.
+        return try { login(email, newPassword) }
+        catch (failure: Exception) { tokens.clear(); throw PasswordChangedSignInAgain() }
     }
 
     private suspend fun me() = apiCall { accounts.me() }.toSession()

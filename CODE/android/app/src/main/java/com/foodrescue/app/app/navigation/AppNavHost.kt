@@ -12,6 +12,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -115,6 +118,20 @@ private fun SignedInRoutes(profile: CustomerProfile, session: SessionViewModel, 
     val context = LocalContext.current
     val accounts = remember(context) { RepositoryModule.accountSessionRepository(context) }
     val destination = RoleNavigation.destinationFor(session.role)
+    // Remote only: change password as a full-screen overlay so the role screen underneath keeps its state.
+    var changingPassword by rememberSaveable { mutableStateOf(false) }
+    val onChangePassword: (() -> Unit)? = if (authRepository != null) ({ changingPassword = true }) else null
+    if (changingPassword && authRepository != null) {
+        val passwords: com.foodrescue.app.feature.auth.presentation.ChangePasswordViewModel = viewModel(
+            key = "password:${profile.email.trim().lowercase(Locale.ROOT)}", factory = remember { RepositoryModule.changePasswordViewModelFactory() })
+        val close = { passwords.reset(); changingPassword = false }
+        androidx.compose.ui.window.Dialog(onDismissRequest = { if (!passwords.state.busy) close() },
+            properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+            com.foodrescue.app.feature.auth.presentation.ChangePasswordScreen(passwords.state, { if (!passwords.state.busy) close() },
+                passwords::change, { passwords.submit(profile.email) { updated -> session.refreshRemote(updated); close() } },
+                { close(); signOut() }, Modifier.fillMaxSize())
+        }
+    }
     if (destination == Destinations.CUSTOMER) {
         val discovery: DiscoveryViewModel = viewModel(factory = RepositoryModule.discoveryViewModelFactory)
         val account = profile.email.trim().lowercase(Locale.ROOT)
@@ -158,7 +175,7 @@ private fun SignedInRoutes(profile: CustomerProfile, session: SessionViewModel, 
             onPartner = session::switchToOwner,
             isPartner = session.remote?.let { it.ownedStore != null } ?: RepositoryModule.isStoreOwner(context, account),
             onStaff = if (session.isStaffIdentity) session::switchToStaff else null, notifications = notifications,
-            invitations = invitations,
+            invitations = invitations, onChangePassword = onChangePassword,
             // Accepting makes the assignment ACTIVE: re-read /accounts/me so the staff role appears without signing in again.
             onInvitationAccepted = { authRepository?.currentSession()?.let(session::signInRemote) })
     } else if (destination == Destinations.OWNER) {
@@ -175,6 +192,8 @@ private fun SignedInRoutes(profile: CustomerProfile, session: SessionViewModel, 
         val employees: EmployeeViewModel = viewModel(key = "owner.employees:$account", factory = employeesFactory)
         val revenueFactory = remember(account) { RepositoryModule.revenueViewModelFactory(account) }
         val revenue: RevenueViewModel = viewModel(key = "owner.revenue:$account", factory = revenueFactory)
+        val entitlements = if (authRepository != null) viewModel<com.foodrescue.app.feature.finance.presentation.StoreEntitlementsViewModel>(
+            key = "owner.entitlements:$account", factory = remember(account) { RepositoryModule.storeEntitlementsViewModelFactory() }) else null
         val ownerLifecycle = LocalLifecycleOwner.current
         LaunchedEffect(boxes, orders, ownerLifecycle) {
             ownerLifecycle.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -191,7 +210,7 @@ private fun SignedInRoutes(profile: CustomerProfile, session: SessionViewModel, 
         DisposableEffect(store, menu, boxes, orders, employees, revenue) {
             onDispose { store.clearTransient(); menu.clearTransient(); boxes.clearTransient(); orders.clear(); employees.clear(); revenue.clear() }
         }
-        OwnerRoute(account, store,
+        OwnerRoute(account, store, onChangePassword = onChangePassword,
             notifications = notifications, onOpenOrder = orders::open,
             locationSource = remember(context) { RepositoryModule.locationSource(context) },
             onCustomer = { store.clearTransient(); menu.clearTransient(); boxes.clearTransient(); orders.clear(); employees.clear(); revenue.clear(); session.switchToCustomer() },
@@ -202,7 +221,8 @@ private fun SignedInRoutes(profile: CustomerProfile, session: SessionViewModel, 
             ordersContent = { name -> OwnerOrdersRoute(name, orders) },
             ordersFullscreen = orders.state.page != OwnerOrderPage.LIST,
             employeesContent = { name, back -> EmployeeRoute(name, employees, back) },
-            revenueContent = { name, payout -> RevenueRoute(name, revenue, store.state.banks, payout) },
+            revenueContent = { name, payout -> com.foodrescue.app.dashboard.owner.OwnerRevenueTabs(entitlements) {
+                RevenueRoute(name, revenue, store.state.banks, payout) } },
             revenueFullscreen = revenue.state.page != RevenuePage.OVERVIEW,
             summary = OwnerOverviewUiState(sold = orders.state.paidToday.sumOf { it.quantity },
                 available = boxes.state.available, awaitingPickup = orders.state.count(OwnerOrderFilter.AWAITING_PICKUP),
@@ -230,16 +250,21 @@ private fun SignedInRoutes(profile: CustomerProfile, session: SessionViewModel, 
             viewModel(key = "admin.policy:$account", factory = policyFactory)
         val cancellations = if (authRepository != null) viewModel<com.foodrescue.app.feature.order.presentation.AdminCancellationsViewModel>(
             key = "admin.cancellations:$account", factory = remember(account) { RepositoryModule.adminCancellationsViewModelFactory() }) else null
+        val statistics = if (authRepository != null) viewModel<com.foodrescue.app.feature.finance.presentation.FinanceStatisticsViewModel>(
+            key = "admin.statistics:$account", factory = remember(account) { RepositoryModule.financeStatisticsViewModelFactory() }) else null
+        val payments = if (authRepository != null) viewModel<com.foodrescue.app.feature.finance.presentation.AdminPaymentsViewModel>(
+            key = "admin.payments:$account", factory = remember(account) { RepositoryModule.adminPaymentsViewModelFactory() }) else null
         val storeChanges = if (authRepository != null) viewModel<com.foodrescue.app.feature.store.presentation.StoreChangeReviewViewModel>(
             key = "admin.storeChanges:$account", factory = remember(account) { RepositoryModule.storeChangeReviewViewModelFactory() }) else null
         DisposableEffect(applications, complaints, refunds, supervision, users, finance, policy, cancellations, storeChanges) {
             onDispose { applications.clear(); complaints.clear(); refunds.clear(); supervision.clear(); users.clear(); finance.clear(); policy.clear()
-                cancellations?.clear(); storeChanges?.clear() }
+                cancellations?.clear(); storeChanges?.clear(); statistics?.clear(); payments?.clear() }
         }
         AdminRoute(account, applications, complaints,
             { applications.clear(); complaints.clear(); refunds.clear(); supervision.clear(); users.clear(); finance.clear(); policy.clear()
                 cancellations?.clear(); storeChanges?.clear(); signOut() },
-            modifier, refunds, supervision, users, finance, policy, notifications, cancellations, storeChanges)
+            modifier, refunds, supervision, users, finance, policy, notifications, cancellations, storeChanges, onChangePassword,
+            statistics, payments)
     } else if (destination == Destinations.STAFF) {
         val account = profile.email.trim().lowercase(Locale.ROOT)
         val factory = remember(account) { RepositoryModule.staffPackingViewModelFactory(account) }
@@ -254,6 +279,7 @@ private fun SignedInRoutes(profile: CustomerProfile, session: SessionViewModel, 
             onDispose { staff.clear(); handover.clear(); condition.clear(); noShow.clear() }
         }
         StaffRoute(staff, handover, condition, noShow, { staff.clear(); handover.clear(); condition.clear(); noShow.clear(); session.switchToCustomer() },
-            { staff.clear(); handover.clear(); condition.clear(); noShow.clear(); signOut() }, modifier, notifications)
+            { staff.clear(); handover.clear(); condition.clear(); noShow.clear(); signOut() }, modifier, notifications,
+            onChangePassword = onChangePassword)
     }
 }

@@ -79,6 +79,7 @@ internal class RemoteStoreSupervisionRepository(private val api: AdminApi, priva
     override suspend fun detail(accountKey: String): StoreSupervisionDetail = coroutineScope {
         val d = apiCall { api.store(accountKey) }
         val menu = async { runCatching { apiCall { ops.menu(accountKey) }.map { it.toMenuItem() } }.getOrDefault(emptyList()) }
+        val audits = async { runCatching { priceAudits(accountKey) }.getOrDefault(emptyMap()) }
         val p = d.profile
         val parts = p.address.split(',').map(String::trim)
         val hours = p.openingHours.firstOrNull()
@@ -95,7 +96,7 @@ internal class RemoteStoreSupervisionRepository(private val api: AdminApi, priva
         val supervised = entry.copy(store = entry.store.copy(governance = StoreGovernance(blocked + entry.store.governance.events)))
         StoreSupervisionDetail(supervised, StoreMenu(menu.await()), OwnerBoxCatalog(batches = batches.map { it.second }), boxes,
             d.recentHistory.mapIndexed { i, h -> StoreActivity("h$i", at(h.occurredAt), activityTitle(h.action), h.actorRole) },
-            paidOrders = count("CONFIRMED"), activeHolds = count("PENDING_PAYMENT"), loadedAt = clock())
+            paidOrders = count("CONFIRMED"), activeHolds = count("PENDING_PAYMENT"), loadedAt = clock(), priceAudits = audits.await())
     }
 
     /**
@@ -126,6 +127,36 @@ internal class RemoteStoreSupervisionRepository(private val api: AdminApi, priva
             }
         } catch (failure: ApiException) { if (failure.error.code == "STALE" || failure.error is ApiError.Conflict && draft.action != StoreRestrictionAction.RELEASE_BATCH) throw StaleStoreSupervision() else throw failure }
         return stores().first { it.accountKey == accountKey }
+    }
+
+    override suspend fun blockBox(accountKey: String, boxId: String, reason: String, key: String): StoreSupervisionDetail {
+        try { apiCall { api.blockBox(boxId, key, BoxBlockDto(reason.trim().take(2000))) } }
+        catch (failure: ApiException) { if (failure.error is ApiError.Conflict) throw StaleStoreSupervision() else throw failure }
+        return detail(accountKey)
+    }
+
+    override val supportsAuditLog: Boolean get() = true
+
+    override suspend fun history(accountKey: String, filter: AuditFilter, nowMillis: Long): List<StoreAuditEntry> {
+        val from = filter.period.days?.let { formatInstant(nowMillis - it * 86_400_000L) }
+        val actor = filter.actor.trim().lowercase()
+        return allPages(maxPages = 5, key = AuditLogDto::id) { api.auditLogs(accountKey, filter.target.entityType, from, page = it) }
+            .map { StoreAuditEntry(it.id, at(it.occurredAt), it.action, it.entityType,
+                it.actorDisplayName ?: it.actorLoginIdentifier ?: "Hệ thống", it.actorRole) }
+            .filter { actor.isEmpty() || actor in it.actorName.lowercase() }
+            .sortedByDescending { it.atMillis }
+    }
+
+    /** UC-75: price history and packed-box price snapshots of every menu item of the store. */
+    private suspend fun priceAudits(store: String): Map<String, MenuPriceAudit> {
+        val items = mutableListOf<MenuItemPriceAuditDto>()
+        var page = 0
+        do { val next = apiCall { api.menuPriceAudit(store, page) }.items; items += next.content; page++ } while (!next.isLast && page < 5)
+        return items.associate { a -> a.item.id to MenuPriceAudit(a.item.id,
+            a.priceHistory.map { MenuPriceChange(it.previousPrice, it.newPrice, at(it.changedAt), it.changedByDisplayName.ifBlank { "Cửa hàng" }, it.reason) }
+                .sortedByDescending { it.atMillis },
+            a.packedBoxPriceSummary.map { PackedPrice(it.unitPriceSnapshot, it.boxCount, it.totalQuantity, at(it.lastPackedAt),
+                it.differsFromCurrentListedPrice, it.priceDeltaFromCurrentListedPrice) }, a.hasPackedPriceMismatch) }
     }
 
     private companion object { const val BOX_BATCHES = 10 }
@@ -206,6 +237,16 @@ internal class RemoteComplaintReviewRepository(private val api: AdminApi, privat
             }
         }
         return map(result)
+    }
+
+    override suspend fun close(expected: ComplaintReviewCase): ComplaintReviewCase = try {
+        map(apiCall { api.closeComplaint(expected.complaint.id) })
+    } catch (failure: ApiException) {
+        when {
+            failure.error.code == "REFUND_PENDING" -> throw ComplaintRefundPending()
+            failure.error is ApiError.Conflict -> throw StaleComplaintReview()
+            else -> throw failure
+        }
     }
 
     private fun complaintStatus(c: ComplaintDetailDto) = when (c.status) {
@@ -332,7 +373,7 @@ internal class RemoteAdminSettlementRepository(private val api: AdminApi, privat
         val names = async { allStores(api).associate { it.id to it.name } }
         val list = allPages(key = AdminSettlementDto::id) { api.settlements(page = it) }
         val details = list.map { s -> async { apiCall { api.settlement(s.id) } } }
-        val payouts = list.map { it.storeId }.distinct().map { id -> async { id to account(id) } }.awaitAll().toMap()
+        val payouts = list.map { it.storeId }.distinct().map { id -> async { id to accounts(id) } }.awaitAll().toMap()
         val storeNames = names.await()
         AdminFinanceSnapshot(details.awaitAll().map { d -> managed(d, storeNames[d.storeId] ?: "Cửa hàng", payouts[d.storeId]) }, loadedAt = clock())
     }
@@ -342,7 +383,7 @@ internal class RemoteAdminSettlementRepository(private val api: AdminApi, privat
 
     override suspend fun createDraft(storeId: String, period: RevenueWindow): ManagedSettlement = coroutineScope {
         val name = async { runCatching { apiCall { api.store(storeId) }.profile.name }.getOrDefault("Cửa hàng") }
-        val account = async { account(storeId) }
+        val account = async { accounts(storeId) }
         val detail = try { apiCall { api.draftSettlement(SettlementDraftDto(storeId, formatInstant(period.start), formatInstant(period.endExclusive))) } }
         catch (failure: ApiException) {
             if (failure.error is ApiError.Conflict && failure.error.serverMessage.contains("overlap", true)) throw SettlementPeriodConflict() else throw failure
@@ -378,9 +419,21 @@ internal class RemoteAdminSettlementRepository(private val api: AdminApi, privat
         return load().settlements.first { it.record.id == id }
     }
 
-    /** Current verified account, masked (listing does not reveal the number, so it is not audited). */
-    private suspend fun account(storeId: String): MaskedPayoutAccountDto? =
-        optional { api.payoutAccounts(storeId) }?.activeAccount?.takeIf { it.verifiedAt != null }
+    override suspend fun verifyPayoutAccount(expected: ManagedSettlement, note: String): ManagedSettlement {
+        val storeId = checkNotNull(expected.serverStoreId)
+        val pending = expected.unverifiedAccount ?: throw StaleFinanceData()
+        try {
+            apiCall { api.verifyPayoutAccount(storeId, pending.id, VerifyPayoutAccountDto(pending.version, note.trim().take(2000).ifBlank { null })) }
+        } catch (failure: ApiException) {
+            // 409: the owner saved a newer account version (or it was superseded) → show it again before verifying.
+            if (failure.error is ApiError.Conflict) throw StaleFinanceData() else throw failure
+        }
+        return load().settlements.first { it.key == expected.key }
+    }
+
+    /** Active account, masked (listing does not reveal the number, so it is not audited): verified or waiting for verification. */
+    private suspend fun accounts(storeId: String): MaskedPayoutAccountDto? =
+        optional { api.payoutAccounts(storeId) }?.activeAccount?.takeIf { it.effectiveUntil == null }
 
     private fun pendingPayout(d: AdminSettlementDetailDto) = d.payouts.lastOrNull { it.status == "PENDING" }?.id
         ?: throw ApiException(ApiError.Conflict("NO_PENDING_PAYOUT", "Chưa có lệnh chi đang chờ xác nhận.", null))
@@ -395,7 +448,10 @@ internal class RemoteAdminSettlementRepository(private val api: AdminApi, privat
         }
     }
 
-    internal fun managed(d: AdminSettlementDetailDto, storeName: String, account: MaskedPayoutAccountDto?): ManagedSettlement {
+    internal fun managed(d: AdminSettlementDetailDto, storeName: String, active: MaskedPayoutAccountDto?): ManagedSettlement {
+        val account = active?.takeIf { it.verifiedAt != null }
+        val unverified = active?.takeIf { it.verifiedAt == null }?.let {
+            UnverifiedPayoutAccount(it.id, it.accountVersion, it.bankCode, it.accountHolderName, it.accountNumberMasked) }
         val status = status(d)
         val start = at(d.periodStartsAt); val end = maxOf(at(d.periodEndsAt), start + 1)
         val confirmed = parseInstantMillisOrNull(d.confirmedAt)
@@ -427,7 +483,8 @@ internal class RemoteAdminSettlementRepository(private val api: AdminApi, privat
         }
         fun hold(h: HeldItemDto) = SettlementHold(h.orderId, holdLabel(h.reason), h.amount, h.detail)
         return ManagedSettlement(storeName, record, account?.let { StorePayoutAccount(it.bankCode, it.accountHolderName, it.accountNumberMasked) },
-            issues, serverStoreId = d.storeId, held = d.heldItems.map(::hold), blocking = d.unresolvedExceptions.map(::hold))
+            issues, serverStoreId = d.storeId, held = d.heldItems.map(::hold), blocking = d.unresolvedExceptions.map(::hold),
+            unverifiedAccount = unverified)
     }
 
     companion object {

@@ -30,7 +30,20 @@ internal interface AuthRepository {
     suspend fun updateDisplayName(name: String, version: Long): AccountSession
     suspend fun logout()
     suspend fun logoutAll()
+    /**
+     * Changes the password of the signed-in account. The server ends every session (all devices), so the repository
+     * signs in again with the new password and returns the new session. Throws [WrongCurrentPassword] when the current
+     * password is wrong and [PasswordChangedSignInAgain] when the change succeeded but signing in again did not.
+     */
+    suspend fun changePassword(email: String, currentPassword: String, newPassword: String): AccountSession =
+        throw UnsupportedOperationException()
 }
+
+internal class WrongCurrentPassword : IllegalArgumentException()
+internal class PasswordChangedSignInAgain : IllegalStateException()
+
+/** Server policy: 12..128 Unicode code points. */
+internal fun validNewPassword(value: String) = value.codePointCount(0, value.length) in MIN_PASSWORD_LENGTH..MAX_PASSWORD_LENGTH
 
 /** Server password policy (RegisterRequest/ResetPasswordRequest): 12..128 code points. */
 internal const val MIN_PASSWORD_LENGTH = 12

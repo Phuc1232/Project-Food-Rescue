@@ -45,6 +45,9 @@ internal fun PayoutAccountCard(account: StorePayoutAccount, banks: List<PayoutBa
             }
             BankLogo(banks.findBank(account.bank))
         }
+        if (account.verified == false) Text("Chờ quản trị viên xác minh · chưa dùng để chi trả cho tới khi được xác minh",
+            style = MaterialTheme.typography.bodySmall, color = Color(0xFFFFE08A))
+        else if (account.verified == true) Text("Đã được quản trị viên xác minh", style = MaterialTheme.typography.bodySmall, color = Color(0xFFCCE2D7))
     }
 }
 

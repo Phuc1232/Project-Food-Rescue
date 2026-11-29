@@ -27,7 +27,9 @@ internal data class OwnerStoreProfile(
         opensAt = opensAt.trim(), closesAt = closesAt.trim(), contactEmail = contactEmail.trim())
 }
 
-internal data class StorePayoutAccount(val bank: String = "", val holder: String = "", val number: String = "") {
+internal data class StorePayoutAccount(val bank: String = "", val holder: String = "", val number: String = "",
+    /** Remote: false while the administrator has not verified this version (payouts wait); null when unknown (offline). */
+    val verified: Boolean? = null) {
     val maskedNumber: String get() = if (number.length > 4) "•••• " + number.takeLast(4) else "••••"
     fun normalized() = copy(bank = bank.trim(), holder = holder.trim().uppercase(java.util.Locale.ROOT), number = number.trim())
 }

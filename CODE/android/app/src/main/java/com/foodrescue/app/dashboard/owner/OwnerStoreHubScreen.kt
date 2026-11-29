@@ -15,7 +15,7 @@ import com.foodrescue.app.feature.store.presentation.component.*
 @Composable
 internal fun OwnerStoreHubScreen(store: OwnerStore, email: String, onProfile: () -> Unit, onReview: () -> Unit,
     onPayout: () -> Unit, onStaff: () -> Unit, onCustomer: () -> Unit, onLogout: () -> Unit, modifier: Modifier = Modifier,
-    onMenu: () -> Unit = {}) {
+    onMenu: () -> Unit = {}, onChangePassword: (() -> Unit)? = null) {
     var confirmLogout by rememberSaveable { mutableStateOf(false) }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         Text("Cửa hàng", style = MaterialTheme.typography.headlineLarge)
@@ -38,6 +38,7 @@ internal fun OwnerStoreHubScreen(store: OwnerStore, email: String, onProfile: ()
         FoodRescueCard {
             StoreValue("Email đăng nhập", email)
             OutlinedButton(onClick = onCustomer, modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)) { Text("Khám phá với tư cách khách hàng") }
+            if (onChangePassword != null) TextButton(onClick = onChangePassword, modifier = Modifier.fillMaxWidth()) { Text("Đổi mật khẩu") }
             TextButton(onClick = { confirmLogout = true }, modifier = Modifier.fillMaxWidth()) { Text("Đăng xuất", color = MaterialTheme.colorScheme.error) }
         }
     }

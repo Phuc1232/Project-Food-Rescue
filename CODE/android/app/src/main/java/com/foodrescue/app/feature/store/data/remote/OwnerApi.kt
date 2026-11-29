@@ -50,6 +50,8 @@ internal interface OwnerApi {
     @PUT("api/v1/stores/{s}/staff/{a}/permissions") suspend fun permissions(@Path("s") store: String, @Path("a") assignment: String, @Body body: PermissionsDto): StaffMemberDto
     @POST("api/v1/stores/{s}/staff/{a}/revoke") suspend fun revoke(@Path("s") store: String, @Path("a") assignment: String, @Body body: ReasonDto): StaffMemberDto
 
+    @GET("api/v1/stores/{s}/finance/entitlements") suspend fun entitlements(@Path("s") store: String, @Query("status") status: String,
+        @Query("from") from: String?, @Query("page") page: Int = 0, @Query("size") size: Int = MAX_PAGE_SIZE): EntitlementReportDto
     @GET("api/v1/stores/{s}/finance/revenue") suspend fun revenue(@Path("s") store: String, @Query("size") size: Int = 100): RevenueReportDto
     @GET("api/v1/stores/{s}/finance/settlements") suspend fun settlements(@Path("s") store: String, @Query("page") page: Int = 0, @Query("size") size: Int = MAX_PAGE_SIZE): PageDto<SettlementSummaryDto>
 }
@@ -118,6 +120,15 @@ internal interface OwnerApi {
     @Serializable(with = MoneySerializer::class) val storeAdjustmentAmount: Long = 0, @Serializable(with = MoneySerializer::class) val netStoreRevenueAmount: Long = 0)
 @Serializable internal data class RevenueSummaryDto(val completedOrderCount: Int = 0, @Serializable(with = MoneySerializer::class) val grossSalesAmount: Long = 0,
     @Serializable(with = MoneySerializer::class) val netCommissionAmount: Long = 0, @Serializable(with = MoneySerializer::class) val netStoreRevenueAmount: Long = 0)
+@Serializable internal data class EntitlementSummaryDto(
+    @Serializable(with = MoneySerializer::class) val salesPayableEligibleAmount: Long = 0, @Serializable(with = MoneySerializer::class) val noShowCompensationEligibleAmount: Long = 0,
+    @Serializable(with = MoneySerializer::class) val totalEligibleToSettleAmount: Long = 0, @Serializable(with = MoneySerializer::class) val heldNoShowAmount: Long = 0,
+    @Serializable(with = MoneySerializer::class) val heldDisputedSalesAmount: Long = 0, @Serializable(with = MoneySerializer::class) val totalHeldAmount: Long = 0,
+    @Serializable(with = MoneySerializer::class) val forfeitedNoShowAmount: Long = 0)
+@Serializable internal data class EntitlementItemDto(val ledgerEntryId: String, val orderCode: String = "", val type: String = "",
+    @Serializable(with = MoneySerializer::class) val grossAmount: Long = 0, @Serializable(with = MoneySerializer::class) val adjustmentAmount: Long = 0,
+    @Serializable(with = MoneySerializer::class) val netAmount: Long = 0, val eligibilityStatus: String = "", val holdReason: String? = null, val occurredAt: String)
+@Serializable internal data class EntitlementReportDto(val summary: EntitlementSummaryDto = EntitlementSummaryDto(), val items: PageDto<EntitlementItemDto> = PageDto())
 @Serializable internal data class RevenueReportDto(val summary: RevenueSummaryDto = RevenueSummaryDto(), val orders: PageDto<RevenueItemDto> = PageDto())
 @Serializable internal data class SettlementSummaryDto(val id: String, val settlementCode: String = "", val periodStartsAt: String, val periodEndsAt: String,
     val status: String, @Serializable(with = MoneySerializer::class) val totalAmount: Long = 0, @Serializable(with = MoneySerializer::class) val payableAmount: Long = 0,
