@@ -52,6 +52,17 @@ internal object E2e {
         }
     }
 
+    /** A valid 1x1 PNG fixture for protected covers and complaint image evidence. */
+    class ImageUploader(private val api: FileApi) : FileUploading {
+        var count = 0; private set
+        val bytes: ByteArray = java.util.Base64.getDecoder().decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j1xoAAAAASUVORK5CYII=")
+        override suspend fun upload(uri: String, fallbackName: String): StoredFileDto {
+            count++
+            return apiCall { api.upload(MultipartBody.Part.createFormData("file", "$fallbackName.png", bytes.toRequestBody("image/png".toMediaType()))) }
+        }
+    }
+
     fun sql(query: String): String = ProcessBuilder("docker", "exec", "fr-fe-e2e-db", "psql", "-U", "e2e", "-d", "foodrescue_e2e", "-tAc", query)
         .redirectErrorStream(true).start().let { p -> p.inputStream.bufferedReader().readText().also { check(p.waitFor() == 0) { it } } }.trim()
 

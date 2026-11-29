@@ -13,6 +13,7 @@ internal data class OwnerBoxesUiState(
     val fields: Set<BoxField> = emptySet(), val error: String? = null, val message: String? = null,
     val confirmDiscard: Boolean = false, val pendingAction: BatchAction? = null, val toggleTemplateId: String? = null,
     val calculator: BoxValueCalculatorState = BoxValueCalculatorState(),
+    val supportsCover: Boolean = false,
 ) {
     val selected: SaleBatch? get() = catalog.batches.firstOrNull { it.id == selectedId }
     val editedBatch: SaleBatch? get() = catalog.batches.firstOrNull { it.id == batchDraft.id }
@@ -40,6 +41,7 @@ internal val BatchAction.label: String get() = when (this) {
 }
 internal val BoxField.message: String get() = when (this) {
     BoxField.NAME -> "Nhập tên hộp từ 2 đến 80 ký tự."
+    BoxField.COVER -> "Chọn ảnh JPEG, PNG hoặc WebP hợp lệ, tối đa 10 MB."
     BoxField.DUPLICATE -> "Tên mẫu hộp này đã tồn tại."
     BoxField.DESCRIPTION -> "Nhập mô tả từ 10 đến 500 ký tự."
     BoxField.ALLERGENS -> "Nhập thành phần gây dị ứng hoặc ghi rõ nếu chưa xác định (2–250 ký tự)."

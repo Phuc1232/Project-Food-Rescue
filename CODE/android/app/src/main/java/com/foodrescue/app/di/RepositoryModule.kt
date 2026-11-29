@@ -212,7 +212,7 @@ object RepositoryModule {
         initializer {
             val context = checkNotNull(this[APPLICATION_KEY])
             val owner = LocalOwnerStoreRepository(context, email)
-            if (NetworkModule.useRemoteApi) return@initializer OwnerBoxesViewModel(createSavedStateHandle(), com.foodrescue.app.feature.store.data.remote.RemoteOwnerBoxRepository(ownerApi, storeOps, ownerContext),
+            if (NetworkModule.useRemoteApi) return@initializer OwnerBoxesViewModel(createSavedStateHandle(), com.foodrescue.app.feature.store.data.remote.RemoteOwnerBoxRepository(ownerApi, storeOps, ownerContext, uploader(context)),
                 com.foodrescue.app.feature.store.data.remote.RemoteMenuRepository(ownerApi, storeOps, ownerContext, uploader(context)))
             OwnerBoxesViewModel(createSavedStateHandle(), LocalOwnerBoxRepository(context, email, owner, LocalOrderLedger(context),
                 LocalPublicStoreRepository(context).register(LocalOrderLedger.accountKey(email))),

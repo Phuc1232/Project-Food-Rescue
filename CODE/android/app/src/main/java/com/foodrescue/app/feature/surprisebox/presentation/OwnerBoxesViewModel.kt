@@ -21,6 +21,7 @@ internal class OwnerBoxesViewModel(private val saved: SavedStateHandle, private 
     private val clock: () -> Long = System::currentTimeMillis) : ViewModel() {
     private var valueJob: Job? = null
     var state by mutableStateOf(OwnerBoxesUiState(
+        supportsCover = repository.supportsCover,
         page = enumValue<OwnerBoxPage>(saved["boxes.page"]) ?: OwnerBoxPage.LIST,
         section = enumValue<OwnerBoxSection>(saved["boxes.section"]) ?: OwnerBoxSection.BATCHES,
         selectedId = saved["boxes.selected"], query = saved["boxes.query"] ?: "",
@@ -218,7 +219,7 @@ internal class OwnerBoxesViewModel(private val saved: SavedStateHandle, private 
         if (state.busy) return
         valueJob?.cancel(); valueJob = null
         saved.keys().filter { it.startsWith("boxes.") }.forEach { saved.remove<Any>(it) }
-        state = OwnerBoxesUiState()
+        state = OwnerBoxesUiState(supportsCover = repository.supportsCover)
     }
     private fun navigate(page: OwnerBoxPage) {
         state = state.copy(page = page, fields = emptySet(), error = null, pendingAction = null, toggleTemplateId = null)
@@ -239,13 +240,14 @@ internal class OwnerBoxesViewModel(private val saved: SavedStateHandle, private 
         }
     }
     private fun rememberTemplate() { with(state.templateDraft) {
-        saved["boxes.template"] = arrayListOf(id.orEmpty(), name, category.name, description, allergens, minimumValue, price)
+        saved["boxes.template"] = arrayListOf(id.orEmpty(), name, category.name, description, allergens, minimumValue, price,
+            coverFileId.orEmpty(), coverUri.orEmpty())
     } }
     private fun restoreTemplate(): BoxTemplateDraft {
         val values = saved.get<ArrayList<String>>("boxes.template") ?: return BoxTemplateDraft()
-        if (values.size != 7) return BoxTemplateDraft()
+        if (values.size !in listOf(7, 9)) return BoxTemplateDraft()
         return BoxTemplateDraft(values[0].ifEmpty { null }, values[1], enumValue<BoxCategory>(values[2]) ?: BoxCategory.BAKERY,
-            values[3], values[4], values[5], values[6])
+            values[3], values[4], values[5], values[6], values.getOrNull(7)?.ifBlank { null }, values.getOrNull(8)?.ifBlank { null })
     }
     private fun rememberBatch(key: String, draft: SaleBatchDraft) { with(draft) {
         saved[key] = arrayListOf(id.orEmpty(), templateId, quantity, salesStart.toString(), salesEnd.toString(), pickupStart.toString(), pickupEnd.toString())

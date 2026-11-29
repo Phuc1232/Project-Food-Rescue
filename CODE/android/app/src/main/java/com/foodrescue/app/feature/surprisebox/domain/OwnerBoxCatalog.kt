@@ -3,17 +3,19 @@ package com.foodrescue.app.feature.surprisebox.domain
 internal enum class BatchControl { DRAFT, PUBLISHED, PAUSED, ENDED }
 internal enum class BatchStatus { DRAFT, SCHEDULED, SELLING, PAUSED, SOLD_OUT, ENDED }
 internal enum class BatchAction { PUBLISH, PAUSE, RESUME, END }
-internal enum class BoxField { NAME, DUPLICATE, DESCRIPTION, ALLERGENS, PRICE, VALUE, TEMPLATE, QUANTITY, SALES, PICKUP, LOCKED }
+internal enum class BoxField { NAME, DUPLICATE, DESCRIPTION, ALLERGENS, PRICE, VALUE, TEMPLATE, QUANTITY, SALES, PICKUP, LOCKED, COVER }
 
 internal data class BoxTemplate(
     val id: String, val name: String, val category: BoxCategory, val description: String,
     val allergens: String, val minimumValue: Long, val price: Long, val active: Boolean = true,
+    val coverFileId: String? = null,
 )
 internal data class BoxTemplateDraft(
     val id: String? = null, val name: String = "", val category: BoxCategory = BoxCategory.BAKERY,
     val description: String = "", val allergens: String = "", val minimumValue: String = "", val price: String = "",
+    val coverFileId: String? = null, val coverUri: String? = null,
 )
-internal fun BoxTemplate.toDraft() = BoxTemplateDraft(id, name, category, description, allergens, minimumValue.toString(), price.toString())
+internal fun BoxTemplate.toDraft() = BoxTemplateDraft(id, name, category, description, allergens, minimumValue.toString(), price.toString(), coverFileId)
 
 /** Commercial snapshot is immutable after creation; stock counters are supplied by order integration. */
 internal data class SaleBatch(
@@ -35,6 +37,7 @@ internal fun SaleBatch.toDraft() = SaleBatchDraft(id, template.id, quantity.toSt
 internal data class OwnerBoxCatalog(val templates: List<BoxTemplate> = emptyList(), val batches: List<SaleBatch> = emptyList())
 internal class BoxValidationException(val fields: Set<BoxField>) : IllegalArgumentException()
 internal interface OwnerBoxRepository {
+    val supportsCover: Boolean get() = false
     suspend fun load(): OwnerBoxCatalog
     suspend fun saveTemplate(draft: BoxTemplateDraft): OwnerBoxCatalog
     suspend fun setTemplateActive(id: String, active: Boolean): OwnerBoxCatalog

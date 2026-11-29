@@ -194,7 +194,9 @@ internal class RemoteMenuRepository(private val api: OwnerApi, private val ops: 
 }
 
 /** T4.2/T4.3 templates and sale batches. The server has no batch size: boxes are packed into a batch (T4.4). */
-internal class RemoteOwnerBoxRepository(private val api: OwnerApi, private val ops: StoreOpsApi, private val context: OwnerContext) : OwnerBoxRepository {
+internal class RemoteOwnerBoxRepository(private val api: OwnerApi, private val ops: StoreOpsApi, private val context: OwnerContext,
+    private val files: FileUploading? = null) : OwnerBoxRepository {
+    override val supportsCover: Boolean get() = files != null
     private val templateVersions = mutableMapOf<String, Long>()
     private val batchVersions = mutableMapOf<String, Long>()
 
@@ -207,7 +209,7 @@ internal class RemoteOwnerBoxRepository(private val api: OwnerApi, private val o
         val rawBatches = raw.await()
         synchronized(batchVersions) { rawBatches.forEach { batchVersions[it.id] = it.version } }
         OwnerBoxCatalog(templates.map { BoxTemplate(it.id, it.name, OwnerMapping.boxCategory(it.categoryCode), it.description, it.safetyWarnings,
-            it.defaultMinimumValue, it.defaultSellingPrice, it.active) },
+            it.defaultMinimumValue, it.defaultSellingPrice, it.active, it.coverFileId) },
             ops.storeBatches(store, forPacking = false, categories = categories))
     }
 
@@ -215,8 +217,16 @@ internal class RemoteOwnerBoxRepository(private val api: OwnerApi, private val o
         val store = context.requireStore()
         val price = OwnerMapping.amount(draft.price) ?: throw BoxValidationException(setOf(BoxField.PRICE))
         val value = OwnerMapping.amount(draft.minimumValue) ?: throw BoxValidationException(setOf(BoxField.VALUE))
+        val cover = draft.coverUri?.let { uri ->
+            val uploader = checkNotNull(files) { "Cover uploader is not configured" }
+            try { uploader.upload(uri, "box-cover").id }
+            catch (failure: ApiException) {
+                if (failure.error is ApiError.Validation) throw BoxValidationException(setOf(BoxField.COVER))
+                throw failure
+            }
+        } ?: draft.coverFileId
         val body = BoxTemplateWriteDto(null, draft.name.trim(), OwnerMapping.boxCategoryCode(draft.category), draft.description.trim(),
-            draft.allergens.trim().ifBlank { "Không có cảnh báo đặc biệt" }, price, value)
+            draft.allergens.trim().ifBlank { "Không có cảnh báo đặc biệt" }, price, value, cover)
         try {
             val id = draft.id
             if (id == null) apiCall { api.createTemplate(store, body) } else apiCall { api.updateTemplate(store, id, body.copy(version = templateVersions[id] ?: 0)) }
@@ -252,6 +262,7 @@ internal class RemoteOwnerBoxRepository(private val api: OwnerApi, private val o
         if (fields.isEmpty()) return failure
         return BoxValidationException(buildSet {
             if ("name" in fields) add(BoxField.NAME); if ("description" in fields) add(BoxField.DESCRIPTION)
+            if ("coverFileId" in fields) add(BoxField.COVER)
             if ("safetyWarnings" in fields) add(BoxField.ALLERGENS); if (fields.any { it.contains("SellingPrice", true) }) add(BoxField.PRICE)
             if (fields.any { it.contains("MinimumValue", true) }) add(BoxField.VALUE); if ("templateId" in fields) add(BoxField.TEMPLATE)
             if ("orderDeadline" in fields) add(BoxField.SALES); if (fields.any { it.startsWith("pickup") }) add(BoxField.PICKUP)

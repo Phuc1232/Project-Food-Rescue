@@ -82,6 +82,7 @@ internal class RemoteCatalogRepository(
             storeId = storeKey, pickupEndHour = hourOf(end), batchId = batchId,
             salesStartMillis = 0, salesEndMillis = parseInstantMillis(orderDeadline),
             pickupStartMillis = start, pickupEndMillis = end,
+            coverPath = if (hasCover) "api/v1/surprise-boxes/$batchId/cover" else null,
         )
     }
 

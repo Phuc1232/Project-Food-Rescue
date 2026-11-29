@@ -94,7 +94,7 @@ internal class RemoteCustomerOrderGateway(
                 view.safetyWarnings, RemoteCatalogRepository.CITY, -1, RemoteCatalogRepository.hourOf(start),
                 RemoteCatalogRepository.initials(view.storeName),
                 known?.location,
-                stableIntId(view.storeId), RemoteCatalogRepository.hourOf(end), view.batchId, 0, start, start, end),
+                stableIntId(view.storeId), RemoteCatalogRepository.hourOf(end), view.batchId, 0, start, start, end, known?.coverPath),
             noShow = if (view.status == "NO_SHOW") NoShowReceipt("server-${view.id}", emptyList(), view.statusReason.orEmpty().take(500),
                 "store", "Cửa hàng", maxOf(changed, end)) else null,
             financialTerms = FinancialTerms(version = view.policy.version,

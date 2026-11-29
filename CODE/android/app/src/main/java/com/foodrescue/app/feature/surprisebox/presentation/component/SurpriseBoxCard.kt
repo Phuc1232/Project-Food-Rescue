@@ -26,6 +26,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.foodrescue.app.R
+import coil3.compose.AsyncImage
+import com.foodrescue.app.core.network.ApiImage
 
 internal fun categoryPhoto(category: BoxCategory) = when (category) {
     BoxCategory.BAKERY -> R.drawable.welcome_bakery
@@ -74,6 +76,8 @@ internal fun SurpriseBoxCard(box: CatalogBox, modifier: Modifier = Modifier, onC
 internal fun CatalogPhoto(box: CatalogBox, modifier: Modifier = Modifier, showCount: Boolean = false) {
     Box(modifier) {
         Image(painterResource(box.photo()), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        box.coverPath?.let { path -> AsyncImage(ApiImage(path), "Ảnh bìa ${box.name}", Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop) }
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = .4f)), startY = 100f)))
         if (showCount) Surface(Modifier.align(Alignment.TopStart).padding(12.dp), color = Color.White, shape = RoundedCornerShape(50)) {
             Text(if (box.isAvailable) "Còn ${box.remaining} hộp" else "Đã hết hộp", Modifier.padding(horizontal = 10.dp, vertical = 5.dp), fontSize = 10.sp, lineHeight = 15.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary)

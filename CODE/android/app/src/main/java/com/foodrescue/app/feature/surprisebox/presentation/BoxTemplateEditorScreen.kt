@@ -10,17 +10,43 @@ import com.foodrescue.app.core.designsystem.component.*
 import com.foodrescue.app.feature.store.presentation.component.StoreErrorMessage
 import com.foodrescue.app.feature.surprisebox.domain.*
 import com.foodrescue.app.feature.surprisebox.presentation.component.BoxChoice
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.dp
+import android.content.Intent
+import coil3.compose.AsyncImage
+import com.foodrescue.app.core.network.ApiImage
 
 @Composable
 internal fun BoxTemplateEditorScreen(state: OwnerBoxesUiState, onBack: () -> Unit, onEdit: (BoxTemplateDraft) -> Unit,
     onSave: () -> Unit, onCalculateValue: () -> Unit, modifier: Modifier = Modifier) {
     val draft = state.templateDraft
+    val context = LocalContext.current
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            onEdit(draft.copy(coverUri = uri.toString()))
+        }
+    }
     fun error(field: BoxField) = field.message.takeIf { field in state.fields }
     FoodRescuePage(if (draft.id == null) "Tạo mẫu hộp" else "Chỉnh sửa mẫu hộp", onBack, modifier, footer = {
         FoodRescueButton(if (state.busy) "Đang lưu…" else "Lưu mẫu hộp", onSave, Modifier.fillMaxWidth(), enabled = !state.busy)
     }) {
         Text("Một bất ngờ thật ngon", style = MaterialTheme.typography.headlineMedium)
         StoreErrorMessage(state.error)
+        if (state.supportsCover) {
+            Text("Ảnh bìa hộp", style = MaterialTheme.typography.titleMedium)
+            val image = draft.coverUri ?: draft.coverFileId?.let { ApiImage("api/v1/files/$it/content") }
+            if (image != null) AsyncImage(image, "Ảnh bìa mẫu hộp", Modifier.fillMaxWidth().height(180.dp), contentScale = ContentScale.Crop)
+            OutlinedButton({ picker.launch(arrayOf("image/jpeg", "image/png", "image/webp")) }, enabled = !state.busy) {
+                Text(if (image == null) "Chọn ảnh bìa" else "Đổi ảnh bìa")
+            }
+            if (draft.coverUri != null) TextButton({ onEdit(draft.copy(coverUri = null)) }, enabled = !state.busy) { Text("Bỏ ảnh mới chọn") }
+            Text(error(BoxField.COVER) ?: "JPEG, PNG hoặc WebP, tối đa 10 MB.",
+                color = if (BoxField.COVER in state.fields) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         FoodRescueTextField("Tên mẫu hộp", draft.name, { onEdit(draft.copy(name = it)) }, enabled = !state.busy,
             placeholder = "Ví dụ: Hộp bánh cuối ngày", error = error(BoxField.NAME) ?: error(BoxField.DUPLICATE))
         BoxChoice("Nhóm thực phẩm", draft.category, BoxCategory.entries, { it.label }, { onEdit(draft.copy(category = it)) }, enabled = !state.busy)

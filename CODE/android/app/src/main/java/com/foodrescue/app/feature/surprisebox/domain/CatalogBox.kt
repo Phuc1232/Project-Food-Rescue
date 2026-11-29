@@ -24,6 +24,7 @@ data class CatalogBox(
     val salesEndMillis: Long? = null,
     val pickupStartMillis: Long? = null,
     val pickupEndMillis: Long? = null,
+    val coverPath: String? = null,
 ) {
     val isAvailable: Boolean get() = remaining > 0
 }

@@ -84,10 +84,11 @@ internal interface OwnerApi {
 
 @Serializable internal data class BoxTemplateDto(val id: String, val name: String, val categoryCode: String, val description: String = "",
     val safetyWarnings: String = "", @Serializable(with = MoneySerializer::class) val defaultSellingPrice: Long,
-    @Serializable(with = MoneySerializer::class) val defaultMinimumValue: Long, val active: Boolean = true, val version: Long = 0)
+    @Serializable(with = MoneySerializer::class) val defaultMinimumValue: Long, val active: Boolean = true, val version: Long = 0,
+    val coverFileId: String? = null)
 @Serializable internal data class BoxTemplateWriteDto(val version: Long? = null, val name: String, val categoryCode: String, val description: String,
     val safetyWarnings: String, @Serializable(with = MoneySerializer::class) val defaultSellingPrice: Long,
-    @Serializable(with = MoneySerializer::class) val defaultMinimumValue: Long)
+    @Serializable(with = MoneySerializer::class) val defaultMinimumValue: Long, val coverFileId: String? = null)
 @Serializable internal data class TemplateStatusDto(val version: Long, val active: Boolean, val reason: String)
 @Serializable internal data class SaleBatchWriteDto(val version: Long? = null, val templateId: String? = null, val orderDeadline: String,
     val pickupStartsAt: String, val pickupEndsAt: String)

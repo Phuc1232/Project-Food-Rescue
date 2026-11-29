@@ -47,6 +47,8 @@ android {
 }
 
 dependencies {
+    implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
     coreLibraryDesugaring(libs.desugar.jdk.libs)
     implementation(libs.retrofit)
     implementation(libs.retrofit.kotlinx.serialization)

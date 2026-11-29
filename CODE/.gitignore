@@ -16,6 +16,7 @@ local.properties
 /android/**/build/
 /android/.idea/
 .gradle/
+.kotlin/
 build/
 .idea/
 *.iml
