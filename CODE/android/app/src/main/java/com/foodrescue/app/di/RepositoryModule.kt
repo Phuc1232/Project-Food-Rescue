@@ -56,6 +56,11 @@ object RepositoryModule {
     internal fun authRepository(): com.foodrescue.app.feature.auth.domain.AuthRepository =
         com.foodrescue.app.feature.auth.data.remote.RemoteAuthRepository(NetworkModule.api(), NetworkModule.api(), NetworkModule.tokenStore)
 
+    /** Server session of the signed-in account (set by AppNavHost in remote mode); store adapters read it. */
+    @Volatile internal var remoteSession: com.foodrescue.app.feature.auth.domain.AccountSession? = null
+    private val storeOps by lazy { NetworkModule.api<com.foodrescue.app.feature.staff.data.remote.StoreOpsApi>() }
+    private val staffContext by lazy { com.foodrescue.app.feature.staff.data.remote.RemoteStoreContext(storeOps) { remoteSession } }
+
     internal val authViewModelFactory = viewModelFactory {
         initializer {
             com.foodrescue.app.feature.auth.presentation.AuthViewModel(if (NetworkModule.useRemoteApi) authRepository() else null)
@@ -223,25 +228,25 @@ object RepositoryModule {
     internal fun staffPackingViewModelFactory(email: String) = viewModelFactory {
         initializer {
             val context = checkNotNull(this[APPLICATION_KEY])
-            StaffPackingViewModel(createSavedStateHandle(), LocalStaffPackingRepository(context, email, LocalEmployeeDirectory(context)))
+            StaffPackingViewModel(createSavedStateHandle(), if (NetworkModule.useRemoteApi) com.foodrescue.app.feature.staff.data.remote.RemoteStaffPackingRepository(storeOps, staffContext) else LocalStaffPackingRepository(context, email, LocalEmployeeDirectory(context)))
         }
     }
     internal fun staffHandoverViewModelFactory(email: String) = viewModelFactory {
         initializer {
             val context = checkNotNull(this[APPLICATION_KEY])
-            StaffHandoverViewModel(createSavedStateHandle(), LocalStaffHandoverRepository(context, email, LocalEmployeeDirectory(context)))
+            StaffHandoverViewModel(createSavedStateHandle(), if (NetworkModule.useRemoteApi) com.foodrescue.app.feature.staff.data.remote.RemoteStaffHandoverRepository(storeOps, staffContext) else LocalStaffHandoverRepository(context, email, LocalEmployeeDirectory(context)))
         }
     }
     internal fun staffBoxConditionViewModelFactory(email: String) = viewModelFactory {
         initializer {
             val context = checkNotNull(this[APPLICATION_KEY])
-            StaffBoxConditionViewModel(createSavedStateHandle(), LocalStaffBoxConditionRepository(context, email, LocalEmployeeDirectory(context)))
+            StaffBoxConditionViewModel(createSavedStateHandle(), if (NetworkModule.useRemoteApi) com.foodrescue.app.feature.staff.data.remote.RemoteStaffBoxConditionRepository(storeOps, staffContext) else LocalStaffBoxConditionRepository(context, email, LocalEmployeeDirectory(context)))
         }
     }
     internal fun staffNoShowViewModelFactory(email: String) = viewModelFactory {
         initializer {
             val context = checkNotNull(this[APPLICATION_KEY])
-            StaffNoShowViewModel(createSavedStateHandle(), LocalStaffNoShowRepository(context, email, LocalEmployeeDirectory(context)))
+            StaffNoShowViewModel(createSavedStateHandle(), if (NetworkModule.useRemoteApi) com.foodrescue.app.feature.staff.data.remote.RemoteStaffNoShowRepository(storeOps, staffContext) else LocalStaffNoShowRepository(context, email, LocalEmployeeDirectory(context)))
         }
     }
 

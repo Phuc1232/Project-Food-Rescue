@@ -32,7 +32,8 @@ internal fun HandoverDraft.handoverIssues(access: StaffAccess?, order: BoxReserv
     if (requestId.isBlank()) add(HandoverIssue.REQUEST)
     if (order == null || order.id != orderId) { add(HandoverIssue.ORDER); return@buildSet }
     addAll(order.handoverAvailability(access, now))
-    if (normalizePickupCode(code) != order.reference || code.isBlank()) add(HandoverIssue.CODE)
+    // Remote orders: the pickup code is secret to the customer; the server verifies it when the handover is submitted.
+    if (code.isBlank() || (!order.isRemote && normalizePickupCode(code) != order.reference)) add(HandoverIssue.CODE)
     if (boxIds.size != order.quantity || boxIds.distinct().size != boxIds.size) add(HandoverIssue.QUANTITY)
     if (boxIds.any { id -> boxes.singleOrNull { it.id == id }?.canHandOverFor(order, now) != true }) add(HandoverIssue.BOX)
 }

@@ -73,6 +73,7 @@ fun AppNavHost(modifier: Modifier = Modifier) {
     if (authRepository != null) {
         when {
             profile != null && session.remote != null -> {
+                RepositoryModule.remoteSession = session.remote
                 RemoteSessionWatcher(authRepository, session) { signOut() }
                 SignedInRoutes(profile, session, auth, signOut, authRepository, modifier)
             }
