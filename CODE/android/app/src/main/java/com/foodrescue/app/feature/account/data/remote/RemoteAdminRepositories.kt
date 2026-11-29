@@ -280,47 +280,127 @@ internal class RemoteAdminRefundRepository(private val api: AdminApi, private va
     }
 }
 
-/** T8.4 settlements: confirm, create a payout (transfer reference), verify or fail it. */
-internal class RemoteAdminSettlementRepository(private val api: AdminApi, private val clock: () -> Long = System::currentTimeMillis) : AdminSettlementRepository {
+/**
+ * T8.4 settlements: the admin drafts a period per store (server snapshots eligible ledger lines and held orders), confirms it,
+ * records a PENDING payout with the bank reference, then verifies or fails it against the statement.
+ */
+internal class RemoteAdminSettlementRepository(private val api: AdminApi, private val files: FileUploading,
+    private val clock: () -> Long = System::currentTimeMillis) : AdminSettlementRepository {
+    override val canCreateDrafts: Boolean get() = true
+    private val evidence = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     override suspend fun load(): AdminFinanceSnapshot = coroutineScope {
         val names = async { apiCall { api.stores() }.content.associate { it.id to it.name } }
         val list = apiCall { api.settlements() }.content
-        val payouts = list.map { s -> async { s.storeId to optional { api.payoutAccount(s.storeId) } } }.awaitAll().toMap()
+        val details = list.map { s -> async { apiCall { api.settlement(s.id) } } }
+        val payouts = list.map { it.storeId }.distinct().map { id -> async { id to account(id) } }.awaitAll().toMap()
         val storeNames = names.await()
-        AdminFinanceSnapshot(list.map { s ->
-            val account = payouts[s.storeId]
-            ManagedSettlement(storeNames[s.storeId] ?: "Cửa hàng", record(s), account?.let { StorePayoutAccount(it.bankCode, it.accountHolderName, it.accountNumberMasked) },
-                if (account == null) setOf(SettlementIssue.BANK) else emptySet())
-        }, loadedAt = clock())
+        AdminFinanceSnapshot(details.awaitAll().map { d -> managed(d, storeNames[d.storeId] ?: "Cửa hàng", payouts[d.storeId]) }, loadedAt = clock())
+    }
+
+    override suspend fun draftStores(): List<SettlementStoreOption> = apiCall { api.stores() }.content
+        .filter { it.status == "ACTIVE" || it.status == "SUSPENDED" }.map { SettlementStoreOption(it.id, it.name) }.sortedBy { it.name }
+
+    override suspend fun createDraft(storeId: String, period: RevenueWindow): ManagedSettlement = coroutineScope {
+        val name = async { runCatching { apiCall { api.store(storeId) }.profile.name }.getOrDefault("Cửa hàng") }
+        val account = async { account(storeId) }
+        val detail = try { apiCall { api.draftSettlement(SettlementDraftDto(storeId, formatInstant(period.start), formatInstant(period.endExclusive))) } }
+        catch (failure: ApiException) {
+            if (failure.error is ApiError.Conflict && failure.error.serverMessage.contains("overlap", true)) throw SettlementPeriodConflict() else throw failure
+        }
+        managed(detail, name.await(), account.await())
     }
 
     override suspend fun decide(expected: ManagedSettlement, decision: SettlementDecision): ManagedSettlement {
         val id = expected.record.id
         val detail = apiCall { api.settlement(id) }
-        when (decision.action) {
-            SettlementAction.CONFIRM -> apiCallNoContent { api.confirmSettlement(id) }
-            SettlementAction.START -> {
-                val account = optional { api.payoutAccount(detail.storeId) } ?: throw ApiException(ApiError.Conflict("NO_PAYOUT_ACCOUNT", "Cửa hàng chưa có tài khoản nhận tiền đã xác minh.", null))
-                apiCall { api.createPayout(id, CreatePayoutDto(account.id, account.accountVersion, detail.remainingPayableAmount,
-                    decision.transferReference.trim().ifBlank { throw ApiException(ApiError.Validation("TRANSFER_REFERENCE", "Nhập mã giao dịch chuyển khoản.", null, emptyList())) })) }
+        if (status(detail) != expected.record.status) throw StaleFinanceData()
+        try {
+            when (decision.action) {
+                SettlementAction.CONFIRM -> apiCallNoContent { api.confirmSettlement(id) }
+                SettlementAction.START -> {
+                    val account = optional { api.payoutAccount(detail.storeId) } ?: throw ApiException(ApiError.Conflict("NO_PAYOUT_ACCOUNT", "Cửa hàng chưa có tài khoản nhận tiền đã xác minh.", null))
+                    apiCall { api.createPayout(id, CreatePayoutDto(account.id, account.accountVersion, detail.remainingPayableAmount,
+                        decision.transferReference.trim().ifBlank { throw ApiException(ApiError.Validation("TRANSFER_REFERENCE", "Nhập mã giao dịch chuyển khoản.", null, emptyList())) })) }
+                }
+                SettlementAction.COMPLETE -> {
+                    val uri = checkNotNull(decision.evidenceUri) { "Payout evidence is required" }
+                    val fileId = evidence[uri] ?: files.upload(uri, "chung-tu-chi-tra").id.also { evidence[uri] = it }
+                    apiCall { api.verifyPayout(pendingPayout(detail), VerifyPayoutDto(formatInstant(checkNotNull(decision.transferredAtMillis)), fileId,
+                        decision.reason.trim().ifBlank { null })) }
+                }
+                SettlementAction.FAIL -> apiCall { api.failPayout(pendingPayout(detail), ReasonBodyDto(decision.reason.trim().ifBlank { "Chuyển khoản thất bại" })) }
+                SettlementAction.VOID -> throw ApiException(ApiError.Conflict("SETTLEMENT_VOID_UNSUPPORTED", "Không hủy được bảng đối soát đã lập.", null))
             }
-            SettlementAction.COMPLETE -> apiCall { api.verifyPayout(pendingPayout(detail), NoteDto(decision.reason.trim().ifBlank { "Đã đối chiếu sao kê" })) }
-            SettlementAction.FAIL -> apiCall { api.failPayout(pendingPayout(detail), ReasonBodyDto(decision.reason.trim().ifBlank { "Chuyển khoản thất bại" })) }
-            SettlementAction.VOID -> throw ApiException(ApiError.Conflict("SETTLEMENT_VOID_UNSUPPORTED", "Không hủy được bảng đối soát đã lập.", null))
+        } catch (failure: ApiException) {
+            // CONFIRM: the ledger changed since the draft snapshot → the admin rebuilds the draft and reviews it again.
+            if (failure.error is ApiError.Conflict && decision.action == SettlementAction.CONFIRM) throw StaleFinanceData() else throw failure
         }
         return load().settlements.first { it.record.id == id }
     }
 
+    /** Current verified account, masked (listing does not reveal the number, so it is not audited). */
+    private suspend fun account(storeId: String): MaskedPayoutAccountDto? =
+        optional { api.payoutAccounts(storeId) }?.activeAccount?.takeIf { it.verifiedAt != null }
+
     private fun pendingPayout(d: AdminSettlementDetailDto) = d.payouts.lastOrNull { it.status == "PENDING" }?.id
         ?: throw ApiException(ApiError.Conflict("NO_PENDING_PAYOUT", "Chưa có lệnh chi đang chờ xác nhận.", null))
 
-    private fun record(s: AdminSettlementDto): RevenueSettlement {
-        val start = at(s.periodStartsAt); val end = maxOf(at(s.periodEndsAt), start + 1)
-        return RevenueSettlement(s.id, stableIntId(s.storeId), RevenueWindow(start, end),
-            listOf(SettlementLine(s.id, s.settlementCode.ifBlank { s.id.take(8) }, "Kỳ đối soát", 1, s.payableAmount, 0, 0)),
-            when (s.status) { "DRAFT" -> SettlementStatus.PENDING; "CONFIRMED" -> SettlementStatus.READY; "PAID" -> SettlementStatus.PAID
-                "CANCELLED", "VOID" -> SettlementStatus.VOIDED; else -> SettlementStatus.PROCESSING },
-            updatedAt = parseInstantMillisOrNull(s.confirmedAt))
+    internal fun status(d: AdminSettlementDetailDto): SettlementStatus = when (d.status) {
+        "DRAFT" -> SettlementStatus.PENDING
+        "PAID" -> SettlementStatus.PAID
+        else -> when {
+            d.payouts.any { it.status == "PENDING" } -> SettlementStatus.PROCESSING
+            d.payouts.lastOrNull()?.status == "FAILED" -> SettlementStatus.FAILED
+            else -> SettlementStatus.READY
+        }
+    }
+
+    internal fun managed(d: AdminSettlementDetailDto, storeName: String, account: MaskedPayoutAccountDto?): ManagedSettlement {
+        val status = status(d)
+        val start = at(d.periodStartsAt); val end = maxOf(at(d.periodEndsAt), start + 1)
+        val confirmed = parseInstantMillisOrNull(d.confirmedAt)
+        val lines = d.lines.map { SettlementLine(it.orderId, it.orderCode.ifBlank { it.orderId.take(8) }, entryLabel(it.entryType), 1, it.amount, 0, 0) }
+        val recovery = d.totalAmount - d.payableAmount
+        // Logical order (confirm, then payouts as the server lists them); the transfer time may precede the confirmation.
+        val history = mutableListOf<SettlementEvent>()
+        fun add(status: SettlementStatus, time: Long?, note: String) = history.add(SettlementEvent(status, "Quản trị viên",
+            maxOf(time ?: 0, history.lastOrNull()?.atMillis ?: confirmed ?: start), note))
+        confirmed?.let { add(SettlementStatus.READY, it, "Đã xác nhận bảng đối soát") }
+        d.payouts.forEach { p ->
+            add(SettlementStatus.PROCESSING, parseInstantMillisOrNull(p.transferredAt), "Lệnh chi ${p.transferReference} · ${p.amount} đ")
+            val decided = parseInstantMillisOrNull(p.confirmedAt)
+            if (p.status == "VERIFIED") add(SettlementStatus.PAID, decided, p.note ?: "Đã đối chiếu sao kê")
+            if (p.status == "FAILED") add(SettlementStatus.FAILED, decided, p.failureReason ?: "Chuyển khoản thất bại")
+        }
+        val last = d.payouts.lastOrNull()
+        val record = RevenueSettlement(d.id, stableIntId(d.storeId), RevenueWindow(start, end), lines, status,
+            account?.let { SettlementDestination(it.bankCode, it.accountHolderName, it.accountNumberMasked.takeLast(4), it.accountNumberMasked) },
+            updatedAt = history.lastOrNull()?.atMillis ?: parseInstantMillisOrNull(d.snapshotTakenAt),
+            paidAt = d.payouts.lastOrNull { it.status == "VERIFIED" }?.let { parseInstantMillisOrNull(it.confirmedAt) }.takeIf { status == SettlementStatus.PAID },
+            transferReference = d.payouts.lastOrNull { it.status == "VERIFIED" || it.status == "PENDING" }?.transferReference,
+            failureReason = last?.failureReason.takeIf { last?.status == "FAILED" }, history = history,
+            adjustments = if (recovery > 0) listOf(SettlementAdjustment("Thu hồi kỳ trước", d.id, recovery)) else emptyList())
+        val issues = buildSet {
+            if (status == SettlementStatus.PENDING && d.unresolvedExceptions.isNotEmpty()) add(SettlementIssue.ORDER_CHANGED)
+            if (status in setOf(SettlementStatus.READY, SettlementStatus.FAILED) && account == null) add(SettlementIssue.BANK)
+            if (status in setOf(SettlementStatus.READY, SettlementStatus.FAILED) && d.remainingPayableAmount <= 0) add(SettlementIssue.AMOUNT)
+        }
+        fun hold(h: HeldItemDto) = SettlementHold(h.orderId, holdLabel(h.reason), h.amount, h.detail)
+        return ManagedSettlement(storeName, record, account?.let { StorePayoutAccount(it.bankCode, it.accountHolderName, it.accountNumberMasked) },
+            issues, serverStoreId = d.storeId, held = d.heldItems.map(::hold), blocking = d.unresolvedExceptions.map(::hold))
+    }
+
+    companion object {
+        fun entryLabel(type: String) = when (type) {
+            "STORE_PAYABLE" -> "Doanh thu đơn đã giao"; "NO_SHOW_COMPENSATION" -> "Bồi thường khách không đến"
+            "ADJUSTMENT" -> "Điều chỉnh"; else -> type
+        }
+        fun holdLabel(reason: String) = when (reason) {
+            "OPEN_COMPLAINT" -> "Đang có khiếu nại"; "OPEN_DISPUTE" -> "Khách đang phản ánh no-show"
+            "NO_SHOW_HELD" -> "Bồi thường no-show đang giữ"; "MISSING_LEDGER_ENTRY" -> "Thiếu bút toán sổ cái"; "LEDGER_IMBALANCE" -> "Sổ cái lệch số"
+            "PENDING_REFUND" -> "Đang chờ hoàn tiền"; else -> reason
+        }
     }
 }
 

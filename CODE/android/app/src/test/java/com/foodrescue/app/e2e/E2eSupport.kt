@@ -3,6 +3,7 @@ package com.foodrescue.app.e2e
 import com.foodrescue.app.core.network.*
 import com.foodrescue.app.feature.auth.data.remote.RemoteAuthRepository
 import com.foodrescue.app.feature.auth.domain.AccountSession
+import com.foodrescue.app.feature.order.domain.canHandOverFor
 import kotlinx.serialization.json.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
@@ -77,6 +78,34 @@ internal object E2e {
         val (hook, _) = raw("POST", "api/v1/payments/webhooks/payos", null, Json.parseToJsonElement(
             signedWebhook(p["providerOrderCode"]!!.jsonPrimitive.long, p["amount"]!!.jsonPrimitive.long)))
         check(hook == 200)
+        return orderId
+    }
+
+    /**
+     * Staff packs a box, owner publishes the batch, [customer] pays, staff hands over with the customer's code (RemoteStaffE2ETest flow).
+     * Returns the COMPLETED order id. Needs a setup from setup_staff.py.
+     */
+    suspend fun completedOrder(staff: Account, owner: Account, customer: Account, store: String, batchId: String): String {
+        val api = staff.http.create<com.foodrescue.app.feature.staff.data.remote.StoreOpsApi>()
+        val context = com.foodrescue.app.feature.staff.data.remote.RemoteStoreContext(api) { staff.session }
+        val packing = com.foodrescue.app.feature.staff.data.remote.RemoteStaffPackingRepository(api, context)
+        val workspace = packing.load()
+        val item = workspace.menu.first(); val batch = workspace.batches.single { it.id == batchId }
+        packing.complete(com.foodrescue.app.feature.surprisebox.domain.PackingDraft(java.util.UUID.randomUUID().toString(), batchId,
+            listOf(com.foodrescue.app.feature.surprisebox.domain.PackingSelection(item.id, "3", item.price,
+                com.foodrescue.app.feature.menu.domain.MenuUnit.PORTION, item.updatedAtMillis)),
+            batch.pickupEnd + 86_400_000, com.foodrescue.app.feature.surprisebox.domain.BoxStorage.CHILLED, true, true, true))
+        raw("POST", "api/v1/stores/$store/sale-batches/$batchId/status", owner.token, buildJsonObject { put("action", "PUBLISH") })
+        val policy = raw("GET", "api/v1/financial-policies/current", customer.token).second!!.jsonObject["version"]!!.jsonPrimitive.long
+        val orderId = placeAndPay(customer, batchId, policy)
+        val code = raw("GET", "api/v1/orders/$orderId/pickup-code", customer.token).second!!.jsonObject["code"]!!.jsonPrimitive.content
+        shiftPickup(orderId, -5, 60)
+        val handover = com.foodrescue.app.feature.staff.data.remote.RemoteStaffHandoverRepository(api, context)
+        val desk = handover.load()
+        val order = desk.orders.single { it.id == orderId }
+        val boxes = desk.boxes.filter { it.canHandOverFor(order, System.currentTimeMillis()) }.map { it.id }
+        handover.complete(com.foodrescue.app.feature.order.domain.HandoverDraft(java.util.UUID.randomUUID().toString(), orderId, code, boxes))
+        check(raw("GET", "api/v1/orders/$orderId", customer.token).second!!.jsonObject["status"]!!.jsonPrimitive.content == "COMPLETED")
         return orderId
     }
 

@@ -12,7 +12,7 @@ import com.foodrescue.app.feature.store.presentation.component.*
 
 @Composable
 internal fun AdminSettlementDetailScreen(state: AdminFinanceState, onBack: () -> Unit,
-    onAction: (SettlementAction) -> Unit, onRefresh: () -> Unit, modifier: Modifier = Modifier) {
+    onAction: (SettlementAction) -> Unit, onRefresh: () -> Unit, modifier: Modifier = Modifier, onRebuild: () -> Unit = {}) {
     val item = state.selected ?: return
     val record = item.record
     FoodRescuePage("Chi tiết đối soát", onBack, modifier) {
@@ -32,6 +32,20 @@ internal fun AdminSettlementDetailScreen(state: AdminFinanceState, onBack: () ->
             Text(if (record.destination != null) "Thông tin được chốt cùng kỳ đối soát." else "Thông tin sẽ được chốt khi xác nhận đối soát.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        if (item.blocking.isNotEmpty()) FoodRescueCard {
+            StoreSectionTitle("Cần xử lý trước khi xác nhận")
+            item.blocking.forEach { hold -> StoreValue(hold.reason, money(hold.amount)); if (hold.detail.isNotBlank()) Text(hold.detail, style = MaterialTheme.typography.bodySmall) }
+        }
+        if (item.held.isNotEmpty()) FoodRescueCard {
+            StoreSectionTitle("${item.held.size} đơn được giữ lại")
+            item.held.forEach { hold ->
+                StoreValue(hold.reason, money(hold.amount))
+                Text("Đơn ${hold.orderId.take(8)}" + if (hold.detail.isNotBlank()) " · ${hold.detail}" else "", style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text("Các đơn này không tính vào kỳ; chúng vào kỳ sau khi được xử lý xong.", style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         if (record.status != SettlementStatus.PAID && record.status != SettlementStatus.VOIDED) {
             item.issues.forEach { Text(it.message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
             item.actions.forEach { action ->
@@ -39,6 +53,7 @@ internal fun AdminSettlementDetailScreen(state: AdminFinanceState, onBack: () ->
                     Modifier.fillMaxWidth(), enabled = !state.busy && state.error == null) { Text(action.label) }
                 else FoodRescueButton(action.label, { onAction(action) }, Modifier.fillMaxWidth(), enabled = !state.busy && state.error == null)
             }
+            if (item.canRebuild) OutlinedButton(onRebuild, Modifier.fillMaxWidth(), enabled = !state.busy) { Text("Lập lại số liệu") }
         }
         record.transferReference?.let { StoreValue("Mã chuyển tiền", it) }
         record.paidAt?.let { StoreValue("Đã chi trả lúc", revenueDate(it, "HH:mm · dd/MM/yyyy")) }

@@ -1,6 +1,7 @@
 package com.foodrescue.app.feature.finance.presentation
 
 import com.foodrescue.app.feature.finance.domain.*
+import com.foodrescue.app.core.util.parseVietnamTimestamp
 import com.foodrescue.app.core.util.searchKey
 import java.math.BigDecimal
 import java.text.SimpleDateFormat
@@ -10,7 +11,9 @@ import java.util.TimeZone
 internal data class AdminFinanceState(val snapshot: AdminFinanceSnapshot? = null, val busy: Boolean = false,
     val error: String? = null, val query: String = "", val filter: SettlementStatus? = null,
     val selectedKey: String? = null, val decision: SettlementDecision? = null, val confirming: Boolean = false,
-    val attempted: Boolean = false, val notice: String? = null) {
+    val attempted: Boolean = false, val notice: String? = null,
+    val canCreate: Boolean = false, val draft: SettlementDraftForm? = null,
+    val transferredAt: String = "", val evidenceName: String? = null) {
     val selected: ManagedSettlement? get() = snapshot?.settlements?.find { it.key == selectedKey }
     val visible: List<ManagedSettlement> get() = snapshot?.settlements.orEmpty().filter {
         (filter == null || it.record.status == filter) &&
@@ -20,8 +23,35 @@ internal data class AdminFinanceState(val snapshot: AdminFinanceSnapshot? = null
         it.record.status in listOf(SettlementStatus.READY, SettlementStatus.FAILED)
     }.map { it.record.net })
     val paid: Long get() = revenueSum(snapshot?.settlements.orEmpty().filter { it.record.status == SettlementStatus.PAID }.map { it.record.net })
+    val needsEvidence: Boolean get() = decision?.let { selected?.needsEvidence(it.action) } == true
+    val transferredAtMillis: Long? get() = parseVietnamTimestamp(transferredAt)
+    val transferTimeError: String? get() = if (attempted && needsEvidence &&
+        transferredAtMillis.let { it == null || it > System.currentTimeMillis() + 5 * 60_000 })
+        "Nhập thời điểm chuyển dạng HH:mm dd/MM/yyyy, không ở tương lai." else null
+    val evidenceError: String? get() = if (attempted && needsEvidence && decision?.evidenceUri == null)
+        "Đính kèm ảnh hoặc PDF sao kê chuyển khoản." else null
     val decisionValid: Boolean get() = decision?.let { validFinanceReason(it.reason) &&
-        (it.action != SettlementAction.COMPLETE || validTransferReference(it.transferReference)) } == true
+        (it.action != (selected?.referenceAction ?: SettlementAction.COMPLETE) || validTransferReference(it.transferReference)) &&
+        copy(attempted = true).let { checked -> checked.transferTimeError == null && checked.evidenceError == null } } == true
+}
+
+/** Admin drafts a settlement period for one store; dates are whole days in Vietnam time, the end day included. */
+internal data class SettlementDraftForm(val stores: List<SettlementStoreOption> = emptyList(), val storeId: String? = null,
+    val start: String = "", val end: String = "", val attempted: Boolean = false) {
+    val window: RevenueWindow? get() {
+        val from = day(start) ?: return null; val to = day(end) ?: return null
+        if (to.isBefore(from)) return null
+        val zone = java.time.ZoneId.of("Asia/Ho_Chi_Minh")
+        return RevenueWindow(from.atStartOfDay(zone).toInstant().toEpochMilli(), to.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli())
+    }
+    val storeError: String? get() = if (attempted && stores.none { it.storeId == storeId }) "Chọn cửa hàng cần đối soát." else null
+    val periodError: String? get() = if (attempted && window == null) "Nhập ngày dạng dd/MM/yyyy; ngày kết thúc không trước ngày bắt đầu." else null
+    val valid: Boolean get() = copy(attempted = true).let { it.storeError == null && it.periodError == null }
+    companion object {
+        private val format = java.time.format.DateTimeFormatter.ofPattern("dd/MM/uuuu").withResolverStyle(java.time.format.ResolverStyle.STRICT)
+        fun day(text: String): java.time.LocalDate? = runCatching { java.time.LocalDate.parse(text.trim(), format) }.getOrNull()
+        fun text(millis: Long): String = java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).toLocalDate().format(format)
+    }
 }
 internal val SettlementAction.label: String get() = when (this) {
     SettlementAction.CONFIRM -> "Xác nhận đối soát"

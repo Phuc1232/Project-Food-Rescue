@@ -18,7 +18,7 @@ import com.foodrescue.app.feature.store.presentation.component.*
 @Composable
 internal fun AdminSettlementsScreen(state: AdminFinanceState, onSearch: (String) -> Unit,
     onFilter: (SettlementStatus?) -> Unit, onOpen: (String) -> Unit, onRefresh: () -> Unit,
-    modifier: Modifier = Modifier) {
+    modifier: Modifier = Modifier, onCreate: () -> Unit = {}) {
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         item { Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -27,6 +27,7 @@ internal fun AdminSettlementsScreen(state: AdminFinanceState, onSearch: (String)
             }
             TextButton(onRefresh, enabled = !state.busy) { Text("Làm mới") }
         } }
+        if (state.canCreate) item { FoodRescueButton("Lập bảng đối soát", onCreate, Modifier.fillMaxWidth(), enabled = !state.busy) }
         if (state.busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         state.error?.let { item { FinanceError(it, onRefresh, !state.busy) } }
         if (state.snapshot != null) {

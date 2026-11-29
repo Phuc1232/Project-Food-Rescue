@@ -79,14 +79,14 @@ internal fun AdminRoute(email: String, vm: StoreApplicationsViewModel, complaint
     LaunchedEffect(cases.notice) { cases.notice?.let { snackbar.showSnackbar(it); complaints.consumeNotice() } }
     val back: () -> Unit = { if (!state.busy && !cases.busy && finance?.busy != true && supervisionState?.busy != true && people?.busy != true && settlementState?.busy != true && policyState?.busy != true) {
         if (policyState?.draft != null) policy.back()
-        else if (settlementState?.selectedKey != null) settlements.back()
+        else if (settlementState?.draft != null || settlementState?.selectedKey != null) settlements.back()
         else if (people?.selectedKey != null) users.back()
         else if (supervisionState?.selectedKey != null) supervision.back()
         else if (finance?.selectedKey != null) refunds.back()
         else if (cases.selectedKey != null) complaints.back()
         else if (showMap) showMap = false else if (state.selectedKey != null) vm.back() else tab = AdminTab.OVERVIEW
     } }
-    BackHandler(state.selectedKey != null || cases.selectedKey != null || finance?.selectedKey != null || supervisionState?.selectedKey != null || people?.selectedKey != null || settlementState?.selectedKey != null || policyState?.draft != null || tab != AdminTab.OVERVIEW, back)
+    BackHandler(state.selectedKey != null || cases.selectedKey != null || finance?.selectedKey != null || supervisionState?.selectedKey != null || people?.selectedKey != null || settlementState?.selectedKey != null || settlementState?.draft != null || policyState?.draft != null || tab != AdminTab.OVERVIEW, back)
     Box(modifier.fillMaxSize()) {
         val selected = state.selected
         val detail = supervisionState?.detail
@@ -94,9 +94,13 @@ internal fun AdminRoute(email: String, vm: StoreApplicationsViewModel, complaint
         val menuItem = detail?.menu?.items?.find { it.id == supervisionState.menuId }
         when {
             policyState?.draft != null -> FinancialPolicyEditorScreen(policyState, back, policy::change, policy::review, policy::confirm, policy::dismiss)
+            settlementState?.draft != null -> AdminSettlementDraftScreen(settlementState, back, settlements::draftStore,
+                settlements::draftStart, settlements::draftEnd, settlements::submitDraft)
             settlementState?.selected != null && settlementState.decision != null -> AdminSettlementDecisionScreen(settlementState, back,
-                settlements::reason, settlements::reference, settlements::review, settlements::confirm, settlements::dismiss)
-            settlementState?.selected != null -> AdminSettlementDetailScreen(settlementState, back, settlements::prepare, settlements::refresh)
+                settlements::reason, settlements::reference, settlements::review, settlements::confirm, settlements::dismiss,
+                onTransferredAt = settlements::transferredAt, onEvidence = settlements::evidence)
+            settlementState?.selected != null -> AdminSettlementDetailScreen(settlementState, back, settlements::prepare, settlements::refresh,
+                onRebuild = settlements::rebuild)
             people?.selected != null && people.draft != null -> AdminUserDecisionScreen(people, back, users::reason,
                 users::review, users::confirm, users::dismiss)
             people?.selected != null -> AdminUserDetailScreen(people, back, users::prepare, users::refresh)
@@ -147,7 +151,8 @@ internal fun AdminRoute(email: String, vm: StoreApplicationsViewModel, complaint
                             AdminFinanceTab.REFUNDS -> if (refunds != null && finance != null) AdminRefundsScreen(finance,
                                 refunds::search, refunds::filter, refunds::open, refunds::refresh)
                             AdminFinanceTab.SETTLEMENTS -> if (settlements != null && settlementState != null) AdminSettlementsScreen(
-                                settlementState, settlements::search, settlements::filter, settlements::open, settlements::refresh)
+                                settlementState, settlements::search, settlements::filter, settlements::open, settlements::refresh,
+                                onCreate = settlements::startDraft)
                             AdminFinanceTab.POLICY -> if (policy != null && policyState != null) FinancialPolicyScreen(policyState, policy::edit, policy::refresh)
                         } }
                     }

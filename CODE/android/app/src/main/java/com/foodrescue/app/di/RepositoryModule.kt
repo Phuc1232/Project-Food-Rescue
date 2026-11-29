@@ -73,7 +73,7 @@ object RepositoryModule {
 
     internal fun adminFinanceViewModelFactory(email: String) = viewModelFactory {
         initializer {
-            if (NetworkModule.useRemoteApi) return@initializer com.foodrescue.app.feature.finance.presentation.AdminFinanceViewModel(createSavedStateHandle(), com.foodrescue.app.feature.account.data.remote.RemoteAdminSettlementRepository(adminApi))
+            if (NetworkModule.useRemoteApi) return@initializer com.foodrescue.app.feature.finance.presentation.AdminFinanceViewModel(createSavedStateHandle(), com.foodrescue.app.feature.account.data.remote.RemoteAdminSettlementRepository(adminApi, uploader(checkNotNull(this[APPLICATION_KEY]))))
             com.foodrescue.app.feature.finance.presentation.AdminFinanceViewModel(createSavedStateHandle(),
             com.foodrescue.app.feature.finance.data.LocalAdminSettlementRepository(checkNotNull(this[APPLICATION_KEY]), email)) }
     }

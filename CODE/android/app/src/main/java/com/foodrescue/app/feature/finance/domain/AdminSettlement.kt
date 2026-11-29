@@ -5,9 +5,20 @@ import com.foodrescue.app.feature.store.domain.StorePayoutAccount
 internal enum class SettlementAction { CONFIRM, START, COMPLETE, FAIL, VOID }
 internal enum class SettlementIssue { STORE, BANK, ORDER_CHANGED, ADJUSTMENT, AMOUNT }
 internal data class ManagedSettlement(val storeName: String, val record: RevenueSettlement,
-    val payout: StorePayoutAccount?, val issues: Set<SettlementIssue> = emptySet()) {
+    val payout: StorePayoutAccount?, val issues: Set<SettlementIssue> = emptySet(),
+    /** Remote mode: server store id; payouts are recorded by hand (reference at START) and periods cannot be voided. */
+    val serverStoreId: String? = null,
+    /** Orders kept out of this period (open complaint, held no-show…) and problems that block confirmation. */
+    val held: List<SettlementHold> = emptyList(), val blocking: List<SettlementHold> = emptyList(),
+) {
     val key: String get() = "${record.storeId}:${record.id}"
-    val actions: List<SettlementAction> get() = when (record.status) {
+    val manualPayout: Boolean get() = serverStoreId != null
+    /** The action that needs the bank transfer reference. */
+    val referenceAction: SettlementAction get() = if (manualPayout) SettlementAction.START else SettlementAction.COMPLETE
+    val canRebuild: Boolean get() = manualPayout && record.status == SettlementStatus.PENDING
+    fun needsEvidence(action: SettlementAction): Boolean = manualPayout && action == SettlementAction.COMPLETE
+    val actions: List<SettlementAction> get() = allActions.filter { !manualPayout || it != SettlementAction.VOID }
+    private val allActions: List<SettlementAction> get() = when (record.status) {
         SettlementStatus.PENDING -> if (issues.isEmpty()) listOf(SettlementAction.CONFIRM) else emptyList()
         SettlementStatus.READY, SettlementStatus.FAILED ->
             (if (issues.isEmpty()) listOf(SettlementAction.START) else emptyList()) + SettlementAction.VOID
@@ -19,10 +30,23 @@ internal data class ManagedSettlement(val storeName: String, val record: Revenue
 internal data class AdminFinanceSnapshot(val settlements: List<ManagedSettlement> = emptyList(),
     val entries: List<RevenueEntry> = emptyList(), val loadedAt: Long = 0)
 internal data class SettlementDecision(val action: SettlementAction, val reason: String = "",
-    val transferReference: String = "")
+    val transferReference: String = "",
+    /** Server payouts: verifying (COMPLETE) needs the transfer time and the bank statement / receipt file. */
+    val transferredAtMillis: Long? = null, val evidenceUri: String? = null)
+internal data class SettlementHold(val orderId: String, val reason: String, val amount: Long, val detail: String = "")
+internal data class SettlementStoreOption(val storeId: String, val name: String)
+/** The previous period is confirmed up to a later instant: a new period cannot overlap or precede it. */
+internal class SettlementPeriodConflict : IllegalStateException()
+
 internal interface AdminSettlementRepository {
     suspend fun load(): AdminFinanceSnapshot
     suspend fun decide(expected: ManagedSettlement, decision: SettlementDecision): ManagedSettlement
+    /** Server only: the admin drafts a period for one store; offline periods are generated automatically. */
+    val canCreateDrafts: Boolean get() = false
+    suspend fun draftStores(): List<SettlementStoreOption> = emptyList()
+    /** Creates the store's DRAFT for [period], or rebuilds the existing DRAFT from current ledger data. */
+    suspend fun createDraft(storeId: String, period: RevenueWindow): ManagedSettlement =
+        throw UnsupportedOperationException("Settlement drafts are created on the server only")
 }
 internal fun validTransferReference(value: String): Boolean = value.trim().matches(Regex("[A-Za-z0-9][A-Za-z0-9._/-]{5,79}"))
 internal fun ManagedSettlement.decide(decision: SettlementDecision, actor: String, now: Long,

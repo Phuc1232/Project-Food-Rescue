@@ -107,6 +107,6 @@ class RemoteAdminE2ETest {
 
         val complaints = RemoteComplaintReviewRepository(api, RemoteCustomerOrderGateway(admin.http.create(), catalog))
         complaints.load()
-        assertNotNull(RemoteAdminSettlementRepository(api).load())
+        assertNotNull(RemoteAdminSettlementRepository(api, uploader).load())
     }
 }
