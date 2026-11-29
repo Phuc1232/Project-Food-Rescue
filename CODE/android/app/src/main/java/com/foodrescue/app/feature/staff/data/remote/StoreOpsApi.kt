@@ -8,6 +8,8 @@ import retrofit2.http.*
 /** Store-side operations used by staff (and owner): menu, batches, boxes, pickup, no-show, inspection. */
 internal interface StoreOpsApi {
     @GET("api/v1/staff/assignments") suspend fun assignments(): List<AssignmentDto>
+    @POST("api/v1/staff/assignments/{id}/accept") suspend fun acceptAssignment(@Path("id") id: String): AssignmentDto
+    @POST("api/v1/staff/assignments/{id}/decline") suspend fun declineAssignment(@Path("id") id: String): AssignmentDto
     @GET("api/v1/stores/{s}/menu-items") suspend fun menu(@Path("s") store: String): List<MenuItemDto>
     @GET("api/v1/stores/{s}/sale-batches") suspend fun batches(@Path("s") store: String): List<SaleBatchDto>
     @GET("api/v1/stores/{s}/sale-batches/{b}/box-counts") suspend fun counts(@Path("s") store: String, @Path("b") batch: String): BoxCountsDto
@@ -32,7 +34,8 @@ internal interface StoreOpsApi {
 }
 
 @Serializable internal data class StoreSummaryDto(val id: String, val name: String, val status: String = "ACTIVE")
-@Serializable internal data class AssignmentDto(val assignmentId: String, val store: StoreSummaryDto, val status: String, val permissions: List<String> = emptyList())
+@Serializable internal data class AssignmentDto(val assignmentId: String, val store: StoreSummaryDto, val status: String, val permissions: List<String> = emptyList(),
+    val assignedAt: String? = null)
 @Serializable internal data class MenuItemDto(val id: String, val name: String, val categoryCode: String = "", val categoryName: String = "",
     @Serializable(with = MoneySerializer::class) val listedPrice: Long, val ingredients: String = "", val safetyWarnings: String = "",
     val status: String = "ACTIVE", val version: Long = 0)

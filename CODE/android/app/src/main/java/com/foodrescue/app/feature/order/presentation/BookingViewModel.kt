@@ -32,6 +32,10 @@ internal data class BookingUiState(
     val cancellationIssue: CancellationIssue? = null,
     val dataError: String? = null,
     val financialTerms: FinancialTerms = FinancialTerms(),
+    /** Remote: server answer for the order on the cancel page (immediate / reviewed request / blocked). */
+    val cancellationOutlook: CancellationOutlook? = null,
+    val cancellationLoading: Boolean = false,
+    val cancellationError: String? = null,
 ) {
     val visibleOrders: List<BoxReservation> get() = orderFilter.select(reservations, nowMillis)
     val box: CatalogBox? get() = catalog.firstOrNull { it.id == draft?.boxId }
@@ -66,6 +70,8 @@ internal class BookingViewModel(
     private val checking = mutableSetOf<String>()
     private val inFlight = mutableSetOf<String>()
     private var lastSync = 0L
+    /** True when the server owns orders (remote API); the cancel page then asks the server how to cancel. */
+    val remoteOrders: Boolean get() = remote != null
     fun consumePendingOpen() { pendingOpen = null }
     fun dismissNotice() { notice = null }
 
@@ -387,6 +393,74 @@ internal class BookingViewModel(
         }
     }
 
+    /** Remote: reads whether the order is cancellable now or needs a reviewed request (cancel page). */
+    fun loadCancellation(id: String) {
+        val remote = remote ?: return
+        state = state.copy(cancellationLoading = true, cancellationError = null,
+            cancellationOutlook = state.cancellationOutlook?.takeIf { it.orderId == id })
+        viewModelScope.launch {
+            state = try { state.copy(cancellationOutlook = remote.cancellationOutlook(id), cancellationLoading = false) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { state.copy(cancellationLoading = false,
+                cancellationError = failure.apiErrorOrNull()?.userMessage() ?: "Chưa kiểm tra được điều kiện hủy của đơn.") }
+        }
+    }
+
+    /** Remote: sends the chosen reason (+ note) for administrator review; the order stays valid until a decision. */
+    fun requestCancellationReview(id: String) {
+        val remote = remote ?: return
+        val draft = state.cancellationDraft?.takeIf { it.orderId == id }
+        if (draft?.reason == null) { update(state.copy(cancellationIssue = CancellationIssue.REASON_REQUIRED)); return }
+        val reason = listOf(draft.reason.label, draft.note.trim()).filter(String::isNotBlank).joinToString(": ")
+        val key = saved.get<String>(REVIEW_KEY) ?: UUID.randomUUID().toString().also { saved[REVIEW_KEY] = it }
+        reviewAction(id, "Đã gửi yêu cầu hủy. Quản trị viên sẽ xem xét và thông báo kết quả.", clearDraft = true) {
+            remote.requestCancellation(id, reason, key).also { saved.remove<String>(REVIEW_KEY) }
+        }
+    }
+
+    /** Remote: answers the administrator's request for more information with the note typed on the page. */
+    fun supplementCancellation(id: String) {
+        val remote = remote ?: return
+        val request = state.cancellationOutlook?.takeIf { it.orderId == id }?.open ?: return
+        val note = state.cancellationDraft?.takeIf { it.orderId == id }?.note?.trim().orEmpty()
+        if (!validCancellationRequestReason(note)) { notice = "Vui lòng nhập thông tin bổ sung (ít nhất 10 ký tự)."; return }
+        reviewAction(id, "Đã gửi thông tin bổ sung cho yêu cầu hủy.", clearDraft = true) {
+            remote.supplementCancellation(id, request.id, note)
+        }
+    }
+
+    /** Remote: withdraws the open request; the order keeps its current status. */
+    fun withdrawCancellation(id: String) {
+        val remote = remote ?: return
+        val request = state.cancellationOutlook?.takeIf { it.orderId == id }?.open ?: return
+        reviewAction(id, "Đã rút yêu cầu hủy. Đơn hàng vẫn giữ nguyên.") { remote.withdrawCancellation(id, request.id) }
+    }
+
+    private fun reviewAction(id: String, success: String, clearDraft: Boolean = false, block: suspend () -> CancellationOutlook) {
+        if (busy) return
+        busy = true; notice = null
+        viewModelScope.launch {
+            try {
+                state = state.copy(cancellationOutlook = block(), cancellationError = null)
+                if (clearDraft) update(state.copy(cancellationDraft = CancellationDraft(id), cancellationIssue = null))
+                notice = success
+            } catch (cancelled: CancellationException) { throw cancelled
+            } catch (failure: Exception) {
+                val error = failure.apiErrorOrNull()
+                if (error !is ApiError.Network && error !is ApiError.Server) saved.remove<String>(REVIEW_KEY)
+                notice = when {
+                    error?.code == "IMMEDIATE_CANCELLATION_AVAILABLE" -> "Đơn vẫn có thể hủy ngay mà không cần xét duyệt."
+                    error?.code == "INVALID_REQUEST_STATUS" || error?.code == "CONFLICT" -> "Yêu cầu hủy đã thay đổi trạng thái. Đã tải lại."
+                    error is ApiError.Network || error is ApiError.Server -> "Chưa rõ kết quả. Bấm gửi lại để kiểm tra (không tạo yêu cầu trùng)."
+                    error != null -> error.userMessage()
+                    else -> WRITE_ERROR
+                }
+                runCatching { state = state.copy(cancellationOutlook = checkNotNull(remote).cancellationOutlook(id)) }
+            } finally { busy = false }
+            runCatching { mirror(checkNotNull(remote).refresh(id)) }
+        }
+    }
+
     /** Runs one server action for an order, mirrors the returned order and optionally opens a page afterwards. */
     private fun remoteAction(id: String, open: String? = null, after: () -> Unit = {}, block: suspend () -> BoxReservation) {
         if (busy) return
@@ -397,7 +471,8 @@ internal class BookingViewModel(
             catch (failure: Exception) {
                 val error = failure.apiErrorOrNull()
                 notice = when {
-                    error?.code == "CANCELLATION_REQUIRES_REVIEW" -> "Đã tới giờ nhận hộp nên không thể hủy ngay. Hãy gửi yêu cầu hủy để được xét duyệt."
+                    error?.code == "CANCELLATION_REQUIRES_REVIEW" -> { loadCancellation(id)
+                        "Đã tới giờ nhận hộp nên không thể hủy ngay. Hãy gửi yêu cầu hủy bên dưới để được xét duyệt." }
                     error != null -> error.userMessage()
                     else -> WRITE_ERROR
                 }
@@ -476,6 +551,7 @@ internal class BookingViewModel(
         const val CANCEL_DRAFT = "orders.cancellation.draft.v1"
         const val PLACE_KEY = "booking.idempotency.v1"
         const val CANCEL_KEY = "orders.cancel.idempotency.v1"
+        const val REVIEW_KEY = "orders.cancel.review.idempotency.v1"
         const val ORDERS = "orders"
         const val SYNC_MILLIS = 15_000L
         const val POLL_MILLIS = 5_000L

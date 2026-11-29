@@ -19,11 +19,17 @@ import com.foodrescue.app.feature.store.presentation.*
 import com.foodrescue.app.feature.complaint.presentation.*
 import com.foodrescue.app.feature.refund.presentation.*
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.foodrescue.app.feature.account.presentation.*
 import com.foodrescue.app.feature.finance.presentation.*
 import com.foodrescue.app.feature.notification.presentation.*
 import com.foodrescue.app.feature.notification.presentation.component.NotificationBell
 import com.foodrescue.app.feature.notification.domain.NotificationTarget
+import com.foodrescue.app.feature.order.presentation.AdminCancellationsScreen
+import com.foodrescue.app.feature.order.presentation.AdminCancellationsViewModel
+
+internal enum class AdminStoresTab(val label: String) { APPLICATIONS("Xét duyệt"), SUPERVISION("Giám sát"), CHANGES("Đổi thông tin") }
+internal enum class AdminCasesTab(val label: String) { COMPLAINTS("Khiếu nại"), CANCELLATIONS("Yêu cầu hủy") }
 
 internal enum class AdminFinanceTab(val label: String) { REFUNDS("Hoàn tiền"), SETTLEMENTS("Đối soát"), POLICY("Chính sách") }
 
@@ -37,7 +43,8 @@ internal fun AdminRoute(email: String, vm: StoreApplicationsViewModel, complaint
     onLogout: () -> Unit, modifier: Modifier = Modifier, refunds: AdminRefundsViewModel? = null,
     supervision: StoreSupervisionViewModel? = null, users: AdminUsersViewModel? = null,
     settlements: AdminFinanceViewModel? = null, policy: FinancialPolicyViewModel? = null,
-    notifications: NotificationsViewModel? = null) {
+    notifications: NotificationsViewModel? = null, cancellations: AdminCancellationsViewModel? = null,
+    storeChanges: StoreChangeReviewViewModel? = null) {
     val state = vm.state
     val cases = complaints.state
     val finance = refunds?.state
@@ -46,13 +53,16 @@ internal fun AdminRoute(email: String, vm: StoreApplicationsViewModel, complaint
     val settlementState = settlements?.state
     val policyState = policy?.state
     var financeTab by rememberSaveable { mutableStateOf(AdminFinanceTab.REFUNDS) }
-    var supervising by rememberSaveable { mutableStateOf(false) }
+    var storesTab by rememberSaveable { mutableStateOf(AdminStoresTab.APPLICATIONS) }
+    val supervising = storesTab == AdminStoresTab.SUPERVISION
+    var casesTab by rememberSaveable { mutableStateOf(AdminCasesTab.COMPLAINTS) }
     var tab by rememberSaveable { mutableStateOf(AdminTab.OVERVIEW) }
     var showAccount by rememberSaveable { mutableStateOf(false) }
     var showNotes by rememberSaveable { mutableStateOf(false) }
     var showMap by rememberSaveable(state.selectedKey) { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     val window = LocalActivity.current?.window
     LaunchedEffect(settlements, policy, lifecycle, tab, financeTab) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
         if (tab == AdminTab.FINANCE) when (financeTab) {
@@ -75,6 +85,14 @@ internal fun AdminRoute(email: String, vm: StoreApplicationsViewModel, complaint
     LaunchedEffect(supervision, lifecycle, tab, supervising) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
         if (tab == AdminTab.STORES && supervising) supervision?.refresh()
     } }
+    LaunchedEffect(storeChanges, lifecycle, tab, storesTab) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+        if (tab == AdminTab.STORES && storesTab == AdminStoresTab.CHANGES) storeChanges?.refresh()
+    } }
+    LaunchedEffect(cancellations, lifecycle, tab, casesTab) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+        if (tab == AdminTab.CASES && casesTab == AdminCasesTab.CANCELLATIONS) cancellations?.refresh()
+    } }
+    LaunchedEffect(storeChanges?.state?.notice) { storeChanges?.state?.notice?.let { snackbar.showSnackbar(it); storeChanges.consumeNotice() } }
+    LaunchedEffect(cancellations?.state?.notice) { cancellations?.state?.notice?.let { snackbar.showSnackbar(it); cancellations.consumeNotice() } }
     LaunchedEffect(supervisionState?.notice) { supervisionState?.notice?.let { snackbar.showSnackbar(it); supervision.consumeNotice() } }
     LaunchedEffect(refunds, lifecycle, tab, financeTab) { lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
         if (tab == AdminTab.FINANCE && financeTab == AdminFinanceTab.REFUNDS && refunds != null) while (true) { refunds.refresh(); delay(3_000) }
@@ -143,22 +161,43 @@ internal fun AdminRoute(email: String, vm: StoreApplicationsViewModel, complaint
             else -> AdminShell(tab, { tab = it }, { showAccount = true },
                 notifications = notifications, onNotifications = { showNotes = true }) {
                 when (tab) {
-                    AdminTab.OVERVIEW -> AdminOverviewScreen(state, { vm.filter(it); supervising = false; tab = AdminTab.STORES },
+                    AdminTab.OVERVIEW -> AdminOverviewScreen(state, { vm.filter(it); storesTab = AdminStoresTab.APPLICATIONS; tab = AdminTab.STORES },
                         { vm.open(it) }, { vm.refresh(); complaints.refresh() }, complaintSummary = {
                             AdminComplaintOverviewCard(cases, { tab = AdminTab.CASES }, complaints::refresh)
                         })
                     AdminTab.STORES -> Column(Modifier.fillMaxSize()) {
-                        if (supervision != null) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            FilterChip(!supervising, { supervising = false; vm.refresh() }, label = { Text("Xét duyệt") })
-                            FilterChip(supervising, { supervising = true }, label = { Text("Giám sát") })
+                        if (supervision != null || storeChanges != null) FlowRow(Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AdminStoresTab.entries.filter { it == AdminStoresTab.APPLICATIONS || (it == AdminStoresTab.SUPERVISION && supervision != null) ||
+                                (it == AdminStoresTab.CHANGES && storeChanges != null) }.forEach { section ->
+                                FilterChip(storesTab == section, {
+                                    storesTab = section; if (section == AdminStoresTab.APPLICATIONS) vm.refresh()
+                                }, label = { Text(section.label + if (section == AdminStoresTab.CHANGES && (storeChanges?.state?.pendingCount ?: 0) > 0)
+                                    " (${storeChanges?.state?.pendingCount})" else "") })
+                            }
                         }
                         Box(Modifier.weight(1f)) {
+                            val changes = storeChanges
                             if (supervising && supervisionState != null) StoreSupervisionScreen(supervisionState,
                                 supervision::search, supervision::filter, supervision::open, supervision::refresh)
+                            else if (storesTab == AdminStoresTab.CHANGES && changes != null) StoreChangeReviewScreen(changes.state,
+                                changes::pendingOnly, changes::open, changes::back, changes::prepare, changes::reason, changes::submit,
+                                { scope.launch { changes.refresh() } })
                             else StoreApplicationsScreen(state, vm::search, vm::filter, vm::open, vm::refresh)
                         }
                     }
-                    AdminTab.CASES -> AdminComplaintsScreen(cases, complaints::search, complaints::filter, complaints::open, complaints::refresh)
+                    AdminTab.CASES -> Column(Modifier.fillMaxSize()) {
+                        if (cancellations != null) Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AdminCasesTab.entries.forEach { section -> FilterChip(casesTab == section, { casesTab = section },
+                                label = { Text(section.label + if (section == AdminCasesTab.CANCELLATIONS && cancellations.state.openCount > 0)
+                                    " (${cancellations.state.openCount})" else "") }) }
+                        }
+                        Box(Modifier.weight(1f)) {
+                            if (casesTab == AdminCasesTab.CANCELLATIONS && cancellations != null)
+                                AdminCancellationsScreen(cancellations, { scope.launch { cancellations.refresh() } })
+                            else AdminComplaintsScreen(cases, complaints::search, complaints::filter, complaints::open, complaints::refresh)
+                        }
+                    }
                     AdminTab.FINANCE -> Column(Modifier.fillMaxSize()) {
                         if (settlements != null && policy != null) FlowRow(Modifier.fillMaxWidth().padding(horizontal = 20.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {

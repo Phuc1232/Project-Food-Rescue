@@ -137,6 +137,8 @@ private fun SignedInRoutes(profile: CustomerProfile, session: SessionViewModel, 
             }
         }
         val locationSource = remember(context) { RepositoryModule.locationSource(context) }
+        val invitations = if (authRepository != null) viewModel<com.foodrescue.app.feature.staff.presentation.StaffInvitationsViewModel>(
+            key = "customer.invitations:$account", factory = remember(account) { RepositoryModule.staffInvitationsViewModelFactory() }) else null
         DisposableEffect(discovery, booking, complaints) {
             onDispose { discovery.clear(); booking.clear(); complaints.clear() }
         }
@@ -155,7 +157,10 @@ private fun SignedInRoutes(profile: CustomerProfile, session: SessionViewModel, 
             vm = discovery, booking = booking, complaints = complaints, locationSource = locationSource, modifier = modifier,
             onPartner = session::switchToOwner,
             isPartner = session.remote?.let { it.ownedStore != null } ?: RepositoryModule.isStoreOwner(context, account),
-            onStaff = if (session.isStaffIdentity) session::switchToStaff else null, notifications = notifications)
+            onStaff = if (session.isStaffIdentity) session::switchToStaff else null, notifications = notifications,
+            invitations = invitations,
+            // Accepting makes the assignment ACTIVE: re-read /accounts/me so the staff role appears without signing in again.
+            onInvitationAccepted = { authRepository?.currentSession()?.let(session::signInRemote) })
     } else if (destination == Destinations.OWNER) {
         val account = profile.email.trim().lowercase(Locale.ROOT)
         val factory = remember(account) { RepositoryModule.storeViewModelFactory(account) }
@@ -223,12 +228,18 @@ private fun SignedInRoutes(profile: CustomerProfile, session: SessionViewModel, 
         val policyFactory = remember(account) { RepositoryModule.financialPolicyViewModelFactory(account) }
         val policy: com.foodrescue.app.feature.finance.presentation.FinancialPolicyViewModel =
             viewModel(key = "admin.policy:$account", factory = policyFactory)
-        DisposableEffect(applications, complaints, refunds, supervision, users, finance, policy) {
-            onDispose { applications.clear(); complaints.clear(); refunds.clear(); supervision.clear(); users.clear(); finance.clear(); policy.clear() }
+        val cancellations = if (authRepository != null) viewModel<com.foodrescue.app.feature.order.presentation.AdminCancellationsViewModel>(
+            key = "admin.cancellations:$account", factory = remember(account) { RepositoryModule.adminCancellationsViewModelFactory() }) else null
+        val storeChanges = if (authRepository != null) viewModel<com.foodrescue.app.feature.store.presentation.StoreChangeReviewViewModel>(
+            key = "admin.storeChanges:$account", factory = remember(account) { RepositoryModule.storeChangeReviewViewModelFactory() }) else null
+        DisposableEffect(applications, complaints, refunds, supervision, users, finance, policy, cancellations, storeChanges) {
+            onDispose { applications.clear(); complaints.clear(); refunds.clear(); supervision.clear(); users.clear(); finance.clear(); policy.clear()
+                cancellations?.clear(); storeChanges?.clear() }
         }
         AdminRoute(account, applications, complaints,
-            { applications.clear(); complaints.clear(); refunds.clear(); supervision.clear(); users.clear(); finance.clear(); policy.clear(); signOut() },
-            modifier, refunds, supervision, users, finance, policy, notifications)
+            { applications.clear(); complaints.clear(); refunds.clear(); supervision.clear(); users.clear(); finance.clear(); policy.clear()
+                cancellations?.clear(); storeChanges?.clear(); signOut() },
+            modifier, refunds, supervision, users, finance, policy, notifications, cancellations, storeChanges)
     } else if (destination == Destinations.STAFF) {
         val account = profile.email.trim().lowercase(Locale.ROOT)
         val factory = remember(account) { RepositoryModule.staffPackingViewModelFactory(account) }

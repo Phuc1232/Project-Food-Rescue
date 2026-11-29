@@ -12,4 +12,6 @@ internal data class PublicStore(
 
 internal interface PublicStoreRepository {
     suspend fun getStores(): List<PublicStore>
+    /** Store with description and opening hours (remote: GET /stores/{id}). */
+    suspend fun store(id: Int): PublicStore? = getStores().firstOrNull { it.id == id }
 }

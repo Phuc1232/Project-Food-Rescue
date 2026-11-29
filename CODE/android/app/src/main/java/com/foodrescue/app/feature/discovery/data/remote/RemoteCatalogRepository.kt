@@ -34,6 +34,9 @@ internal class RemoteCatalogRepository(
     @Volatile private var loadedAt = 0L
     private val batchIds = mutableMapOf<Int, String>()
     private val storeIds = mutableMapOf<Int, String>()
+    /** Details survive the next list refresh: summaries carry neither description nor safety warnings nor hours. */
+    private val offerDetails = java.util.concurrent.ConcurrentHashMap<String, OfferDetailDto>()
+    private val storeDetails = java.util.concurrent.ConcurrentHashMap<String, StorePublicDto>()
     private val lock = Mutex()
 
     override val defaultDistrict: String get() = CITY
@@ -57,6 +60,37 @@ internal class RemoteCatalogRepository(
             policy.await()?.let { terms = it.toTerms() }
         }
         loadedAt = clock()
+    }
+
+    override suspend fun detail(boxId: Int): CatalogBox? {
+        val batchId = batchIdOf(boxId) ?: return boxes.firstOrNull { it.id == boxId }
+        offerDetails[batchId] = apiCall { api.offer(batchId) }
+        boxes = boxes.map { if (it.id == boxId) it.withDetail() else it }
+        return boxes.firstOrNull { it.id == boxId }
+    }
+
+    override suspend fun store(id: Int): PublicStore? {
+        if (stores.isEmpty()) refresh()
+        val storeId = storeIdOf(id) ?: return stores.firstOrNull { it.id == id }
+        storeDetails[storeId] = apiCall { api.store(storeId) }
+        stores = stores.map { if (it.id == id) it.withDetail(storeId) else it }
+        return stores.firstOrNull { it.id == id }
+    }
+
+    private fun CatalogBox.withDetail(): CatalogBox {
+        val d = batchId?.let(offerDetails::get) ?: return this
+        return copy(description = d.description.trim().ifBlank { d.categoryName.ifBlank { description } },
+            allergens = d.safetyWarnings.map(String::trim).filter(String::isNotBlank).joinToString("\n")
+                .ifBlank { NO_SAFETY_WARNINGS },
+            remaining = d.available.coerceIn(0, Int.MAX_VALUE.toLong()).toInt(),
+            location = PickupLocation(d.latitude, d.longitude, d.address.ifBlank { d.storeName }))
+    }
+
+    private fun PublicStore.withDetail(storeId: String): PublicStore {
+        val d = storeDetails[storeId] ?: return this
+        val (opens, closes) = todayHours(d.openingHours, d.timezone)
+        return copy(name = d.name, description = d.description.orEmpty().trim(), opensAt = opens, closesAt = closes,
+            area = d.address, location = PickupLocation(d.latitude, d.longitude, d.address.ifBlank { d.name }))
     }
 
     private suspend fun <T> allPages(load: suspend (Int) -> com.foodrescue.app.core.network.PageDto<T>): List<T> {
@@ -83,17 +117,26 @@ internal class RemoteCatalogRepository(
             salesStartMillis = 0, salesEndMillis = parseInstantMillis(orderDeadline),
             pickupStartMillis = start, pickupEndMillis = end,
             coverPath = if (hasCover) "api/v1/surprise-boxes/$batchId/cover" else null,
-        )
+        ).withDetail()
     }
 
     private fun StoreCardDto.toPublicStore(): PublicStore {
         val key = stableIntId(id).also { synchronized(storeIds) { storeIds[it] = id } }
         return PublicStore(key, name, if (openOffers > 0) "$openOffers hộp đang bán" else "Chưa có hộp mở bán",
-            "", "", address, "", "", PickupLocation(latitude, longitude, address.ifBlank { name }))
+            "", "", address, "", "", PickupLocation(latitude, longitude, address.ifBlank { name })).withDetail(id)
     }
 
     companion object {
         const val CITY = "TP. Hồ Chí Minh"
+        const val NO_SAFETY_WARNINGS = "Cửa hàng chưa khai báo cảnh báo dị ứng. Vui lòng hỏi nhân viên khi nhận hộp."
+
+        /** Today's opening span in the store's zone: first shift opens → last shift closes ("" when closed today). */
+        fun todayHours(hours: List<OpeningHourDto>, timezone: String, now: Instant = Instant.now()): Pair<String, String> {
+            val zone = runCatching { ZoneId.of(timezone) }.getOrDefault(ZoneId.of("Asia/Ho_Chi_Minh"))
+            val today = hours.filter { it.dayOfWeek == now.atZone(zone).dayOfWeek.value }.sortedBy { it.shiftNumber }
+            if (today.isEmpty()) return "" to ""
+            return today.first().opensAt.take(5) to today.last().closesAt.take(5)
+        }
         private const val MAX_PAGES = 4
         private val zone: ZoneId = ZoneId.of("Asia/Ho_Chi_Minh")
         fun categoryOf(code: String): BoxCategory = when (code) {

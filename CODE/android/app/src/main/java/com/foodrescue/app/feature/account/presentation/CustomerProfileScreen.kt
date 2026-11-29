@@ -29,7 +29,9 @@ import kotlinx.coroutines.CancellationException
 @Composable
 internal fun CustomerProfileScreen(profile: CustomerProfile, onEdit: () -> Unit, onOrders: () -> Unit, onComplaints: () -> Unit,
     onLogout: () -> Unit, onPartner: () -> Unit = {}, isPartner: Boolean = false, onStaff: (() -> Unit)? = null,
-    notificationBadge: String? = null, onNotifications: (() -> Unit)? = null) {
+    notificationBadge: String? = null, onNotifications: (() -> Unit)? = null,
+    /** Extra account cards (e.g. staff invitations) shown under the profile card. */
+    extra: @Composable ColumnScope.() -> Unit = {}) {
     var confirm by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
         Text("Tài khoản", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
@@ -47,6 +49,7 @@ internal fun CustomerProfileScreen(profile: CustomerProfile, onEdit: () -> Unit,
             Text(profile.phone.ifBlank { "Chưa thêm số điện thoại" }, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedButton(onClick = onEdit, modifier = Modifier.fillMaxWidth()) { Text("Chỉnh sửa thông tin") }
         }
+        extra()
         if (onNotifications != null) FoodRescueCard {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Thông báo", style = MaterialTheme.typography.titleMedium)

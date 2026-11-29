@@ -9,4 +9,6 @@ internal interface CatalogRepository {
     suspend fun refresh(force: Boolean = false) {}
     /** Area preselected in discovery: offline fixtures live in "Quận 1", server results cover the whole city. */
     val defaultDistrict: String get() = "Quận 1"
+    /** Box with its full details (remote: GET /surprise-boxes/{batchId}); offline catalogues are already complete. */
+    suspend fun detail(boxId: Int): CatalogBox? = getBoxes().firstOrNull { it.id == boxId }
 }

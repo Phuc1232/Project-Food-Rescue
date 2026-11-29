@@ -2,6 +2,7 @@ package com.foodrescue.app.feature.order.data.remote
 
 import com.foodrescue.app.core.common.PickupLocation
 import com.foodrescue.app.core.network.ApiError
+import com.foodrescue.app.core.network.allPages
 import com.foodrescue.app.core.network.apiCall
 import com.foodrescue.app.core.network.apiErrorOrNull
 import com.foodrescue.app.core.network.parseInstantMillis
@@ -24,8 +25,18 @@ internal class RemoteCustomerOrderGateway(
     private val api: OrderApi,
     private val catalog: RemoteCatalogRepository,
 ) : CustomerOrderGateway {
+    /** Finished orders whose money is settled never change again: the 15 s history sync reuses them instead of re-reading. */
+    private val settled = java.util.concurrent.ConcurrentHashMap<String, BoxReservation>()
+
     override suspend fun orders(): List<BoxReservation> = coroutineScope {
-        apiCall { api.list(size = 20) }.content.map { async { refresh(it.id) } }.awaitAll()
+        allPages(key = OrderSummaryDto::id) { page -> api.list(page = page) }.map { summary -> async {
+            settled[summary.id]?.takeIf { it.serverStatus == summary.status } ?: refresh(summary.id).also { order ->
+                // A paid cancelled order stays live until its refund is complete (the refund obligation may still change).
+                val refundOpen = order.serverStatus == "CANCELLED" && order.payment?.status == PaymentStatus.SUCCEEDED &&
+                    order.refund?.status != RefundStatus.COMPLETED
+                if (order.serverStatus in FINISHED && !refundOpen) settled[order.id] = order
+            }
+        } }.awaitAll()
     }
 
     override suspend fun place(box: CatalogBox, quantity: Int, acceptedPolicyVersion: Long, key: String): BoxReservation {
@@ -50,6 +61,29 @@ internal class RemoteCustomerOrderGateway(
     override suspend fun cancel(orderId: String, reason: String, key: String): BoxReservation {
         apiCall { api.cancel(orderId, key, CancelDto(reason.trim().ifBlank { "Khách hủy đơn" }.take(1000))) }
         return refresh(orderId)
+    }
+
+    override suspend fun cancellationOutlook(orderId: String): CancellationOutlook = coroutineScope {
+        val preview = async { apiCall { api.cancellationPreview(orderId) } }
+        val requests = async { apiCall { api.cancellation(orderId) }.requests.map { it.toCancellationRequest() } }
+        val p = preview.await()
+        CancellationOutlook(orderId, p.orderStatus, p.cancellableImmediately, p.requiresReview, p.blockedReason,
+            requests.await().sortedByDescending { it.requestedAtMillis })
+    }
+
+    override suspend fun requestCancellation(orderId: String, reason: String, key: String): CancellationOutlook {
+        apiCall { api.requestCancellation(orderId, key, CancellationReasonDto(reason.trim().take(1000))) }
+        return cancellationOutlook(orderId)
+    }
+
+    override suspend fun supplementCancellation(orderId: String, requestId: String, reason: String): CancellationOutlook {
+        apiCall { api.supplementCancellation(orderId, requestId, CancellationReasonDto(reason.trim().take(1000))) }
+        return cancellationOutlook(orderId)
+    }
+
+    override suspend fun withdrawCancellation(orderId: String, requestId: String): CancellationOutlook {
+        apiCall { api.withdrawCancellation(orderId, requestId) }
+        return cancellationOutlook(orderId)
     }
 
     /** 404 = not created yet (e.g. no payment request), everything else propagates. */
@@ -107,7 +141,10 @@ internal class RemoteCustomerOrderGateway(
     /** Address text of each order (OrderView has no coordinates). */
     val pickupAddresses = java.util.concurrent.ConcurrentHashMap<String, String>()
 
-    private companion object { val PICKUP_STATUSES = setOf("CONFIRMED", "HANDOVER_IN_PROGRESS", "PENDING_NO_SHOW") }
+    private companion object {
+        val PICKUP_STATUSES = setOf("CONFIRMED", "HANDOVER_IN_PROGRESS", "PENDING_NO_SHOW")
+        val FINISHED = setOf("COMPLETED", "CANCELLED", "EXPIRED", "NO_SHOW")
+    }
 }
 
 internal fun pickupLocationOrNull(lat: Double?, lng: Double?, address: String) =

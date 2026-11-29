@@ -59,6 +59,21 @@ internal class DiscoveryViewModel(private val saved: SavedStateHandle, private v
         catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { state = state.copy(dataError = READ_ERROR) }
     }
+    /** Loads the details of one box (description, safety warnings) into the catalogue; failures keep the summary. */
+    suspend fun loadBox(id: Int) {
+        try { repository.detail(id)?.let { box -> state = state.copy(source = state.source.map { if (it.id == id) box else it }) } }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { /* keep the summary shown */ }
+    }
+
+    /** Loads description and opening hours of one store; failures keep the card data. */
+    suspend fun loadStore(id: Int) {
+        val source = publicStores ?: return
+        try { source.store(id)?.let { store -> state = state.copy(publicStores = state.publicStores.map { if (it.id == id) store else it }
+            .let { list -> if (list.any { it.id == id }) list else list + store }) } }
+        catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: Exception) { /* keep the card data shown */ }
+    }
     fun reset() = update(state.copy(query = "", filters = DiscoveryFilters()))
     fun clear() = update(try { DiscoveryUiState(source = repository.getBoxes(), district = repository.defaultDistrict) }
         catch (_: Exception) { DiscoveryUiState(source = emptyList(), dataError = READ_ERROR) })

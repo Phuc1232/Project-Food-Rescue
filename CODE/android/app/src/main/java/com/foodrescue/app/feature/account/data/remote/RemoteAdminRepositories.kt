@@ -8,11 +8,16 @@ import com.foodrescue.app.feature.finance.domain.*
 import com.foodrescue.app.feature.menu.domain.StoreMenu
 import com.foodrescue.app.feature.order.data.remote.RemoteCustomerOrderGateway
 import com.foodrescue.app.feature.refund.domain.*
+import com.foodrescue.app.feature.staff.data.remote.SaleBatchDto
 import com.foodrescue.app.feature.staff.data.remote.StoreOpsApi
+import com.foodrescue.app.feature.staff.data.remote.StoreOpsMapping
+import com.foodrescue.app.feature.staff.data.remote.boxDetails
 import com.foodrescue.app.feature.staff.data.remote.StoreOpsMapping.toMenuItem
 import com.foodrescue.app.feature.store.data.remote.optional
 import com.foodrescue.app.feature.store.domain.*
 import com.foodrescue.app.feature.surprisebox.domain.OwnerBoxCatalog
+import com.foodrescue.app.feature.surprisebox.domain.SaleBatch
+import com.foodrescue.app.feature.surprisebox.domain.PackedBox
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -21,6 +26,8 @@ import java.util.UUID
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
+/** Every store the admin can see (all pages). */
+private suspend fun allStores(api: AdminApi) = allPages(key = AdminStoreSummaryDto::id) { api.stores(page = it) }
 private fun at(value: String?) = parseInstantMillisOrNull(value) ?: 0L
 private fun note(text: String?, fallback: String) = (text?.trim()?.takeIf { it.length >= 10 } ?: fallback).take(500)
 private fun profileOf(sub: com.foodrescue.app.feature.store.data.remote.SubmissionDto, contact: String, email: String): OwnerStoreProfile {
@@ -34,7 +41,7 @@ private fun profileOf(sub: com.foodrescue.app.feature.store.data.remote.Submissi
 /** T3.2 partner applications: approve or ask for more information. */
 internal class RemoteStoreApplicationRepository(private val api: AdminApi) : StoreApplicationRepository {
     override suspend fun applications(): List<StoreApplication> = coroutineScope {
-        apiCall { api.applications() }.content.map { s -> async { map(apiCall { api.application(s.id) }, s.storeId) } }.awaitAll()
+        allPages(key = AdminApplicationSummaryDto::id) { api.applications(page = it) }.map { s -> async { map(apiCall { api.application(s.id) }, s.storeId) } }.awaitAll()
     }
 
     override suspend fun review(accountKey: String, expectedRevision: Long, action: StoreReviewAction, note: String): StoreApplication {
@@ -42,7 +49,7 @@ internal class RemoteStoreApplicationRepository(private val api: AdminApi) : Sto
         if (current.revision.toLong() != expectedRevision || current.status != "SUBMITTED") throw StaleStoreApplication()
         val decision = if (action == StoreReviewAction.APPROVED) DecisionDto("APPROVE", note.trim().ifBlank { null })
             else DecisionDto("REQUEST_INFO", note.trim().ifBlank { "Vui lòng bổ sung thông tin hồ sơ." })
-        val storeId = apiCall { api.applications() }.content.firstOrNull { it.id == accountKey }?.storeId ?: accountKey
+        val storeId = allPages(key = AdminApplicationSummaryDto::id) { api.applications(page = it) }.firstOrNull { it.id == accountKey }?.storeId ?: accountKey
         return try { map(apiCall { api.decideApplication(accountKey, decision) }, storeId) }
         catch (failure: ApiException) { if (failure.error is ApiError.Conflict) throw StaleStoreApplication() else throw failure }
     }
@@ -63,7 +70,7 @@ internal class RemoteStoreApplicationRepository(private val api: AdminApi) : Sto
 /** T3.3/T7.5 store supervision: suspend/reactivate a store, block a sale batch (blocking is permanent on the server). */
 internal class RemoteStoreSupervisionRepository(private val api: AdminApi, private val ops: StoreOpsApi,
     private val clock: () -> Long = System::currentTimeMillis) : StoreSupervisionRepository {
-    override suspend fun stores(): List<SupervisedStore> = apiCall { api.stores() }.content.filter { it.status != "PENDING_APPROVAL" }.map { s ->
+    override suspend fun stores(): List<SupervisedStore> = allStores(api).filter { it.status != "PENDING_APPROVAL" }.map { s ->
         SupervisedStore(s.id, stableIntId(s.id), OwnerStore(OwnerStoreProfile(name = s.name, contactName = s.owner.displayName,
             contactEmail = s.owner.email.orEmpty()), StoreReviewStatus.APPROVED, at(s.createdAt), revision = 0,
             governance = governance(s.status, null, s.statusChangedAt)))
@@ -80,9 +87,31 @@ internal class RemoteStoreSupervisionRepository(private val api: AdminApi, priva
             hours?.closesAt ?: "21:00", GeoPoint(p.latitude, p.longitude, 0f), d.owner.email.orEmpty()), StoreReviewStatus.APPROVED,
             revision = p.version, governance = governance(p.status, p.statusReason, null)))
         val count = { key: String -> d.orderCounts?.get(key)?.toString()?.toIntOrNull() ?: 0 }
-        StoreSupervisionDetail(entry, StoreMenu(menu.await()), OwnerBoxCatalog(), emptyList(),
+        val (batches, boxes) = batchesAndBoxes(accountKey)
+        val blocked = batches.filter { (dto, _) -> dto.status == "BLOCKED" }.map { (dto, batch) ->
+            StoreRestrictionEvent("blocked:${dto.id}", StoreRestrictionAction.STOP_BATCH, dto.id, batch.template.name,
+                note(dto.statusReason?.let { "Đã chặn: $it" }, "Đợt bán đã bị quản trị viên chặn."), "Quản trị viên", 0)
+        }
+        val supervised = entry.copy(store = entry.store.copy(governance = StoreGovernance(blocked + entry.store.governance.events)))
+        StoreSupervisionDetail(supervised, StoreMenu(menu.await()), OwnerBoxCatalog(batches = batches.map { it.second }), boxes,
             d.recentHistory.mapIndexed { i, h -> StoreActivity("h$i", at(h.occurredAt), activityTitle(h.action), h.actorRole) },
             paidOrders = count("CONFIRMED"), activeHolds = count("PENDING_PAYMENT"), loadedAt = clock())
+    }
+
+    /**
+     * Sale batches of the store (ADMIN may read them through the store endpoints) and the packed boxes of the most recent
+     * [BOX_BATCHES] batches that are still running or blocked, newest packing first.
+     */
+    private suspend fun batchesAndBoxes(store: String): Pair<List<Pair<SaleBatchDto, SaleBatch>>, List<PackedBox>> = coroutineScope {
+        val batches = apiCall { ops.batches(store) }.map { dto -> async {
+            dto to with(StoreOpsMapping) { dto.toSaleBatch(apiCall { ops.counts(store, dto.id) }, forPacking = false) }
+        } }.awaitAll().sortedByDescending { it.second.pickupStart }
+        val recent = batches.filter { (dto, _) -> dto.status != "ENDED" }.take(BOX_BATCHES)
+        val ids = recent.map { (dto, batch) -> async { apiCall { ops.boxes(store, dto.id) }.map { it.id to batch } } }.awaitAll().flatten()
+        val details = ops.boxDetails(store, ids.map { it.first })
+        val storeKey = stableIntId(store)
+        batches to ids.mapNotNull { (id, batch) -> with(StoreOpsMapping) { details[id]?.toPackedBox(storeKey, batch) } }
+            .sortedByDescending { it.packedAt }
     }
 
     override suspend fun decide(accountKey: String, draft: StoreRestrictionDraft): SupervisedStore {
@@ -98,6 +127,8 @@ internal class RemoteStoreSupervisionRepository(private val api: AdminApi, priva
         } catch (failure: ApiException) { if (failure.error.code == "STALE" || failure.error is ApiError.Conflict && draft.action != StoreRestrictionAction.RELEASE_BATCH) throw StaleStoreSupervision() else throw failure }
         return stores().first { it.accountKey == accountKey }
     }
+
+    private companion object { const val BOX_BATCHES = 10 }
 
     private fun governance(status: String, reason: String?, changedAt: String?) = StoreGovernance(
         if (status == "SUSPENDED") listOf(StoreRestrictionEvent("suspended", StoreRestrictionAction.SUSPEND_STORE, null, null,
@@ -118,7 +149,7 @@ internal class RemoteAccountManagementRepository(private val api: AdminApi) : Ac
     private fun keyOf(id: String) = MessageDigest.getInstance("SHA-256").digest(id.toByteArray()).joinToString("") { "%02x".format(it) }.also { ids[it] = id }
 
     override suspend fun accounts(): List<ManagedAccount> = coroutineScope {
-        apiCall { api.accounts() }.content.map { s -> async { map(apiCall { api.account(s.id) }) } }.awaitAll()
+        allPages(key = AdminAccountSummaryDto::id) { api.accounts(page = it) }.map { s -> async { map(apiCall { api.account(s.id) }) } }.awaitAll()
     }
 
     override suspend fun decide(key: String, decision: AccountDecision): ManagedAccount {
@@ -149,7 +180,7 @@ internal class RemoteAccountManagementRepository(private val api: AdminApi) : Ac
 /** T8.1 complaint review: request information, reject, resolve, or decide with a refund allocation. */
 internal class RemoteComplaintReviewRepository(private val api: AdminApi, private val orders: RemoteCustomerOrderGateway) : ComplaintReviewRepository {
     override suspend fun load(): List<ComplaintReviewCase> = coroutineScope {
-        apiCall { api.complaints() }.content.map { s -> async { map(apiCall { api.complaint(s.id) }) } }.awaitAll()
+        allPages(key = AdminComplaintSummaryDto::id) { api.complaints(page = it) }.map { s -> async { map(apiCall { api.complaint(s.id) }) } }.awaitAll()
     }
 
     override suspend fun review(expected: ComplaintReviewCase, action: ComplaintReviewAction, note: String, refundAmount: Long): ComplaintReviewCase {
@@ -217,7 +248,7 @@ internal class RemoteAdminRefundRepository(private val api: AdminApi, private va
     /** One upload per chosen evidence file, so a retried confirmation does not upload it again. */
     private val evidence = java.util.concurrent.ConcurrentHashMap<String, String>()
 
-    override suspend fun load(): List<RefundCase> = apiCall { api.refunds() }.content.map(::map)
+    override suspend fun load(): List<RefundCase> = allPages(key = RefundRequestDto::id) { api.refunds(page = it) }.map(::map)
 
     override suspend fun decide(expected: RefundCase, approve: Boolean, note: String): RefundCase {
         if (!approve) throw ApiException(ApiError.Conflict("REFUND_CANNOT_BE_REJECTED",
@@ -298,15 +329,15 @@ internal class RemoteAdminSettlementRepository(private val api: AdminApi, privat
     private val evidence = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     override suspend fun load(): AdminFinanceSnapshot = coroutineScope {
-        val names = async { apiCall { api.stores() }.content.associate { it.id to it.name } }
-        val list = apiCall { api.settlements() }.content
+        val names = async { allStores(api).associate { it.id to it.name } }
+        val list = allPages(key = AdminSettlementDto::id) { api.settlements(page = it) }
         val details = list.map { s -> async { apiCall { api.settlement(s.id) } } }
         val payouts = list.map { it.storeId }.distinct().map { id -> async { id to account(id) } }.awaitAll().toMap()
         val storeNames = names.await()
         AdminFinanceSnapshot(details.awaitAll().map { d -> managed(d, storeNames[d.storeId] ?: "Cửa hàng", payouts[d.storeId]) }, loadedAt = clock())
     }
 
-    override suspend fun draftStores(): List<SettlementStoreOption> = apiCall { api.stores() }.content
+    override suspend fun draftStores(): List<SettlementStoreOption> = allStores(api)
         .filter { it.status == "ACTIVE" || it.status == "SUSPENDED" }.map { SettlementStoreOption(it.id, it.name) }.sortedBy { it.name }
 
     override suspend fun createDraft(storeId: String, period: RevenueWindow): ManagedSettlement = coroutineScope {
