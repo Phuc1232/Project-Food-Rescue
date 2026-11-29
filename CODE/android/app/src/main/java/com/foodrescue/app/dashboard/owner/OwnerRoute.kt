@@ -22,6 +22,9 @@ import kotlinx.coroutines.launch
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.foodrescue.app.feature.notification.presentation.*
+import com.foodrescue.app.feature.notification.presentation.component.NotificationBell
+import com.foodrescue.app.feature.notification.domain.NotificationTarget
 
 @Composable
 internal fun OwnerRoute(email: String, vm: StoreManagementViewModel, onCustomer: () -> Unit, onLogout: () -> Unit,
@@ -35,9 +38,11 @@ internal fun OwnerRoute(email: String, vm: StoreManagementViewModel, onCustomer:
     employeesContent: @Composable (String, () -> Unit) -> Unit = { _, _ -> },
     revenueContent: @Composable (String, () -> Unit) -> Unit = { _, _ -> },
     revenueFullscreen: Boolean = false,
-    summary: OwnerOverviewUiState = OwnerOverviewUiState()) {
+    summary: OwnerOverviewUiState = OwnerOverviewUiState(),
+    notifications: NotificationsViewModel? = null, onOpenOrder: (String) -> Unit = {}) {
     val state = vm.state
     var tab by rememberSaveable { mutableStateOf(OwnerTab.OVERVIEW) }
+    var showNotes by rememberSaveable { mutableStateOf(false) }
     var page by rememberSaveable { mutableStateOf(OwnerPage.ROOT) }
     var locationReturn by rememberSaveable { mutableStateOf(OwnerPage.REGISTER) }
     var payoutReturn by rememberSaveable { mutableStateOf(OwnerTab.STORE) }
@@ -92,9 +97,18 @@ internal fun OwnerRoute(email: String, vm: StoreManagementViewModel, onCustomer:
         }
     }
     BackHandler(enabled = !approved || page != OwnerPage.ROOT || tab != OwnerTab.OVERVIEW, onBack = back)
+    BackHandler(showNotes) { showNotes = false }
     val payout: () -> Unit = { payoutReturn = tab; vm.beginPayoutEdit(); page = OwnerPage.PAYOUT }
     Box(modifier.fillMaxSize()) {
         when {
+            showNotes && notifications != null -> NotificationsScreen(notifications.state, { showNotes = false }, { item ->
+                val orderId = when (val target = notifications.select(item)) {
+                    is NotificationTarget.Order -> target.orderId
+                    is NotificationTarget.Complaint -> target.orderId
+                    null -> null
+                }
+                if (orderId != null) { showNotes = false; tab = OwnerTab.ORDERS; page = OwnerPage.ROOT; onOpenOrder(orderId) }
+            }, notifications::loadMore, notifications::markAllRead, notifications::reload)
             state.loading || store == null -> Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 if (state.error == null) CircularProgressIndicator() else {
@@ -126,6 +140,7 @@ internal fun OwnerRoute(email: String, vm: StoreManagementViewModel, onCustomer:
                         FoodRescueBrand()
                         Spacer(Modifier.weight(1f))
                         Text("Chủ cửa hàng", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (notifications?.state?.available == true) NotificationBell(notifications.state.badge, { showNotes = true })
                     }
                 },
                 bottomBar = { NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {

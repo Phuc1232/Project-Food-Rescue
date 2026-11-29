@@ -36,6 +36,8 @@ import com.foodrescue.app.feature.discovery.presentation.*
 import com.foodrescue.app.feature.refund.presentation.RefundScreen
 import com.foodrescue.app.feature.refund.presentation.RefundUiState
 import com.foodrescue.app.feature.complaint.presentation.ComplaintViewModel
+import com.foodrescue.app.feature.notification.presentation.*
+import com.foodrescue.app.feature.notification.domain.NotificationTarget
 
 private val NavigationSaver = Saver<CustomerNavigation, ArrayList<String>>(
     save = { arrayListOf(it.tab.toString()).apply { addAll(it.path) } },
@@ -56,6 +58,7 @@ internal fun CustomerRoute(
     onPartner: () -> Unit = {},
     isPartner: Boolean = false,
     onStaff: (() -> Unit)? = null,
+    notifications: NotificationsViewModel? = null,
 ) {
     var navigation by rememberSaveable(stateSaver = NavigationSaver) { mutableStateOf(CustomerNavigation()) }
     var modal by rememberSaveable { mutableStateOf<String?>(null) }
@@ -116,7 +119,15 @@ internal fun CustomerRoute(
     val complaintDestination = navigation.current?.takeIf { it == "complaints" || it == "complaint-new" ||
         it.startsWith("complaint:") || it.startsWith("complaint-new:") }
     val dataError = bookingState.dataError ?: state.dataError
-    if (dataError != null) {
+    if (navigation.current == "notifications" && notifications != null) {
+        NotificationsScreen(notifications.state, back, { item ->
+            when (val target = notifications.select(item)) {
+                is NotificationTarget.Complaint -> navigation = CustomerNavigation(3).open("complaints").open("complaint:${target.complaintId}")
+                is NotificationTarget.Order -> navigation = CustomerNavigation(2).open("reservation:${target.orderId}")
+                null -> Unit
+            }
+        }, notifications::loadMore, notifications::markAllRead, notifications::reload, modifier)
+    } else if (dataError != null) {
         FoodRescuePage("Chưa tải được dữ liệu", back, modifier) {
             Text(dataError, color = colors.error)
             FoodRescueButton("Thử lại", { scope.launch { booking.restoreHistory(); vm.refreshPublicStores() } })
@@ -185,7 +196,9 @@ internal fun CustomerRoute(
                     labels.forEachIndexed { index, label ->
                         NavigationBarItem(selected = navigation.tab == index, onClick = {
                             keyboard?.hide(); navigation = navigation.selectTab(index)
-                        }, icon = { FoodRescueGlyph(icons[index]) },
+                        }, icon = { BadgedBox(badge = {
+                            if (index == 3) notifications?.state?.badge?.let { Badge { Text(it) } }
+                        }) { FoodRescueGlyph(icons[index]) } },
                             label = { Text(label, fontSize = 11.sp, lineHeight = 16.sp, maxLines = 1) },
                             colors = NavigationBarItemDefaults.colors(selectedIconColor = colors.primary,
                                 selectedTextColor = colors.primary, indicatorColor = colors.primaryContainer))
@@ -230,7 +243,8 @@ internal fun CustomerRoute(
                         { open("reservation:" + it) }, { navigation = navigation.selectTab(0) }, booking::selectFilter)
                     else -> CustomerProfileScreen(profile, { open("profile") }, { navigation = navigation.selectTab(2) }, { open("complaints") }, {
                         onLogout()
-                    }, onPartner, isPartner, onStaff)
+                    }, onPartner, isPartner, onStaff, notificationBadge = notifications?.state?.badge,
+                        onNotifications = if (notifications?.state?.available == true) ({ open("notifications") }) else null)
                 }
             }
         }

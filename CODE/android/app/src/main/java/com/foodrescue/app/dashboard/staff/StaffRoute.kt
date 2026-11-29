@@ -15,11 +15,16 @@ import com.foodrescue.app.core.designsystem.component.*
 import com.foodrescue.app.feature.staff.presentation.*
 import com.foodrescue.app.feature.surprisebox.domain.canInspect
 import kotlinx.coroutines.delay
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.foodrescue.app.feature.notification.presentation.*
+import com.foodrescue.app.feature.notification.presentation.component.NotificationBell
 
 @Composable
 internal fun StaffRoute(vm: StaffPackingViewModel, handover: StaffHandoverViewModel, condition: StaffBoxConditionViewModel,
-    noShow: StaffNoShowViewModel, onCustomer: () -> Unit, onLogout: () -> Unit, modifier: Modifier = Modifier) {
+    noShow: StaffNoShowViewModel, onCustomer: () -> Unit, onLogout: () -> Unit, modifier: Modifier = Modifier,
+    notifications: NotificationsViewModel? = null) {
     val state = vm.state
+    var showNotes by rememberSaveable { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current
     LaunchedEffect(vm, lifecycle) {
         lifecycle.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -27,7 +32,12 @@ internal fun StaffRoute(vm: StaffPackingViewModel, handover: StaffHandoverViewMo
         }
     }
     BackHandler(enabled = state.page != StaffPage.OVERVIEW || state.busy) { vm.back() }
+    BackHandler(showNotes) { showNotes = false }
     when {
+        showNotes && notifications != null -> NotificationsScreen(notifications.state, { showNotes = false }, { item ->
+            notifications.select(item)
+            if (item.orderId != null) { showNotes = false; vm.navigate(StaffPage.HANDOVER) }
+        }, notifications::loadMore, notifications::markAllRead, notifications::reload, modifier)
         condition.state.draft.boxId.isNotBlank() -> StaffBoxConditionRoute(condition, { vm.reload(); noShow.reload(); handover.reload() }, modifier)
         noShow.state.draft.orderId.isNotBlank() -> StaffNoShowRoute(noShow, { handover.close(); handover.reload(); vm.reload() }, condition::open, modifier)
         state.loading || state.workspace.access?.allowed != true -> StaffAccessScreen(
@@ -41,7 +51,8 @@ internal fun StaffRoute(vm: StaffPackingViewModel, handover: StaffHandoverViewMo
             vm::back, { vm.navigate(StaffPage.OVERVIEW) }, modifier,
             onInspect = if (state.canInspect && state.selectedBox?.canInspect() == true) ({ condition.open(checkNotNull(state.selectedBox)) }) else null)
         state.page == StaffPage.HANDOVER && handover.state.draft.orderId.isNotBlank() -> StaffHandoverRoute(handover, modifier, noShow::open)
-        else -> StaffShell(state, vm::navigate, vm::reload, modifier) { contentModifier ->
+        else -> StaffShell(state, vm::navigate, vm::reload, modifier,
+            notifications = notifications, onNotifications = { showNotes = true }) { contentModifier ->
             when (state.page) {
                 StaffPage.MENU -> StaffMenuScreen(state, vm::search, contentModifier)
                 StaffPage.BOXES -> StaffBoxesScreen(state, vm::search, vm::openBox, vm::filterBoxes, contentModifier)
@@ -58,7 +69,8 @@ internal fun StaffRoute(vm: StaffPackingViewModel, handover: StaffHandoverViewMo
 
 @Composable
 private fun StaffShell(state: StaffPackingUiState, onNavigate: (StaffPage) -> Unit, onRetry: () -> Unit,
-    modifier: Modifier = Modifier, content: @Composable (Modifier) -> Unit) {
+    modifier: Modifier = Modifier, notifications: NotificationsViewModel? = null, onNotifications: () -> Unit = {},
+    content: @Composable (Modifier) -> Unit) {
     val tabs = listOf(Triple(StaffPage.OVERVIEW, "Ca làm", FoodRescueIcon.HOME), Triple(StaffPage.MENU, "Menu", FoodRescueIcon.RECEIPT),
         Triple(StaffPage.BOXES, "Hộp", FoodRescueIcon.BAG), Triple(StaffPage.HANDOVER, "Bàn giao", FoodRescueIcon.CHECK))
     Scaffold(modifier, containerColor = MaterialTheme.colorScheme.background, topBar = {
@@ -66,6 +78,7 @@ private fun StaffShell(state: StaffPackingUiState, onNavigate: (StaffPage) -> Un
             Text("FOODRESCUE  /  NHÂN VIÊN", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(state.workspace.access?.storeName.orEmpty(), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                if (notifications?.state?.available == true) NotificationBell(notifications.state.badge, onNotifications)
                 IconButton({ onNavigate(StaffPage.ACCOUNT) }, Modifier.size(36.dp)) { FoodRescueGlyph(FoodRescueIcon.PERSON, description = "Mở tài khoản nhân viên") }
             }
         }

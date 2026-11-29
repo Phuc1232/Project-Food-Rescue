@@ -54,6 +54,7 @@ import com.foodrescue.app.dashboard.staff.StaffRoute
 import com.foodrescue.app.feature.finance.presentation.RevenueViewModel
 import com.foodrescue.app.feature.finance.presentation.RevenueRoute
 import com.foodrescue.app.feature.finance.presentation.RevenuePage
+import com.foodrescue.app.feature.notification.presentation.NotificationsViewModel
 
 @Composable
 fun AppNavHost(modifier: Modifier = Modifier) {
@@ -103,6 +104,14 @@ fun AppNavHost(modifier: Modifier = Modifier) {
 @Composable
 private fun SignedInRoutes(profile: CustomerProfile, session: SessionViewModel, auth: AuthViewModel, signOut: () -> Unit,
     authRepository: com.foodrescue.app.feature.auth.domain.AuthRepository?, modifier: Modifier) {
+    val notificationAccount = profile.email.trim().lowercase(Locale.ROOT)
+    val notifications: NotificationsViewModel = viewModel(key = "notifications:$notificationAccount",
+        factory = remember(notificationAccount) { RepositoryModule.notificationsViewModelFactory() })
+    val notificationLifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(notifications, notificationLifecycle) {
+        notificationLifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) { notifications.pollUnread() }
+    }
+    DisposableEffect(notifications) { onDispose { notifications.clear() } }
     val context = LocalContext.current
     val accounts = remember(context) { RepositoryModule.accountSessionRepository(context) }
     val destination = RoleNavigation.destinationFor(session.role)
@@ -146,7 +155,7 @@ private fun SignedInRoutes(profile: CustomerProfile, session: SessionViewModel, 
             vm = discovery, booking = booking, complaints = complaints, locationSource = locationSource, modifier = modifier,
             onPartner = session::switchToOwner,
             isPartner = session.remote?.let { it.ownedStore != null } ?: RepositoryModule.isStoreOwner(context, account),
-            onStaff = if (session.isStaffIdentity) session::switchToStaff else null)
+            onStaff = if (session.isStaffIdentity) session::switchToStaff else null, notifications = notifications)
     } else if (destination == Destinations.OWNER) {
         val account = profile.email.trim().lowercase(Locale.ROOT)
         val factory = remember(account) { RepositoryModule.storeViewModelFactory(account) }
@@ -178,6 +187,7 @@ private fun SignedInRoutes(profile: CustomerProfile, session: SessionViewModel, 
             onDispose { store.clearTransient(); menu.clearTransient(); boxes.clearTransient(); orders.clear(); employees.clear(); revenue.clear() }
         }
         OwnerRoute(account, store,
+            notifications = notifications, onOpenOrder = orders::open,
             locationSource = remember(context) { RepositoryModule.locationSource(context) },
             onCustomer = { store.clearTransient(); menu.clearTransient(); boxes.clearTransient(); orders.clear(); employees.clear(); revenue.clear(); session.switchToCustomer() },
             onLogout = { store.clearTransient(); menu.clearTransient(); boxes.clearTransient(); orders.clear(); employees.clear(); revenue.clear(); signOut() }, modifier = modifier,
@@ -218,7 +228,7 @@ private fun SignedInRoutes(profile: CustomerProfile, session: SessionViewModel, 
         }
         AdminRoute(account, applications, complaints,
             { applications.clear(); complaints.clear(); refunds.clear(); supervision.clear(); users.clear(); finance.clear(); policy.clear(); signOut() },
-            modifier, refunds, supervision, users, finance, policy)
+            modifier, refunds, supervision, users, finance, policy, notifications)
     } else if (destination == Destinations.STAFF) {
         val account = profile.email.trim().lowercase(Locale.ROOT)
         val factory = remember(account) { RepositoryModule.staffPackingViewModelFactory(account) }
@@ -233,6 +243,6 @@ private fun SignedInRoutes(profile: CustomerProfile, session: SessionViewModel, 
             onDispose { staff.clear(); handover.clear(); condition.clear(); noShow.clear() }
         }
         StaffRoute(staff, handover, condition, noShow, { staff.clear(); handover.clear(); condition.clear(); noShow.clear(); session.switchToCustomer() },
-            { staff.clear(); handover.clear(); condition.clear(); noShow.clear(); signOut() }, modifier)
+            { staff.clear(); handover.clear(); condition.clear(); noShow.clear(); signOut() }, modifier, notifications)
     }
 }

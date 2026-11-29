@@ -21,6 +21,9 @@ import com.foodrescue.app.feature.refund.presentation.*
 import kotlinx.coroutines.delay
 import com.foodrescue.app.feature.account.presentation.*
 import com.foodrescue.app.feature.finance.presentation.*
+import com.foodrescue.app.feature.notification.presentation.*
+import com.foodrescue.app.feature.notification.presentation.component.NotificationBell
+import com.foodrescue.app.feature.notification.domain.NotificationTarget
 
 internal enum class AdminFinanceTab(val label: String) { REFUNDS("Hoàn tiền"), SETTLEMENTS("Đối soát"), POLICY("Chính sách") }
 
@@ -33,7 +36,8 @@ internal enum class AdminTab(val label: String, val icon: FoodRescueIcon, val av
 internal fun AdminRoute(email: String, vm: StoreApplicationsViewModel, complaints: AdminComplaintsViewModel,
     onLogout: () -> Unit, modifier: Modifier = Modifier, refunds: AdminRefundsViewModel? = null,
     supervision: StoreSupervisionViewModel? = null, users: AdminUsersViewModel? = null,
-    settlements: AdminFinanceViewModel? = null, policy: FinancialPolicyViewModel? = null) {
+    settlements: AdminFinanceViewModel? = null, policy: FinancialPolicyViewModel? = null,
+    notifications: NotificationsViewModel? = null) {
     val state = vm.state
     val cases = complaints.state
     val finance = refunds?.state
@@ -45,6 +49,7 @@ internal fun AdminRoute(email: String, vm: StoreApplicationsViewModel, complaint
     var supervising by rememberSaveable { mutableStateOf(false) }
     var tab by rememberSaveable { mutableStateOf(AdminTab.OVERVIEW) }
     var showAccount by rememberSaveable { mutableStateOf(false) }
+    var showNotes by rememberSaveable { mutableStateOf(false) }
     var showMap by rememberSaveable(state.selectedKey) { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val snackbar = remember { SnackbarHostState() }
@@ -87,12 +92,24 @@ internal fun AdminRoute(email: String, vm: StoreApplicationsViewModel, complaint
         else if (showMap) showMap = false else if (state.selectedKey != null) vm.back() else tab = AdminTab.OVERVIEW
     } }
     BackHandler(state.selectedKey != null || cases.selectedKey != null || finance?.selectedKey != null || supervisionState?.selectedKey != null || people?.selectedKey != null || settlementState?.selectedKey != null || settlementState?.draft != null || policyState?.draft != null || tab != AdminTab.OVERVIEW, back)
+    BackHandler(showNotes) { showNotes = false }
     Box(modifier.fillMaxSize()) {
         val selected = state.selected
         val detail = supervisionState?.detail
         val box = detail?.boxes?.find { it.id == supervisionState.boxId }
         val menuItem = detail?.menu?.items?.find { it.id == supervisionState.menuId }
         when {
+            showNotes && notifications != null -> NotificationsScreen(notifications.state, { showNotes = false }, { item ->
+                when (val target = notifications.select(item)) {
+                    is NotificationTarget.Complaint -> {
+                        showNotes = false; tab = AdminTab.CASES
+                        cases.cases.find { it.complaint.id == target.complaintId }?.key?.let(complaints::open)
+                    }
+                    else -> if (item.code.startsWith("REFUND_")) {
+                        showNotes = false; tab = AdminTab.FINANCE; financeTab = AdminFinanceTab.REFUNDS
+                    }
+                }
+            }, notifications::loadMore, notifications::markAllRead, notifications::reload)
             policyState?.draft != null -> FinancialPolicyEditorScreen(policyState, back, policy::change, policy::review, policy::confirm, policy::dismiss)
             settlementState?.draft != null -> AdminSettlementDraftScreen(settlementState, back, settlements::draftStore,
                 settlements::draftStart, settlements::draftEnd, settlements::submitDraft)
@@ -123,7 +140,8 @@ internal fun AdminRoute(email: String, vm: StoreApplicationsViewModel, complaint
                 vm::cancelDecision, vm::prepareConfirmation, vm::confirm, vm::dismissConfirmation)
             selected != null -> StoreApplicationDetailScreen(selected, state.busy, state.error, back, vm::decide,
                 { showMap = true }, vm::refresh)
-            else -> AdminShell(tab, { tab = it }, { showAccount = true }) {
+            else -> AdminShell(tab, { tab = it }, { showAccount = true },
+                notifications = notifications, onNotifications = { showNotes = true }) {
                 when (tab) {
                     AdminTab.OVERVIEW -> AdminOverviewScreen(state, { vm.filter(it); supervising = false; tab = AdminTab.STORES },
                         { vm.open(it) }, { vm.refresh(); complaints.refresh() }, complaintSummary = {
@@ -170,13 +188,15 @@ internal fun AdminRoute(email: String, vm: StoreApplicationsViewModel, complaint
 
 @Composable
 internal fun AdminShell(tab: AdminTab, onTab: (AdminTab) -> Unit, onAccount: () -> Unit,
-    modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    modifier: Modifier = Modifier, notifications: NotificationsViewModel? = null, onNotifications: () -> Unit = {},
+    content: @Composable () -> Unit) {
     Scaffold(modifier, containerColor = MaterialTheme.colorScheme.background, topBar = {
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FoodRescueBrand()
             Spacer(Modifier.weight(1f))
             Text("Quản trị viên", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (notifications?.state?.available == true) NotificationBell(notifications.state.badge, onNotifications)
             IconButton(onAccount) { FoodRescueGlyph(FoodRescueIcon.PERSON, description = "Tài khoản quản trị viên") }
         }
     }, bottomBar = { NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {

@@ -53,6 +53,11 @@ import com.foodrescue.app.feature.finance.presentation.RevenueViewModel
 
 /** Composition root: Remote* repositories when [NetworkModule.useRemoteApi], otherwise the offline Local* demo. */
 object RepositoryModule {
+    internal fun notificationsViewModelFactory() = viewModelFactory {
+        initializer { com.foodrescue.app.feature.notification.presentation.NotificationsViewModel(
+            if (NetworkModule.useRemoteApi) com.foodrescue.app.feature.notification.data.remote.RemoteNotificationRepository(NetworkModule.api()) else null) }
+    }
+
     internal fun authRepository(): com.foodrescue.app.feature.auth.domain.AuthRepository =
         com.foodrescue.app.feature.auth.data.remote.RemoteAuthRepository(NetworkModule.api(), NetworkModule.api(), NetworkModule.tokenStore)
 
