@@ -35,7 +35,10 @@ internal interface AdminApi {
         @Body body: ComplaintDecisionDto): AdminComplaintDetailDto
 
     @GET("api/v1/admin/refund-requests") suspend fun refunds(@Query("size") size: Int = 50): PageDto<RefundRequestDto>
+    @GET("api/v1/admin/refund-requests/{id}") suspend fun refund(@Path("id") id: String): RefundRequestDto
     @POST("api/v1/admin/refund-requests/{id}/approve") suspend fun approveRefund(@Path("id") id: String, @Body body: RefundApproveDto): RefundRequestDto
+    @POST("api/v1/admin/refund-requests/{id}/confirm") suspend fun confirmRefund(@Path("id") id: String, @Body body: RefundConfirmDto): RefundRequestDto
+    @POST("api/v1/admin/refund-requests/{id}/fail") suspend fun failRefund(@Path("id") id: String, @Body body: NoteDto): RefundRequestDto
 
     @GET("api/v1/admin/finance/settlements") suspend fun settlements(@Query("size") size: Int = 50): PageDto<AdminSettlementDto>
     @GET("api/v1/admin/finance/settlements/{id}") suspend fun settlement(@Path("id") id: String): AdminSettlementDetailDto
@@ -82,11 +85,18 @@ internal interface AdminApi {
 @Serializable internal data class ComplaintDecisionDto(val outcome: String, val responsibility: String, val reason: String,
     val refundAllocations: List<AllocationDto>? = null)
 @Serializable internal data class RefundAttemptDto(val id: String, val status: String, @Serializable(with = MoneySerializer::class) val amount: Long = 0,
-    val recordedAt: String = "", val note: String? = null)
+    val bankTransactionId: String? = null, val transferredAt: String? = null, val verifiedAt: String? = null,
+    val recordedAt: String = "", val note: String? = null, val evidenceFileIds: List<String> = emptyList())
 @Serializable internal data class RefundRequestDto(val id: String, val orderId: String, val orderCode: String = "", val status: String,
     val reasonCode: String? = null, val reason: String = "", @Serializable(with = MoneySerializer::class) val requestedAmount: Long,
-    @Serializable(with = MoneySerializer::class) val refundedAmount: Long = 0, val customerName: String? = null, val createdAt: String,
+    @Serializable(with = MoneySerializer::class) val approvedAmount: Long? = null,
+    @Serializable(with = MoneySerializer::class) val refundedAmount: Long = 0, val paymentId: String? = null, val paymentReference: String? = null,
+    @Serializable(with = MoneySerializer::class) val paymentAmount: Long? = null,
+    @Serializable(with = MoneySerializer::class) val refundableFromPayment: Long? = null,
+    val customerName: String? = null, val createdAt: String,
     val approvedAt: String? = null, val attempts: List<RefundAttemptDto> = emptyList())
+@Serializable internal data class RefundConfirmDto(val bankTransactionId: String, val transferredAt: String, val evidenceFileId: String,
+    val note: String? = null)
 @Serializable internal data class RefundApproveDto(@Serializable(with = MoneySerializer::class) val amount: Long, val note: String)
 @Serializable internal data class AdminSettlementDto(val id: String, val storeId: String, val settlementCode: String = "", val periodStartsAt: String,
     val periodEndsAt: String, val status: String, @Serializable(with = MoneySerializer::class) val payableAmount: Long = 0,

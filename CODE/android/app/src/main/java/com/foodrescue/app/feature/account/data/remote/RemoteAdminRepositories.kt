@@ -201,8 +201,14 @@ internal class RemoteComplaintReviewRepository(private val api: AdminApi, privat
     }
 }
 
-/** T6.5 refunds: approve the amount; the bank transfer is confirmed later with transaction id + evidence (server two-step). */
-internal class RemoteAdminRefundRepository(private val api: AdminApi) : AdminRefundRepository {
+/**
+ * T6.5 refunds (D3, two steps): approve the amount → the admin transfers by hand → `confirm` with the bank transaction id,
+ * transfer time and an evidence file the admin uploaded (or `fail`, which keeps the obligation approved for a later confirm).
+ */
+internal class RemoteAdminRefundRepository(private val api: AdminApi, private val files: FileUploading) : AdminRefundRepository {
+    /** One upload per chosen evidence file, so a retried confirmation does not upload it again. */
+    private val evidence = java.util.concurrent.ConcurrentHashMap<String, String>()
+
     override suspend fun load(): List<RefundCase> = apiCall { api.refunds() }.content.map(::map)
 
     override suspend fun decide(expected: RefundCase, approve: Boolean, note: String): RefundCase {
@@ -212,18 +218,65 @@ internal class RemoteAdminRefundRepository(private val api: AdminApi) : AdminRef
         catch (failure: ApiException) { if (failure.error is ApiError.Conflict) throw StaleRefund() else throw failure }
     }
 
-    private fun map(r: RefundRequestDto): RefundCase {
+    override suspend fun confirmTransfer(expected: RefundCase, transfer: RefundTransfer): RefundCase {
+        current(expected)
+        val fileId = evidence[transfer.evidenceUri] ?: files.upload(transfer.evidenceUri, "chung-tu-hoan-tien").id
+            .also { evidence[transfer.evidenceUri] = it }
+        val body = RefundConfirmDto(transfer.bankTransactionId.trim(), formatInstant(transfer.transferredAtMillis), fileId,
+            transfer.note.trim().ifBlank { null })
+        return try { map(apiCall { api.confirmRefund(expected.id, body) }) }
+        catch (failure: ApiException) {
+            if (failure.error !is ApiError.Conflict) throw failure
+            // Same status as when the admin opened the form → the only remaining 409 is a reused bank transaction id.
+            if (map(apiCall { api.refund(expected.id) }).status == expected.status) throw DuplicateBankTransaction() else throw StaleRefund()
+        }
+    }
+
+    override suspend fun failTransfer(expected: RefundCase, note: String): RefundCase {
+        current(expected)
+        return try { map(apiCall { api.failRefund(expected.id, NoteDto(note.trim())) }) }
+        catch (failure: ApiException) { if (failure.error is ApiError.Conflict) throw StaleRefund() else throw failure }
+    }
+
+    /** The obligation must still be in the state the admin reviewed (approved, not yet fulfilled). */
+    private suspend fun current(expected: RefundCase) {
+        val now = map(apiCall { api.refund(expected.id) })
+        if (now.status != expected.status || !now.canRecordTransfer) throw StaleRefund()
+    }
+
+    internal fun map(r: RefundRequestDto): RefundCase {
         val source = when {
             r.reasonCode?.contains("COMPLAINT") == true -> RefundSource.COMPLAINT
             r.reasonCode?.contains("NO_SHOW") == true -> RefundSource.NO_SHOW_POLICY
             else -> RefundSource.STORE_CANCELLATION
         }
         val created = at(r.createdAt)
-        val transaction = if (r.status == "PENDING") null else ManagedRefund(r.id, source, r.orderId, r.reason.ifBlank { "Hoàn tiền" }, r.requestedAmount, created,
-            when (r.status) { "APPROVED" -> AdminRefundStatus.PROCESSING; "FULFILLED" -> AdminRefundStatus.COMPLETED; else -> AdminRefundStatus.REJECTED },
-            listOfNotNull(RefundEvent(AdminRefundStatus.PENDING, "Hệ thống", created, r.reason),
-                r.approvedAt?.let { RefundEvent(AdminRefundStatus.PROCESSING, "Quản trị viên", maxOf(created, at(it)), "Đã duyệt số tiền") }))
-        return RefundCase(r.customerName ?: r.orderCode, r.orderId, r.id, source, r.orderId, r.reason.ifBlank { "Hoàn tiền" }, r.requestedAmount, created, null, transaction)
+        val reason = r.reason.ifBlank { "Hoàn tiền" }
+        val amount = r.approvedAmount ?: r.requestedAmount
+        val attempts = r.attempts.sortedBy { at(it.recordedAt) }
+        val status = when (r.status) {
+            "PENDING" -> AdminRefundStatus.PENDING
+            "FULFILLED" -> AdminRefundStatus.COMPLETED
+            "REJECTED" -> AdminRefundStatus.REJECTED
+            else -> if (attempts.lastOrNull()?.status == "FAILED") AdminRefundStatus.FAILED else AdminRefundStatus.PROCESSING
+        }
+        val transaction = if (status == AdminRefundStatus.PENDING) null else {
+            val events = mutableListOf<RefundEvent>()
+            fun add(next: AdminRefundStatus, atMillis: Long, text: String) =
+                events.add(RefundEvent(next, "Quản trị viên", maxOf(atMillis, events.lastOrNull()?.atMillis ?: created), note(text, "Cập nhật hoàn tiền")))
+            add(AdminRefundStatus.PROCESSING, at(r.approvedAt), "Đã duyệt hoàn ${amount} đ; chờ chuyển khoản cho khách.")
+            attempts.forEach { a ->
+                if (a.status == "SUCCEEDED") add(AdminRefundStatus.COMPLETED, at(a.recordedAt),
+                    "Đã chuyển khoản, mã giao dịch ${a.bankTransactionId.orEmpty()}" + (a.note?.let { ". $it" } ?: ""))
+                else if (a.status == "FAILED") add(AdminRefundStatus.FAILED, at(a.recordedAt), a.note ?: "Chuyển khoản không thành công.")
+            }
+            if (events.last().status != status) add(status, events.last().atMillis, "Trạng thái hoàn tiền: ${r.status}")
+            ManagedRefund(r.id, if (status == AdminRefundStatus.REJECTED) RefundSource.STORE_CANCELLATION else source, r.orderId, reason,
+                amount, created, status, events)
+        }
+        return RefundCase(r.customerName ?: r.orderCode, r.orderId, r.id, source, r.orderId, reason, amount, created, null, transaction,
+            server = RefundServerFacts(r.orderCode.ifBlank { r.orderId.take(8) }, r.customerName.orEmpty(),
+                r.refundableFromPayment ?: 0, r.paymentAmount ?: 0, r.refundedAmount, r.paymentReference))
     }
 }
 

@@ -28,19 +28,43 @@ internal data class RefundCase(
     val sourceId: String, val reason: String, val amount: Long, val requestedAtMillis: Long,
     val order: BoxReservation?, val transaction: ManagedRefund? = null,
     val otherReserved: Long = 0,
+    /** Remote mode: the server computed these and the order itself is not loaded; the transfer is recorded by hand. */
+    val server: RefundServerFacts? = null,
 ) {
+    val manualTransfer: Boolean get() = server != null
+    val reference: String get() = order?.reference ?: server?.orderCode ?: orderId
     val key: String get() = "$accountKey:$orderId:$id"
     val status: AdminRefundStatus get() = transaction?.status ?: AdminRefundStatus.PENDING
     val completedAmount: Long get() = order?.completedRefundAmount ?: 0
     // Includes this request; other accepted requests and retryable failures stay reserved.
-    val availableAmount: Long get() = ((order?.total ?: 0) - otherReserved).coerceAtLeast(0)
-    val canProcess: Boolean get() = order?.isPaid == true && amount in 1..availableAmount &&
-        (status == AdminRefundStatus.PENDING || status == AdminRefundStatus.FAILED)
+    val availableAmount: Long get() = server?.refundable ?: ((order?.total ?: 0) - otherReserved).coerceAtLeast(0)
+    val canProcess: Boolean get() = if (server != null) status == AdminRefundStatus.PENDING && amount in 1..server.refundable
+        else order?.isPaid == true && amount in 1..availableAmount &&
+            (status == AdminRefundStatus.PENDING || status == AdminRefundStatus.FAILED)
+    /** Approved but not yet transferred (or the last transfer failed): the admin records the bank transfer outcome. */
+    val canRecordTransfer: Boolean get() = manualTransfer &&
+        (status == AdminRefundStatus.PROCESSING || status == AdminRefundStatus.FAILED)
 }
+
+internal data class RefundServerFacts(val orderCode: String, val customerName: String, val refundable: Long,
+    val paidAmount: Long, val refunded: Long, val paymentReference: String? = null)
+
+/** D3 manual refund: the admin transfers the money, then records the bank transaction and the evidence file. */
+internal data class RefundTransfer(val bankTransactionId: String, val transferredAtMillis: Long, val evidenceUri: String,
+    val note: String = "")
+internal enum class RefundTransferAction { CONFIRM, FAIL }
+internal fun validBankTransactionId(value: String): Boolean = Regex("^[A-Za-z0-9._-]{4,64}$").matches(value.trim())
+internal class DuplicateBankTransaction : IllegalStateException()
 
 internal interface AdminRefundRepository {
     suspend fun load(): List<RefundCase>
     suspend fun decide(expected: RefundCase, approve: Boolean, note: String): RefundCase
+    /** Only for cases with [RefundCase.canRecordTransfer]; offline adapters settle automatically and never get here. */
+    suspend fun confirmTransfer(expected: RefundCase, transfer: RefundTransfer): RefundCase =
+        throw UnsupportedOperationException("Manual transfers are recorded on the server only")
+    /** The transfer did not go through; the obligation stays approved and can be confirmed later. */
+    suspend fun failTransfer(expected: RefundCase, note: String): RefundCase =
+        throw UnsupportedOperationException("Manual transfers are recorded on the server only")
 }
 internal fun interface RefundProcessor {
     /** A replacement provider must use this stable key for idempotency, including retries. */

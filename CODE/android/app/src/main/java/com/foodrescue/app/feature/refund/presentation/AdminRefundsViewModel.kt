@@ -6,12 +6,16 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.foodrescue.app.core.network.ApiException
+import com.foodrescue.app.core.network.userMessage
+import com.foodrescue.app.core.util.vietnamTimestamp
 import com.foodrescue.app.feature.refund.domain.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-internal class AdminRefundsViewModel(private val saved: SavedStateHandle, private val repository: AdminRefundRepository) : ViewModel() {
+internal class AdminRefundsViewModel(private val saved: SavedStateHandle, private val repository: AdminRefundRepository,
+    private val clock: () -> Long = System::currentTimeMillis) : ViewModel() {
     var state by mutableStateOf(AdminRefundsState(query = saved["refund.query"] ?: "",
         filter = RefundFilter.entries.find { it.name == saved.get<String>("refund.filter") } ?: RefundFilter.ACTION,
         selectedKey = saved["refund.selected"]))
@@ -20,7 +24,7 @@ internal class AdminRefundsViewModel(private val saved: SavedStateHandle, privat
     private var generation = 0
     private var expected: RefundCase? = null
     fun refresh() {
-        if (state.busy || state.approve != null) return
+        if (state.busy || state.approve != null || state.transferAction != null) return
         val owner = generation
         state = state.copy(busy = true)
         work = viewModelScope.launch {
@@ -41,7 +45,8 @@ internal class AdminRefundsViewModel(private val saved: SavedStateHandle, privat
     }
     fun back() {
         if (state.busy) return
-        if (state.approve != null) { expected = null; state = state.copy(approve = null, confirming = false, attempted = false) }
+        if (state.transferAction != null) { expected = null; state = state.copy(transferAction = null, confirming = false, attempted = false) }
+        else if (state.approve != null) { expected = null; state = state.copy(approve = null, confirming = false, attempted = false) }
         else { state = state.copy(selectedKey = null, error = null); saved.remove<String>("refund.selected") }
     }
     fun prepare(approve: Boolean) {
@@ -85,6 +90,55 @@ internal class AdminRefundsViewModel(private val saved: SavedStateHandle, privat
             } finally { if (owner == generation) state = state.copy(busy = false) }
         }
     }
+    /** Server refunds: record the manual bank transfer (transaction id, time, evidence) or report that it failed. */
+    fun prepareTransfer(action: RefundTransferAction) {
+        val row = state.selected ?: return
+        if (state.busy || state.error != null || !row.canRecordTransfer) return
+        expected = row
+        state = state.copy(transferAction = action, note = "", bankTransactionId = "", transferredAt = vietnamTimestamp(clock()),
+            evidenceUri = null, evidenceName = null, attempted = false, confirming = false, error = null)
+    }
+    fun bankTransactionId(value: String) { if (!state.busy) state = state.copy(bankTransactionId = value.trim().take(64), attempted = false) }
+    fun transferredAt(value: String) { if (!state.busy) state = state.copy(transferredAt = value.take(20), attempted = false) }
+    fun evidence(uri: String, name: String?) { if (!state.busy) state = state.copy(evidenceUri = uri, evidenceName = name ?: uri.substringAfterLast('/'), attempted = false) }
+    fun reviewTransfer() {
+        if (state.busy || state.transferAction == null) return
+        state = state.copy(attempted = true, confirming = state.transferValid)
+    }
+    fun submitTransfer() {
+        val row = expected ?: return
+        val action = state.transferAction ?: return
+        if (state.busy || !state.confirming || !state.transferValid) return
+        val owner = generation
+        val current = state
+        state = state.copy(busy = true, error = null)
+        work = viewModelScope.launch {
+            try {
+                val result = if (action == RefundTransferAction.CONFIRM) repository.confirmTransfer(row, RefundTransfer(
+                    current.bankTransactionId, checkNotNull(current.transferredAtMillis), checkNotNull(current.evidenceUri), current.note))
+                    else repository.failTransfer(row, current.note)
+                if (owner == generation) {
+                    expected = null
+                    state = state.copy(cases = state.cases.map { if (it.key == result.key) result else it }, transferAction = null,
+                        note = "", attempted = false, confirming = false,
+                        notice = if (action == RefundTransferAction.CONFIRM) "Đã ghi nhận chuyển khoản hoàn tiền" else "Đã ghi nhận chuyển khoản thất bại")
+                }
+            } catch (error: CancellationException) { throw error
+            } catch (error: Exception) {
+                if (owner == generation) {
+                    val stale = error is StaleRefund
+                    state = state.copy(confirming = false, transferAction = if (stale) null else state.transferAction, error = when {
+                        stale -> "Yêu cầu hoàn tiền đã thay đổi. Tải lại và kiểm tra trước khi ghi nhận."
+                        error is DuplicateBankTransaction -> "Mã giao dịch ngân hàng này đã được ghi nhận trước đó. Kiểm tra lại sao kê."
+                        error is ApiException -> error.error.userMessage()
+                        else -> "Chưa lưu được kết quả. Thông tin vẫn được giữ lại; bạn có thể thử lại."
+                    })
+                    if (stale) expected = null
+                }
+            } finally { if (owner == generation) state = state.copy(busy = false) }
+        }
+    }
+    fun consumeError() { if (!state.busy && state.transferAction != null) state = state.copy(error = null) }
     fun consumeNotice() { state = state.copy(notice = null) }
     fun clear() {
         generation++; work?.cancel(); expected = null

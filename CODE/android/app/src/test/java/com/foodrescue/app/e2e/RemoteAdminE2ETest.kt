@@ -6,7 +6,7 @@ import com.foodrescue.app.feature.account.domain.*
 import com.foodrescue.app.feature.discovery.data.remote.RemoteCatalogRepository
 import com.foodrescue.app.feature.finance.domain.FinancialTerms
 import com.foodrescue.app.feature.order.data.remote.RemoteCustomerOrderGateway
-import com.foodrescue.app.feature.refund.domain.AdminRefundStatus
+import com.foodrescue.app.feature.refund.domain.*
 import com.foodrescue.app.feature.staff.data.remote.StoreOpsApi
 import com.foodrescue.app.feature.store.domain.*
 import kotlinx.coroutines.runBlocking
@@ -81,10 +81,29 @@ class RemoteAdminE2ETest {
         val (cancelled, cancelBody) = E2e.raw("POST", "api/v1/orders/$orderId/cancel", customerAgain.token, buildJsonObject { put("reason", "Đổi kế hoạch") },
             mapOf(IDEMPOTENCY_HEADER to UUID.randomUUID().toString()))
         assertEquals("$cancelBody", 200, cancelled)
-        val refunds = RemoteAdminRefundRepository(api)
+        val uploader = E2e.PdfUploader(admin.http.create())
+        val refunds = RemoteAdminRefundRepository(api, uploader)
         val case = refunds.load().single { it.orderId == orderId }
         assertNull(case.transaction); assertEquals(30_000L, case.amount)
-        assertEquals(AdminRefundStatus.PROCESSING, refunds.decide(case, true, "Duyệt hoàn tiền hủy đơn").transaction!!.status)
+        assertTrue("remote pending refund can be approved", case.canProcess)
+        val approved = refunds.decide(case, true, "Duyệt hoàn tiền hủy đơn")
+        assertEquals(AdminRefundStatus.PROCESSING, approved.transaction!!.status); assertTrue(approved.canRecordTransfer)
+        val customerOrders = RemoteCustomerOrderGateway(customerAgain.http.create(), catalog)
+        assertEquals(RefundStatus.PROCESSING, customerOrders.refresh(orderId).refund?.status)
+
+        // The first transfer bounces; the obligation stays approved and is then confirmed with a bank id + evidence.
+        val bounced = refunds.failTransfer(approved, "Ngân hàng trả về: sai số tài khoản")
+        assertEquals(AdminRefundStatus.FAILED, bounced.status); assertTrue(bounced.canRecordTransfer)
+        val bankId = "E2E-" + System.currentTimeMillis()
+        val transferredAt = System.currentTimeMillis() - 60_000
+        val done = refunds.confirmTransfer(bounced, RefundTransfer(bankId, transferredAt, "content://e2e/evidence.pdf", "Đã chuyển lại"))
+        assertEquals(AdminRefundStatus.COMPLETED, done.status); assertEquals(30_000L, done.server!!.refunded); assertEquals(1, uploader.count)
+        assertEquals(listOf(AdminRefundStatus.PROCESSING, AdminRefundStatus.FAILED, AdminRefundStatus.COMPLETED), done.transaction!!.history.map { it.status })
+        assertTrue("a fulfilled refund cannot be confirmed twice", runCatching {
+            refunds.confirmTransfer(done, RefundTransfer(bankId, transferredAt, "content://e2e/evidence.pdf")) }.exceptionOrNull() is StaleRefund)
+        // Customer side: the cancelled order now shows "Đã hoàn tiền".
+        val refunded = customerOrders.refresh(orderId)
+        assertEquals(RefundStatus.COMPLETED, refunded.refund?.status); assertEquals(30_000L, refunded.refund?.amount)
 
         val complaints = RemoteComplaintReviewRepository(api, RemoteCustomerOrderGateway(admin.http.create(), catalog))
         complaints.load()

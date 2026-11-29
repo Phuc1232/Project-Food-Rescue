@@ -108,7 +108,7 @@ object RepositoryModule {
     }
     internal fun adminRefundsViewModelFactory(email: String) = viewModelFactory {
         initializer {
-            if (NetworkModule.useRemoteApi) return@initializer com.foodrescue.app.feature.refund.presentation.AdminRefundsViewModel(createSavedStateHandle(), com.foodrescue.app.feature.account.data.remote.RemoteAdminRefundRepository(adminApi))
+            if (NetworkModule.useRemoteApi) return@initializer com.foodrescue.app.feature.refund.presentation.AdminRefundsViewModel(createSavedStateHandle(), com.foodrescue.app.feature.account.data.remote.RemoteAdminRefundRepository(adminApi, uploader(checkNotNull(this[APPLICATION_KEY]))))
            
             val context = checkNotNull(this[APPLICATION_KEY])
             com.foodrescue.app.feature.refund.presentation.AdminRefundsViewModel(createSavedStateHandle(),

@@ -5,6 +5,7 @@ import com.foodrescue.app.feature.auth.data.remote.RemoteAuthRepository
 import com.foodrescue.app.feature.auth.domain.AccountSession
 import kotlinx.serialization.json.*
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -37,6 +38,16 @@ internal object E2e {
             ?: if (method == "GET") null else "".toRequestBody(null))
         return plain.newCall(builder.build()).execute().use { r ->
             val text = r.body.string(); r.code to text.takeIf { it.isNotBlank() }?.let { runCatching { Json.parseToJsonElement(it) }.getOrNull() }
+        }
+    }
+
+    /** JVM stand-in for [FileUploader] (no ContentResolver): uploads a tiny valid PDF through the real FileApi. */
+    class PdfUploader(private val api: FileApi) : FileUploading {
+        var count = 0; private set
+        override suspend fun upload(uri: String, fallbackName: String): StoredFileDto {
+            count++
+            val pdf = ("%PDF-1.4\n" + "0".repeat(200) + "\n%%EOF\n").toByteArray()
+            return apiCall { api.upload(MultipartBody.Part.createFormData("file", "$fallbackName.pdf", pdf.toRequestBody("application/pdf".toMediaType()))) }
         }
     }
 

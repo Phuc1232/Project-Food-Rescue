@@ -108,7 +108,9 @@ internal fun AdminRoute(email: String, vm: StoreApplicationsViewModel, complaint
                 supervision::section, supervision::prepare, supervision::openBox, supervision::openMenu, supervision::refresh)
             finance?.selected != null && finance.approve != null -> AdminRefundDecisionScreen(finance, back, refunds::note,
                 refunds::review, refunds::confirm, refunds::dismiss)
-            finance?.selected != null -> AdminRefundDetailScreen(finance, back, refunds::prepare, refunds::refresh)
+            finance?.selected != null && finance.transferAction != null -> AdminRefundTransferScreen(finance, back, refunds::bankTransactionId,
+                refunds::transferredAt, refunds::evidence, refunds::note, refunds::reviewTransfer, refunds::submitTransfer, refunds::dismiss)
+            finance?.selected != null -> AdminRefundDetailScreen(finance, back, refunds::prepare, refunds::refresh, onTransfer = refunds::prepareTransfer)
             cases.selected != null && cases.decision != null -> AdminComplaintDecisionScreen(cases, back, complaints::decide,
                 complaints::note, complaints::amount, complaints::prepareConfirmation, complaints::confirm, complaints::dismissConfirmation)
             cases.selected != null -> AdminComplaintDetailScreen(cases, back, complaints::receive, complaints::decide, complaints::refresh)

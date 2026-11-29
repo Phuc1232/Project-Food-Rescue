@@ -12,10 +12,16 @@ import com.foodrescue.app.feature.refund.presentation.component.*
 
 @Composable
 internal fun AdminRefundDetailScreen(state: AdminRefundsState, onBack: () -> Unit,
-    onPrepare: (Boolean) -> Unit, onRefresh: () -> Unit, modifier: Modifier = Modifier) {
+    onPrepare: (Boolean) -> Unit, onRefresh: () -> Unit, modifier: Modifier = Modifier,
+    onTransfer: (RefundTransferAction) -> Unit = {}) {
     val row = state.selected ?: return
     val canReject = row.source == RefundSource.STORE_CANCELLATION && row.status == AdminRefundStatus.PENDING
-    FoodRescuePage("Chi tiết hoàn tiền", onBack, modifier, footer = if (row.canProcess || canReject) ({
+    FoodRescuePage("Chi tiết hoàn tiền", onBack, modifier, footer = if (row.canRecordTransfer) ({
+        FoodRescueButton(if (row.status == AdminRefundStatus.FAILED) "Xác nhận chuyển lại thành công" else "Xác nhận đã chuyển khoản",
+            { onTransfer(RefundTransferAction.CONFIRM) }, Modifier.fillMaxWidth(), enabled = !state.busy && state.error == null)
+        TextButton({ onTransfer(RefundTransferAction.FAIL) }, Modifier.fillMaxWidth(), enabled = !state.busy && state.error == null) {
+            Text("Báo chuyển khoản thất bại") }
+    }) else if (row.canProcess || canReject) ({
         if (row.canProcess) FoodRescueButton(if (row.status == AdminRefundStatus.FAILED) "Thử lại hoàn tiền" else
             if (row.source == RefundSource.STORE_CANCELLATION) "Duyệt hủy và hoàn tiền" else "Xử lý hoàn tiền",
             { onPrepare(true) }, Modifier.fillMaxWidth(), enabled = !state.busy && state.error == null)
@@ -24,18 +30,31 @@ internal fun AdminRefundDetailScreen(state: AdminRefundsState, onBack: () -> Uni
         RefundBadge(row.status)
         Text(money(row.amount), style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
         Text(row.source.label, style = MaterialTheme.typography.titleMedium)
-        if (row.status == AdminRefundStatus.PROCESSING) {
+        if (row.manualTransfer && row.canRecordTransfer) Text(if (row.status == AdminRefundStatus.FAILED)
+            "Lần chuyển gần nhất không thành công. Chuyển lại rồi ghi nhận mã giao dịch mới."
+            else "Đã duyệt số tiền. Chuyển khoản cho khách rồi ghi nhận mã giao dịch và chứng từ.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+        else if (row.status == AdminRefundStatus.PROCESSING) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
             Text("Đang chờ kết quả hoàn tiền. Trạng thái sẽ tự cập nhật.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         state.error?.let { RefundError(it, onRefresh, !state.busy) }
         if (!row.canProcess && row.status == AdminRefundStatus.PENDING) FoodRescueCard {
             Text("Chưa đủ điều kiện xử lý", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.titleMedium)
-            Text(if (row.order == null) "Chưa tìm thấy đơn hàng gốc để đối chiếu." else "Khoản đề nghị vượt số tiền còn có thể hoàn hoặc thanh toán chưa được xác nhận.")
+            Text(if (row.order == null && row.server == null) "Chưa tìm thấy đơn hàng gốc để đối chiếu." else "Khoản đề nghị vượt số tiền còn có thể hoàn hoặc thanh toán chưa được xác nhận.")
         }
         FoodRescueCard {
             Text("Đối chiếu giao dịch", style = MaterialTheme.typography.titleMedium)
-            Text("QR VNPAY · Phương thức thanh toán ban đầu", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (row.manualTransfer) "Chuyển khoản thủ công · đối chiếu sao kê" else "QR VNPAY · Phương thức thanh toán ban đầu", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            row.server?.let { facts ->
+                Text(facts.orderCode, style = MaterialTheme.typography.titleSmall)
+                if (facts.customerName.isNotBlank()) Text(facts.customerName)
+                facts.paymentReference?.let { Text("Giao dịch gốc: $it", style = MaterialTheme.typography.bodySmall) }
+                RefundAmount("Khách đã thanh toán", facts.paidAmount)
+                RefundAmount("Đã hoàn thành công", facts.refunded)
+                HorizontalDivider()
+                if (row.status == AdminRefundStatus.PENDING) RefundAmount("Còn có thể hoàn từ giao dịch gốc", facts.refundable)
+                RefundAmount("Số tiền của yêu cầu", row.amount)
+            }
             row.order?.let { order ->
                 Text(order.reference, style = MaterialTheme.typography.titleSmall)
                 Text(order.boxSnapshot?.store.orEmpty())

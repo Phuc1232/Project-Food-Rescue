@@ -41,13 +41,14 @@ internal fun AdminRefundDecisionScreen(state: AdminRefundsState, onBack: () -> U
     FoodRescuePage(if (approve) "Xác nhận khoản hoàn" else "Từ chối yêu cầu hủy", onBack, modifier, footer = {
         FoodRescueButton("Xem lại quyết định", onReview, Modifier.fillMaxWidth(), enabled = !state.busy)
     }) {
-        Text(row.order?.reference.orEmpty(), style = MaterialTheme.typography.titleLarge)
+        Text(row.reference, style = MaterialTheme.typography.titleLarge)
         Text(row.order?.boxSnapshot?.store.orEmpty(), color = MaterialTheme.colorScheme.onSurfaceVariant)
         FoodRescueCard {
             Text(row.source.label, style = MaterialTheme.typography.titleMedium)
             if (approve) {
                 Text(money(row.amount), style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
-                Text("Hoàn về phương thức QR VNPAY của giao dịch gốc.")
+                Text(if (row.manualTransfer) "Sau khi duyệt, chuyển khoản cho khách rồi ghi nhận mã giao dịch và chứng từ."
+                    else "Hoàn về phương thức QR VNPAY của giao dịch gốc.")
                 if (row.source == RefundSource.STORE_CANCELLATION && row.status == AdminRefundStatus.PENDING) Text("Đơn hàng sẽ được hủy sau khi xác nhận.")
                 if (row.status == AdminRefundStatus.FAILED) Text("Tiếp tục xử lý trên cùng yêu cầu; không tạo thêm khoản hoàn.")
             } else Text("Đơn hàng tiếp tục được giữ để cửa hàng xử lý bàn giao. Không phát sinh giao dịch hoàn tiền.")
@@ -64,7 +65,7 @@ internal fun AdminRefundDecisionScreen(state: AdminRefundsState, onBack: () -> U
     if (state.confirming) AlertDialog(onDismissRequest = onDismiss,
         title = { Text(if (approve) "Gửi yêu cầu hoàn tiền?" else "Từ chối hủy đơn?") }, text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(row.order?.reference.orEmpty(), style = MaterialTheme.typography.titleSmall)
+                Text(row.reference, style = MaterialTheme.typography.titleSmall)
                 if (approve) Text(money(row.amount), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
                 Text(state.note)
                 Text("Quyết định và lý do sẽ được lưu vào lịch sử xử lý.", style = MaterialTheme.typography.bodySmall)
