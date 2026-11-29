@@ -19,6 +19,8 @@ internal interface OwnerApi {
     @GET("api/v1/stores/{s}/profile") suspend fun profile(@Path("s") store: String): StoreProfileDto
     @PATCH("api/v1/stores/{s}/profile") suspend fun updateProfile(@Path("s") store: String, @Body body: StoreProfileUpdateDto): StoreProfileDto
     @POST("api/v1/stores/{s}/change-requests") suspend fun changeRequest(@Path("s") store: String, @Body body: ChangeRequestDto): Response<Unit>
+    @GET("api/v1/stores/{s}/change-requests") suspend fun changeRequests(@Path("s") store: String): List<StoreChangeViewDto>
+    @POST("api/v1/stores/{s}/change-requests/{id}/cancel") suspend fun cancelChangeRequest(@Path("s") store: String, @Path("id") id: String): StoreChangeViewDto
     @GET("api/v1/stores/{s}/finance/payout-accounts") suspend fun payoutAccounts(@Path("s") store: String): PayoutHistoryDto
     @PUT("api/v1/stores/{s}/finance/payout-account") suspend fun putPayout(@Path("s") store: String, @Body body: PayoutUpsertDto): PayoutAccountDto
 
@@ -68,6 +70,10 @@ internal interface OwnerApi {
 @Serializable internal data class StoreProfileUpdateDto(val version: Long, val description: String?, val openingHours: List<OpeningHourWriteDto>)
 @Serializable internal data class ChangeRequestDto(val name: String? = null, val address: String? = null, val latitude: Double? = null,
     val longitude: Double? = null, val note: String? = null)
+@Serializable internal data class StoreChangeValuesDto(val name: String? = null, val address: String? = null,
+    val latitude: Double? = null, val longitude: Double? = null)
+@Serializable internal data class StoreChangeViewDto(val id: String, val status: String, val current: StoreChangeValuesDto,
+    val proposed: StoreChangeValuesDto, val requestedAt: String, val resolvedAt: String? = null, val resolutionReason: String? = null)
 @Serializable internal data class PayoutAccountDto(val id: String, val bankCode: String, val accountNumberMasked: String, val accountHolderName: String,
     val accountVersion: Long = 0, val verifiedAt: String? = null)
 @Serializable internal data class PayoutHistoryDto(val activeAccount: PayoutAccountDto? = null, val versions: List<PayoutAccountDto> = emptyList())

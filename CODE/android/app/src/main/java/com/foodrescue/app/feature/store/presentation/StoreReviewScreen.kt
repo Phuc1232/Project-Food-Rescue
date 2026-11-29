@@ -21,7 +21,9 @@ internal fun StoreReviewScreen(store: OwnerStore, email: String, onBack: () -> U
         FoodRescueButton(if (changes) "Bổ sung hồ sơ" else if (approved) "Về cửa hàng" else "Về tài khoản khách hàng",
             if (changes) onAmend else onBack, Modifier.fillMaxWidth())
     }) {
-        StoreHeroCard("HỒ SƠ ĐỐI TÁC", if (approved) "Chào mừng đối tác!" else if (changes) "Hoàn thiện thêm hồ sơ" else "Hồ sơ đang được xét duyệt") {
+        StoreHeroCard("HỒ SƠ ĐỐI TÁC", if (approved) "Chào mừng đối tác!"
+            else if (store.applicationStatus == "REJECTED") "Hồ sơ chưa được chấp thuận"
+            else if (changes) "Hoàn thiện thêm hồ sơ" else "Hồ sơ đang được xét duyệt") {
             StoreStatusBadge(store.status)
         }
         Text(if (approved) "Cửa hàng của bạn đã được duyệt để hoạt động trên FoodRescue."

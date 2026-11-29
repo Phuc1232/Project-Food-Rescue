@@ -66,8 +66,12 @@ internal fun OwnerRoute(email: String, vm: StoreManagementViewModel, onCustomer:
                 page = if (state.store?.status == StoreReviewStatus.APPROVED) OwnerPage.ROOT else OwnerPage.REVIEW
                 tab = OwnerTab.OVERVIEW
             }
-            StoreSaved.PROFILE -> { page = OwnerPage.PROFILE; scope.launch { snackbar.showSnackbar("Đã cập nhật thông tin cửa hàng") } }
+            StoreSaved.PROFILE -> { page = OwnerPage.PROFILE; scope.launch {
+                snackbar.showSnackbar(if (state.store?.profileChanges?.any { it.status == com.foodrescue.app.feature.store.domain.StoreChangeStatus.PENDING } == true)
+                    "Đã gửi yêu cầu đổi thông tin để xét duyệt" else "Đã cập nhật thông tin cửa hàng")
+            } }
             StoreSaved.PAYOUT -> { page = OwnerPage.ROOT; tab = payoutReturn; scope.launch { snackbar.showSnackbar("Đã lưu tài khoản nhận tiền") } }
+            StoreSaved.CHANGE_CANCELLED -> scope.launch { snackbar.showSnackbar("Đã hủy yêu cầu đổi thông tin") }
         }
     }
     val store = state.store
@@ -122,7 +126,8 @@ internal fun OwnerRoute(email: String, vm: StoreManagementViewModel, onCustomer:
             registering -> StoreProfileFormScreen(state, email, true, vm::edit, vm::accept, vm::nextStep, back, vm::submit, vm::saveDraft,
                 onChooseLocation = chooseLocation, onAttachDocument = vm::attachDocument)
             !approved || page == OwnerPage.REVIEW -> StoreReviewScreen(store, email, back, { vm.beginProfileEdit(); page = OwnerPage.REGISTER })
-            page == OwnerPage.PROFILE -> OwnerStoreProfileScreen(store, email, back, { vm.beginProfileEdit(); page = OwnerPage.EDIT_PROFILE })
+            page == OwnerPage.PROFILE -> OwnerStoreProfileScreen(store, email, back, { vm.beginProfileEdit(); page = OwnerPage.EDIT_PROFILE },
+                busy = state.busy, error = state.error, onCancelChange = vm::cancelProfileChange, onReload = { vm.load(force = true) })
             page == OwnerPage.EDIT_PROFILE -> StoreProfileFormScreen(state, email, false, vm::edit, vm::accept, vm::nextStep, back, vm::saveProfile, vm::saveDraft,
                 onChooseLocation = chooseLocation)
             page == OwnerPage.PAYOUT -> StorePayoutScreen(state, vm::editPayout, back, vm::validatePayout, vm::savePayout)

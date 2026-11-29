@@ -129,6 +129,7 @@ internal class StoreManagementViewModel(
         state = state.copy(errors = errors)
         if (errors.isEmpty()) perform(StoreSaved.PROFILE) { repository.updateProfile(state.draft) }
     }
+    fun cancelProfileChange(id: String) = perform(StoreSaved.CHANGE_CANCELLED) { repository.cancelProfileChange(id) }
     fun validatePayout(): Boolean {
         val errors = state.payoutDraft.validationErrors(state.banks)
         state = state.copy(payoutErrors = errors)
@@ -161,6 +162,8 @@ internal class StoreManagementViewModel(
                     savedState.remove<Boolean>("store.accepted")
                 }
             } catch (error: CancellationException) { throw error
+            } catch (_: PendingStoreProfileChange) { state = state.copy(busy = false,
+                error = "Đã có yêu cầu đổi thông tin đang chờ duyệt. Xem hoặc hủy yêu cầu đó trước khi gửi thay đổi mới.")
             } catch (_: Exception) { state = state.copy(busy = false, error = "Chưa lưu được thông tin. Nội dung của bạn vẫn được giữ lại, vui lòng thử lại.") }
         }
     }

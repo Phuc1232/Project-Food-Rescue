@@ -2,7 +2,7 @@ package com.foodrescue.app.feature.store.presentation
 
 import com.foodrescue.app.feature.store.domain.*
 
-internal enum class StoreSaved { DRAFT, APPLICATION, PROFILE, PAYOUT }
+internal enum class StoreSaved { DRAFT, APPLICATION, PROFILE, PAYOUT, CHANGE_CANCELLED }
 internal data class StoreManagementState(
     val store: OwnerStore? = null,
     val draft: OwnerStoreProfile = OwnerStoreProfile(),

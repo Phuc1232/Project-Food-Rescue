@@ -11,10 +11,13 @@ import com.foodrescue.app.feature.store.domain.*
 import com.foodrescue.app.feature.store.presentation.component.*
 
 @Composable
-internal fun OwnerStoreProfileScreen(store: OwnerStore, email: String, onBack: () -> Unit, onEdit: () -> Unit, modifier: Modifier = Modifier) {
+internal fun OwnerStoreProfileScreen(store: OwnerStore, email: String, onBack: () -> Unit, onEdit: () -> Unit, modifier: Modifier = Modifier,
+    busy: Boolean = false, error: String? = null, onCancelChange: (String) -> Unit = {}, onReload: () -> Unit = {}) {
     FoodRescuePage("Thông tin cửa hàng", onBack, modifier, footer = {
-        FoodRescueButton("Chỉnh sửa thông tin", onEdit, Modifier.fillMaxWidth())
+        FoodRescueButton("Chỉnh sửa thông tin", onEdit, Modifier.fillMaxWidth(), enabled = !busy)
     }) {
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        error?.let { FoodRescueCard { Text(it, color = MaterialTheme.colorScheme.error); TextButton(onReload) { Text("Tải lại") } } }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             StoreIconTile(FoodRescueIcon.STORE)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -24,6 +27,7 @@ internal fun OwnerStoreProfileScreen(store: OwnerStore, email: String, onBack: (
         }
         FoodRescueCard { StoreProfileValues(store.profile, email) }
         store.profile.pickupLocation?.let { PickupDirectionsButton(it, Modifier.fillMaxWidth()) }
+        StoreProfileChanges(store.profileChanges, busy, onCancelChange)
     }
 }
 

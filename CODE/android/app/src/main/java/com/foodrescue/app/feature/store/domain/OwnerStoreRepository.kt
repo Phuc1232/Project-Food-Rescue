@@ -7,4 +7,5 @@ internal interface OwnerStoreRepository {
     suspend fun submit(profile: OwnerStoreProfile, documents: Map<String, String> = emptyMap()): OwnerStore
     suspend fun updateProfile(profile: OwnerStoreProfile): OwnerStore
     suspend fun updatePayout(payout: StorePayoutAccount): OwnerStore
+    suspend fun cancelProfileChange(id: String): OwnerStore = error("No remote profile change request")
 }

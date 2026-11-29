@@ -55,7 +55,15 @@ class RemoteOwnerE2ETest {
         assertEquals(StoreReviewStatus.PENDING, pending.status); assertEquals("Tiệm E2E Owner", pending.profile.name)
         val application = E2e.raw("GET", "api/v1/admin/partner-applications?status=SUBMITTED", admin.token).second!!.jsonObject["content"]!!.jsonArray
             .map { it.jsonObject }.first { it["storeName"]?.jsonPrimitive?.content == "Tiệm E2E Owner" || it.toString().contains("Tiệm E2E Owner") }
-        val (decided, body) = E2e.raw("POST", "api/v1/admin/partner-applications/${application["id"]!!.jsonPrimitive.content}/decision", admin.token,
+        val needsInfo = E2e.raw("POST", "api/v1/admin/partner-applications/${application["id"]!!.jsonPrimitive.content}/decision", admin.token,
+            buildJsonObject { put("decision", "REQUEST_INFO"); put("reason", "Vui lòng bổ sung giấy chứng nhận an toàn thực phẩm rõ nét.") })
+        assertEquals(200, needsInfo.first)
+        val amend = stores.load()
+        assertEquals(StoreReviewStatus.CHANGES_REQUIRED, amend.status); assertEquals("NEEDS_INFO", amend.applicationStatus)
+        assertTrue(amend.reviewNote.contains("rõ nét"))
+        val resubmitted = stores.submit(profile, mapOf("BUSINESS_REGISTRATION" to "content://dkkd-new", "FOOD_SAFETY" to "content://attp-new"))
+        assertEquals(StoreReviewStatus.PENDING, resubmitted.status); assertEquals(2L, resubmitted.revision)
+        val (decided, body) = E2e.raw("POST", "api/v1/admin/partner-applications/${api().myApplication().current.id}/decision", admin.token,
             buildJsonObject { put("decision", "APPROVE") })
         assertEquals("$body", 200, decided)
         owner = E2e.login(E2e.s("owner")); session = owner.session
@@ -64,6 +72,28 @@ class RemoteOwnerE2ETest {
 
         val edited = stores.updateProfile(profile.copy(description = "Bánh mì, bánh ngọt mỗi ngày"))
         assertEquals("Bánh mì, bánh ngọt mỗi ngày", edited.profile.description)
+        val requested = stores.updateProfile(edited.profile.copy(name = "Tiệm E2E đổi tên"))
+        assertEquals("Tiệm E2E Owner", requested.profile.name)
+        val change = requested.profileChanges.single { it.status == StoreChangeStatus.PENDING }
+        assertEquals("Tiệm E2E đổi tên", change.proposed.name)
+        assertTrue(runCatching { stores.updateProfile(edited.profile.copy(name = "Thay đổi mới khi đang chờ")) }.exceptionOrNull() is PendingStoreProfileChange)
+        val cancelled = stores.cancelProfileChange(change.id)
+        assertEquals(StoreChangeStatus.CANCELLED, cancelled.profileChanges.single { it.id == change.id }.status)
+        assertEquals("Tiệm E2E Owner", cancelled.profile.name)
+        val another = stores.updateProfile(cancelled.profile.copy(name = "Tên cần kiểm tra"))
+        val pendingChange = another.profileChanges.single { it.status == StoreChangeStatus.PENDING }
+        val rejected = E2e.raw("POST", "api/v1/admin/store-change-requests/${pendingChange.id}/decision", admin.token,
+            buildJsonObject { put("decision", "REJECT"); put("reason", "Tên mới chưa khớp giấy đăng ký kinh doanh.") })
+        assertEquals("${rejected.second}", 200, rejected.first)
+        val history = stores.load().profileChanges.single { it.id == pendingChange.id }
+        assertEquals(StoreChangeStatus.REJECTED, history.status); assertTrue(history.reason!!.contains("chưa khớp"))
+        val validChange = stores.updateProfile(stores.load().profile.copy(name = "Tiệm E2E được duyệt"))
+            .profileChanges.single { it.status == StoreChangeStatus.PENDING }
+        assertEquals(200, E2e.raw("POST", "api/v1/admin/store-change-requests/${validChange.id}/decision", admin.token,
+            buildJsonObject { put("decision", "APPROVE") }).first)
+        val changed = stores.load()
+        assertEquals("Tiệm E2E được duyệt", changed.profile.name)
+        assertEquals(StoreChangeStatus.APPROVED, changed.profileChanges.single { it.id == validChange.id }.status)
         val withPayout = stores.updatePayout(StorePayoutAccount("VCB", "Chu E2E", "0123456789"))
         assertEquals("CHU E2E", withPayout.payout!!.holder); assertTrue(withPayout.payout!!.number.endsWith("6789"))
 

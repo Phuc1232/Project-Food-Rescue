@@ -41,6 +41,8 @@ internal data class OwnerStore(
     val revision: Long = 0,
     val reviewHistory: List<StoreReviewEvent> = emptyList(),
     val governance: StoreGovernance = StoreGovernance(),
+    val profileChanges: List<StoreProfileChange> = emptyList(),
+    val applicationStatus: String? = null,
 )
 
 internal val storeCategories = listOf("Tiệm bánh", "Nhà hàng", "Quán ăn", "Cà phê & đồ uống", "Thực phẩm & tạp hóa")

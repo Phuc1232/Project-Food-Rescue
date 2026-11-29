@@ -81,6 +81,7 @@ internal class RemoteOwnerStoreRepository(
         val active = application.store.status in setOf("ACTIVE", "SUSPENDED")
         val profile = if (active) optional { api.profile(application.store.id) } else null
         val payout = if (active) optional { api.payoutAccounts(application.store.id) }?.activeAccount else null
+        val changes = if (active) apiCall { api.changeRequests(application.store.id) } else emptyList()
         val name = profile?.name ?: sub.storeName
         val address = profile?.address ?: sub.address
         val (opens, closes) = OwnerMapping.firstHours(profile?.openingHours ?: sub.openingHours) ?: (local.profile.opensAt to local.profile.closesAt)
@@ -93,7 +94,13 @@ internal class RemoteOwnerStoreRepository(
         OwnerStore(merged, status, parseInstantMillisOrNull(application.current.submittedAt),
             application.current.reviewReason.orEmpty(),
             payout?.let { StorePayoutAccount(it.bankCode, it.accountHolderName, it.accountNumberMasked) },
-            profile?.version ?: application.current.revision.toLong())
+            profile?.version ?: application.current.revision.toLong(),
+            profileChanges = changes.map { change ->
+                fun StoreChangeValuesDto.values() = StoreChangeValues(this.name, this.address, this.latitude, this.longitude)
+                StoreProfileChange(change.id, StoreChangeStatus.entries.find { it.name == change.status } ?: StoreChangeStatus.UNKNOWN,
+                    change.current.values(), change.proposed.values(), parseInstantMillis(change.requestedAt),
+                    parseInstantMillisOrNull(change.resolvedAt), change.resolutionReason)
+            }, applicationStatus = application.current.status)
     }
 
     override suspend fun saveDraft(profile: OwnerStoreProfile): OwnerStore { drafts.saveDraft(profile); return load() }
@@ -111,8 +118,6 @@ internal class RemoteOwnerStoreRepository(
     override suspend fun updateProfile(profile: OwnerStoreProfile): OwnerStore {
         val store = context.requireStore()
         val current = apiCall { api.profile(store) }
-        apiCall { api.updateProfile(store, StoreProfileUpdateDto(current.version, profile.description.trim().ifBlank { null },
-            OwnerMapping.hours(profile.opensAt, profile.closesAt))) }
         val location = profile.location
         val changes = ChangeRequestDto(
             name = profile.name.trim().takeIf { it != current.name },
@@ -121,9 +126,12 @@ internal class RemoteOwnerStoreRepository(
             note = "Cập nhật từ ứng dụng")
         // Name, address and map position need admin approval (T3.3): sent as one change request.
         if (changes.name != null || changes.address != null || changes.latitude != null || changes.longitude != null) {
+            if (apiCall { api.changeRequests(store) }.any { it.status == "PENDING" }) throw PendingStoreProfileChange()
             apiCallNoContent { api.changeRequest(store, if (changes.latitude != null || changes.longitude != null)
                 changes.copy(latitude = location?.latitude, longitude = location?.longitude) else changes) }
         }
+        apiCall { api.updateProfile(store, StoreProfileUpdateDto(current.version, profile.description.trim().ifBlank { null },
+            OwnerMapping.hours(profile.opensAt, profile.closesAt))) }
         drafts.saveDraft(profile)
         return load()
     }
@@ -131,6 +139,11 @@ internal class RemoteOwnerStoreRepository(
     override suspend fun updatePayout(payout: StorePayoutAccount): OwnerStore {
         val p = payout.normalized()
         apiCall { api.putPayout(context.requireStore(), PayoutUpsertDto(p.bank, p.number, p.holder)) }
+        return load()
+    }
+
+    override suspend fun cancelProfileChange(id: String): OwnerStore {
+        apiCall { api.cancelChangeRequest(context.requireStore(), id) }
         return load()
     }
 }
