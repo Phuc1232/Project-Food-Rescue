@@ -95,6 +95,23 @@ internal fun CustomerRoute(
         open("map")
     }
     BackHandler(modal == null && (navigation.current != null || navigation.tab != 0), back)
+    // Remote mode: server actions finish asynchronously and then ask to open their result page.
+    val pendingOpen = booking.pendingOpen
+    LaunchedEffect(pendingOpen) {
+        val target = pendingOpen ?: return@LaunchedEffect
+        val current = navigation.current
+        navigation = when {
+            current == target -> navigation
+            target.startsWith("reservation:") && current?.startsWith("booking:") == true -> navigation.back().open(target)
+            target.startsWith("refund:") && current?.startsWith("cancel:") == true -> navigation.back().open(target)
+            else -> navigation.open(target)
+        }
+        booking.consumePendingOpen()
+    }
+    booking.notice?.let { message ->
+        AlertDialog(onDismissRequest = booking::dismissNotice, confirmButton = { TextButton(booking::dismissNotice) { Text("Đã hiểu") } },
+            text = { Text(message) })
+    }
 
     val complaintDestination = navigation.current?.takeIf { it == "complaints" || it == "complaint-new" ||
         it.startsWith("complaint:") || it.startsWith("complaint-new:") }

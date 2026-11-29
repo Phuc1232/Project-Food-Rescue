@@ -16,7 +16,7 @@ internal fun BoxReservation.statusAt(nowMillis: Long): OrderStatus = when {
 }
 
 /** The existing payment reference is also the pickup code; no second identifier is issued. */
-internal fun BoxReservation.pickupCode(nowMillis: Long): String? =
+internal fun BoxReservation.pickupCode(nowMillis: Long): String? = if (isRemote) serverPickupCode else
     reference.takeIf { statusAt(nowMillis) == OrderStatus.WAITING_PICKUP && nowMillis < pickup.endMillis }
 
 internal enum class OrderFilter {

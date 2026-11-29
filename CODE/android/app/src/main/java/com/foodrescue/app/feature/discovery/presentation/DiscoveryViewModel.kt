@@ -19,7 +19,7 @@ internal class DiscoveryViewModel(private val saved: SavedStateHandle, private v
     var state by mutableStateOf(DiscoveryUiState(
         source = try { repository.getBoxes() } catch (_: Exception) { initialError = READ_ERROR; emptyList() },
         query = saved["query"] ?: "",
-        district = saved["district"] ?: "Quận 1",
+        district = saved["district"] ?: repository.defaultDistrict,
         storeResults = saved["stores"] ?: false,
         filters = DiscoveryFilters(
             category = saved.get<String>("category")?.let(BoxCategory::valueOf),
@@ -51,6 +51,7 @@ internal class DiscoveryViewModel(private val saved: SavedStateHandle, private v
     fun clearLocation() = update(state.copy(point = null))
     suspend fun refreshPublicStores() {
         try {
+            repository.refresh()
             val boxes = repository.getBoxes()
             val stores = publicStores?.getStores() ?: state.publicStores
             state = state.copy(source = boxes, publicStores = stores, dataError = null)
@@ -59,7 +60,7 @@ internal class DiscoveryViewModel(private val saved: SavedStateHandle, private v
         catch (_: Exception) { state = state.copy(dataError = READ_ERROR) }
     }
     fun reset() = update(state.copy(query = "", filters = DiscoveryFilters()))
-    fun clear() = update(try { DiscoveryUiState(source = repository.getBoxes()) }
+    fun clear() = update(try { DiscoveryUiState(source = repository.getBoxes(), district = repository.defaultDistrict) }
         catch (_: Exception) { DiscoveryUiState(source = emptyList(), dataError = READ_ERROR) })
     private companion object { const val READ_ERROR = "Chưa tải được danh sách hộp và cửa hàng. Vui lòng thử lại." }
 }

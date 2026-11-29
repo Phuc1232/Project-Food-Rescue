@@ -1,0 +1,114 @@
+package com.foodrescue.app.feature.discovery.data.remote
+
+import com.foodrescue.app.core.common.PickupLocation
+import com.foodrescue.app.core.network.apiCall
+import com.foodrescue.app.core.network.parseInstantMillis
+import com.foodrescue.app.core.network.stableIntId
+import com.foodrescue.app.feature.discovery.domain.CatalogRepository
+import com.foodrescue.app.feature.finance.domain.FinancialTerms
+import com.foodrescue.app.feature.finance.domain.FinancialTermsSource
+import com.foodrescue.app.feature.store.domain.PublicStore
+import com.foodrescue.app.feature.store.domain.PublicStoreRepository
+import com.foodrescue.app.feature.surprisebox.domain.BoxCategory
+import com.foodrescue.app.feature.surprisebox.domain.CatalogBox
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.time.Instant
+import java.time.ZoneId
+import kotlin.math.roundToInt
+
+/**
+ * Server catalogue (GET /surprise-boxes + /store-search + /financial-policies/current) adapted to the existing
+ * CatalogBox/PublicStore models. One instance per process so discovery and booking share the same snapshot.
+ */
+internal class RemoteCatalogRepository(
+    private val api: SearchApi,
+    private val clock: () -> Long = System::currentTimeMillis,
+    private val minIntervalMillis: Long = 20_000,
+) : CatalogRepository, PublicStoreRepository, FinancialTermsSource {
+    @Volatile private var boxes: List<CatalogBox> = emptyList()
+    @Volatile private var stores: List<PublicStore> = emptyList()
+    @Volatile private var terms: FinancialTerms = FinancialTerms()
+    @Volatile private var loadedAt = 0L
+    private val batchIds = mutableMapOf<Int, String>()
+    private val storeIds = mutableMapOf<Int, String>()
+    private val lock = Mutex()
+
+    override val defaultDistrict: String get() = CITY
+    override fun getBoxes(): List<CatalogBox> = boxes
+    override suspend fun getStores(): List<PublicStore> { refresh(); return stores }
+    override fun at(time: Long): FinancialTerms = terms
+
+    /** Server UUIDs behind the Int ids used by the screens. */
+    fun batchIdOf(boxId: Int): String? = synchronized(batchIds) { batchIds[boxId] }
+    fun storeIdOf(storeId: Int): String? = synchronized(storeIds) { storeIds[storeId] }
+
+    override suspend fun refresh(force: Boolean) = lock.withLock {
+        if (!force && loadedAt != 0L && clock() - loadedAt < minIntervalMillis) return@withLock
+        coroutineScope {
+            val offers = async { allPages { page -> apiCall { api.offers(page = page) } } }
+            val cards = async { allPages { page -> apiCall { api.stores(page = page) } } }
+            val policy = async { runCatching { apiCall { api.currentPolicy() } }.getOrNull() }
+            val storeCards = cards.await().associateBy { it.id }
+            boxes = offers.await().map { it.toCatalogBox(storeCards[it.storeId]) }
+            stores = storeCards.values.map { it.toPublicStore() }
+            policy.await()?.let { terms = it.toTerms() }
+        }
+        loadedAt = clock()
+    }
+
+    private suspend fun <T> allPages(load: suspend (Int) -> com.foodrescue.app.core.network.PageDto<T>): List<T> {
+        val items = mutableListOf<T>()
+        var page = 0
+        do { val next = load(page); items += next.content; page++ } while (!next.isLast && page < MAX_PAGES)
+        return items
+    }
+
+    private fun OfferSummaryDto.toCatalogBox(store: StoreCardDto?): CatalogBox {
+        val id = stableIntId(batchId).also { synchronized(batchIds) { batchIds[it] = batchId } }
+        val storeKey = stableIntId(storeId).also { synchronized(storeIds) { storeIds[it] = storeId } }
+        val start = parseInstantMillis(pickupStartsAt); val end = parseInstantMillis(pickupEndsAt)
+        return CatalogBox(
+            id = id, store = storeName, category = categoryOf(categoryCode), name = boxName,
+            price = sellingPrice.toIntExact(), minimumValue = minimumValue.toIntExact(),
+            remaining = available.coerceIn(0, Int.MAX_VALUE.toLong()).toInt(),
+            pickup = hours(start) + "–" + hours(end), description = categoryName,
+            allergens = "", district = CITY,
+            distanceMeters = distanceKm?.let { (it * 1000).roundToInt() } ?: -1,
+            pickupStartHour = hourOf(start), initials = initials(storeName),
+            location = store?.let { PickupLocation(it.latitude, it.longitude, it.address.ifBlank { it.name }) },
+            storeId = storeKey, pickupEndHour = hourOf(end), batchId = batchId,
+            salesStartMillis = 0, salesEndMillis = parseInstantMillis(orderDeadline),
+            pickupStartMillis = start, pickupEndMillis = end,
+        )
+    }
+
+    private fun StoreCardDto.toPublicStore(): PublicStore {
+        val key = stableIntId(id).also { synchronized(storeIds) { storeIds[it] = id } }
+        return PublicStore(key, name, if (openOffers > 0) "$openOffers hộp đang bán" else "Chưa có hộp mở bán",
+            "", "", address, "", "", PickupLocation(latitude, longitude, address.ifBlank { name }))
+    }
+
+    companion object {
+        const val CITY = "TP. Hồ Chí Minh"
+        private const val MAX_PAGES = 4
+        private val zone: ZoneId = ZoneId.of("Asia/Ho_Chi_Minh")
+        fun categoryOf(code: String): BoxCategory = when (code) {
+            "BAKERY", "DESSERT" -> BoxCategory.BAKERY
+            "COOKED_MEAL", "NOODLE_SOUP", "RICE_DISH" -> BoxCategory.MEALS
+            "FRESH_PRODUCE" -> BoxCategory.PRODUCE
+            "BEVERAGE", "DAIRY" -> BoxCategory.DRINKS
+            else -> BoxCategory.MIXED
+        }
+        fun hourOf(millis: Long) = Instant.ofEpochMilli(millis).atZone(zone).hour
+        fun hours(millis: Long): String = Instant.ofEpochMilli(millis).atZone(zone).let { "%02d:%02d".format(it.hour, it.minute) }
+        fun initials(name: String) = name.split(' ').filter(String::isNotBlank).take(2).joinToString("") { it.take(1).uppercase() }.ifBlank { "FR" }
+        private fun Long.toIntExact(): Int = Math.toIntExact(this)
+        /** Server rates are fractions (0.10 = 10%); the app keeps basis points. */
+        fun FinancialPolicyDto.toTerms() = FinancialTerms(version = version,
+            commissionBps = (commissionRate * 10_000).roundToInt().coerceIn(0, 10_000),
+            noShowRefundBps = (10_000 - (noShowRetentionRate * 10_000).roundToInt()).coerceIn(0, 10_000))
+    }
+}

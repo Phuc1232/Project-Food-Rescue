@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -17,7 +18,10 @@ import com.foodrescue.app.core.designsystem.component.FoodRescueCard
 import com.foodrescue.app.core.util.money
 
 @Composable
-internal fun PaymentQrCard(amount: Long, timeRemaining: String, modifier: Modifier = Modifier) {
+internal fun PaymentQrCard(amount: Long, timeRemaining: String, modifier: Modifier = Modifier,
+    qrPayload: String? = null, checkoutUrl: String? = null, transferDescription: String? = null) {
+    val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
+    val qr = androidx.compose.runtime.remember(qrPayload) { qrPayload?.let { runCatching { com.foodrescue.app.core.util.qrBitmap(it).asImageBitmap() }.getOrNull() } }
     val qrSide = if (LocalConfiguration.current.screenHeightDp < 480) 144.dp else 240.dp
     FoodRescueCard(modifier) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
@@ -31,9 +35,18 @@ internal fun PaymentQrCard(amount: Long, timeRemaining: String, modifier: Modifi
                 fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             Text("Thanh toán toàn bộ", style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-            // Non-payable local QR fixture. The server-backed adapter will supply the transaction QR.
-            Image(painterResource(R.drawable.payment_qr), "Mã QR thanh toán VNPAY",
-                Modifier.widthIn(max = qrSide).fillMaxWidth().aspectRatio(1f))
+            if (qr != null) {
+                // Transaction QR from the server (payOS VietQR); payment is confirmed only by the server.
+                Image(qr, "Mã QR thanh toán", Modifier.widthIn(max = qrSide).fillMaxWidth().aspectRatio(1f))
+            } else {
+                // Non-payable local QR fixture (offline demo).
+                Image(painterResource(R.drawable.payment_qr), "Mã QR thanh toán VNPAY",
+                    Modifier.widthIn(max = qrSide).fillMaxWidth().aspectRatio(1f))
+            }
+            transferDescription?.let { Text("Nội dung chuyển khoản: $it", style = MaterialTheme.typography.bodySmall) }
+            checkoutUrl?.let { url ->
+                androidx.compose.material3.TextButton(onClick = { runCatching { uriHandler.openUri(url) } }) { Text("Mở trang thanh toán") }
+            }
             Text("Quét mã để thanh toán", style = MaterialTheme.typography.bodyMedium)
             Text("Mã hết hạn sau $timeRemaining", style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary)

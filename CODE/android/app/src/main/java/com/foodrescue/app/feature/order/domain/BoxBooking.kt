@@ -43,6 +43,10 @@ internal data class BoxReservation(
     val noShow: NoShowReceipt? = null,
     val adminRefunds: List<ManagedRefund> = emptyList(),
     val financialTerms: com.foodrescue.app.feature.finance.domain.FinancialTerms? = null,
+    /** Remote orders: the server decides status; this is its pickup code (GET /orders/{id}/pickup-code). */
+    val serverPickupCode: String? = null,
+    val serverStatus: String? = null,
+    val orderCode: String? = null,
 ) {
     init {
         require(id.isNotBlank() && quantity > 0)
@@ -70,8 +74,9 @@ internal data class BoxReservation(
 
     val total: Long get() = bookingTotal(unitPrice, quantity)
     val isPaid: Boolean get() = payment?.status == PaymentStatus.SUCCEEDED
-    val reference: String get() = payment?.reference ?: "FR" + id.replace("-", "").take(12).uppercase(java.util.Locale.ROOT)
-    fun isActive(nowMillis: Long) = cancelledAtMillis == null && !isPaid &&
+    val isRemote: Boolean get() = serverStatus != null
+    val reference: String get() = orderCode ?: payment?.reference ?: "FR" + id.replace("-", "").take(12).uppercase(java.util.Locale.ROOT)
+    fun isActive(nowMillis: Long) = if (isRemote) serverStatus == "PENDING_PAYMENT" && nowMillis < expiresAtMillis else cancelledAtMillis == null && !isPaid &&
         payment?.status != PaymentStatus.EXPIRED && nowMillis < expiresAtMillis
     fun occupiesStock(nowMillis: Long) = cancelledAtMillis == null && (isPaid || isActive(nowMillis))
     fun remainingSeconds(nowMillis: Long): Long = ((expiresAtMillis - nowMillis).coerceAtLeast(0) + 999) / 1000

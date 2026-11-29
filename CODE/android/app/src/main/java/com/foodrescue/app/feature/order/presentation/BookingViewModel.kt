@@ -12,6 +12,12 @@ import com.foodrescue.app.feature.refund.domain.*
 import com.foodrescue.app.feature.surprisebox.domain.CatalogBox
 import com.foodrescue.app.feature.finance.domain.*
 import java.util.UUID
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import com.foodrescue.app.core.network.ApiError
+import com.foodrescue.app.core.network.apiErrorOrNull
+import com.foodrescue.app.core.network.userMessage
 import java.net.URLDecoder
 import java.net.URLEncoder
 
@@ -45,8 +51,24 @@ internal class BookingViewModel(
     private val history: OrderHistoryStore? = null,
     private val refunds: RefundRepository = RefundRepository { RefundResult.UNAVAILABLE },
     private val policies: FinancialTermsSource = FinancialTermsSource { FinancialTerms() },
+    /** Remote mode: the server owns holds, payment and cancellation; this VM only mirrors it. */
+    private val remote: CustomerOrderGateway? = null,
     private val clock: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
+    /** Route to open once an async server action finished ("reservation:<id>", "payment:<id>", "refund:<id>"). */
+    var pendingOpen by mutableStateOf<String?>(null)
+        private set
+    /** Message from the last server action (conflict, network, …). */
+    var notice by mutableStateOf<String?>(null)
+        private set
+    var busy by mutableStateOf(false)
+        private set
+    private val checking = mutableSetOf<String>()
+    private val inFlight = mutableSetOf<String>()
+    private var lastSync = 0L
+    fun consumePendingOpen() { pendingOpen = null }
+    fun dismissNotice() { notice = null }
+
     private var initialError: String? = null
     var state by mutableStateOf(BookingUiState(
         catalog = try { catalog.getBoxes() } catch (_: Exception) { initialError = READ_ERROR; emptyList() },
@@ -95,6 +117,7 @@ internal class BookingViewModel(
     }
 
     fun confirm(): String? {
+        if (remote != null) { remoteConfirm(remote); return null }
         if (!refreshCatalog()) return null
         val draft = state.draft ?: return null
         state.activeFor(draft.boxId)?.let { return it.id }
@@ -122,6 +145,7 @@ internal class BookingViewModel(
     }
 
     fun release(id: String) {
+        if (remote != null) { remoteAction(id) { remote.cancel(id, "Khách hủy giữ hộp trước khi thanh toán", java.util.UUID.randomUUID().toString()) }; return }
         refreshTime()
         if (state.dataError != null) return
         val reservation = state.reservations.firstOrNull { it.id == id } ?: return
@@ -134,6 +158,12 @@ internal class BookingViewModel(
     }
 
     fun openPayment(id: String): Boolean {
+        if (remote != null) {
+            val order = state.reservations.firstOrNull { it.id == id } ?: return false
+            if (order.payment?.status == PaymentStatus.SUCCEEDED || order.payment?.qrPayload != null || order.payment?.checkoutUrl != null) return true
+            remoteAction(id, open = "payment:$id") { remote.requestPayment(id) }
+            return false
+        }
         refreshTime()
         if (state.dataError != null) return false
         val reservation = state.reservations.firstOrNull { it.id == id } ?: return false
@@ -148,6 +178,11 @@ internal class BookingViewModel(
     }
 
     fun checkPayment(id: String) {
+        if (remote != null) {
+            checking += id
+            state.reservations.firstOrNull { it.id == id }?.let { order -> order.payment?.let { mirror(order.copy(payment = it.copy(status = PaymentStatus.PROCESSING))) } }
+            poll(remote, id); return
+        }
         refreshTime()
         if (state.dataError != null) return
         val reservation = state.reservations.firstOrNull { it.id == id } ?: return
@@ -173,6 +208,16 @@ internal class BookingViewModel(
     }
 
     fun cancelPaidOrder(id: String): Boolean {
+        if (remote != null) {
+            val draft = state.cancellationDraft?.takeIf { it.orderId == id }
+            if (draft?.reason == null) { update(state.copy(cancellationIssue = CancellationIssue.REASON_REQUIRED)); return false }
+            val reason = listOf(draft.reason.label, draft.note.trim()).filter(String::isNotBlank).joinToString(": ")
+            val key = saved.get<String>(CANCEL_KEY) ?: java.util.UUID.randomUUID().toString().also { saved[CANCEL_KEY] = it }
+            remoteAction(id, open = "refund:$id", after = { saved.remove<String>(CANCEL_KEY); update(state.copy(cancellationDraft = null, cancellationIssue = null)) }) {
+                remote.cancel(id, reason, key)
+            }
+            return false
+        }
         restoreHistory()
         if (state.dataError != null) return false
         val order = state.reservations.firstOrNull { it.id == id }
@@ -199,6 +244,7 @@ internal class BookingViewModel(
     }
 
     fun retryRefund(id: String) {
+        if (remote != null) { poll(remote, id); return }
         refreshTime()
         if (state.dataError != null) return
         val order = state.reservations.firstOrNull { it.id == id } ?: return
@@ -208,6 +254,15 @@ internal class BookingViewModel(
     }
 
     fun refreshTime() {
+        if (remote != null) {
+            val now = clock(); state = state.copy(nowMillis = now)
+            if (now - lastPoll >= POLL_MILLIS) {
+                lastPoll = now
+                state.reservations.filter { it.id in checking || (it.serverStatus == "PENDING_PAYMENT" && it.payment != null) ||
+                    it.refund?.status == RefundStatus.PROCESSING }.forEach { poll(remote, it.id) }
+            }
+            return
+        }
         if (state.dataError != null) return
         val now = clock()
         val reservations = state.reservations.map { reservation ->
@@ -258,6 +313,22 @@ internal class BookingViewModel(
     }
 
     fun restoreHistory() {
+        if (remote != null) {
+            val now = clock()
+            if (now - lastSync < SYNC_MILLIS && state.reservations.isNotEmpty() || ORDERS in inFlight) return
+            lastSync = now; inFlight += ORDERS
+            viewModelScope.launch {
+                try {
+                    val orders = remote.orders()
+                    state = state.copy(reservations = orders.map { order -> keepChecking(order) }, catalog = catalog.getBoxes(), dataError = null)
+                } catch (cancelled: CancellationException) { throw cancelled
+                } catch (failure: Exception) {
+                    if (state.reservations.isEmpty()) state = state.copy(dataError = failure.apiErrorOrNull()?.userMessage() ?: READ_ERROR)
+                    else notice = failure.apiErrorOrNull()?.userMessage()
+                } finally { inFlight -= ORDERS }
+            }
+            return
+        }
         try {
             val boxes = catalog.getBoxes()
             val orders = history?.load() ?: state.reservations
@@ -273,6 +344,90 @@ internal class BookingViewModel(
             ?.mapNotNull { restoreReservation(it, catalog.getBoxes()) }.orEmpty()
         if (restored.isNotEmpty()) history?.save(restored)
         return restored
+    }
+
+    private var lastPoll = 0L
+
+    private fun remoteConfirm(remote: CustomerOrderGateway) {
+        if (busy || !refreshCatalog()) return
+        val draft = state.draft ?: return
+        state.activeFor(draft.boxId)?.let { pendingOpen = "reservation:${it.id}"; return }
+        val issue = bookingIssue(draft, state.box, state.reservations, state.nowMillis)
+        if (issue != null) { update(state.copy(issue = issue)); return }
+        val box = requireNotNull(state.box)
+        // One key per booking intent: a retry after a timeout replays the same request instead of booking twice.
+        val key = saved.get<String>(PLACE_KEY) ?: java.util.UUID.randomUUID().toString().also { saved[PLACE_KEY] = it }
+        busy = true; notice = null
+        viewModelScope.launch {
+            try {
+                val order = remote.place(box, draft.quantity, state.financialTerms.version, key)
+                saved.remove<String>(PLACE_KEY)
+                update(state.copy(reservations = listOf(order) + state.reservations.filterNot { it.id == order.id }, draft = null, issue = null))
+                pendingOpen = "reservation:${order.id}"
+                launch { runCatching { catalog.refresh(force = true) }; state = state.copy(catalog = catalog.getBoxes()) }
+            } catch (cancelled: CancellationException) { throw cancelled
+            } catch (failure: Exception) {
+                val error = failure.apiErrorOrNull()
+                if (error !is ApiError.Network && error !is ApiError.Server) saved.remove<String>(PLACE_KEY)
+                when {
+                    error is ApiError.Conflict && error.code.contains("POLICY") -> {
+                        runCatching { catalog.refresh(force = true) }
+                        refreshCatalog(); update(state.copy(draft = state.draft?.copy(accepted = false), issue = BookingIssue.POLICY_REQUIRED))
+                        notice = "Chính sách đã thay đổi. Vui lòng đọc và xác nhận lại."
+                    }
+                    error is ApiError.Conflict -> {
+                        runCatching { catalog.refresh(force = true) }
+                        refreshCatalog(); update(state.copy(issue = BookingIssue.SOLD_OUT)); notice = error.userMessage()
+                    }
+                    error is ApiError.Network || error is ApiError.Server ->
+                        notice = "Chưa rõ kết quả đặt hộp. Bấm xác nhận lại để kiểm tra (yêu cầu cũ được giữ nguyên, không đặt trùng)."
+                    else -> notice = error?.userMessage() ?: WRITE_ERROR
+                }
+            } finally { busy = false }
+        }
+    }
+
+    /** Runs one server action for an order, mirrors the returned order and optionally opens a page afterwards. */
+    private fun remoteAction(id: String, open: String? = null, after: () -> Unit = {}, block: suspend () -> BoxReservation) {
+        if (busy) return
+        busy = true; notice = null
+        viewModelScope.launch {
+            try { mirror(block()); after(); if (open != null) pendingOpen = open }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) {
+                val error = failure.apiErrorOrNull()
+                notice = when {
+                    error?.code == "CANCELLATION_REQUIRES_REVIEW" -> "Đã tới giờ nhận hộp nên không thể hủy ngay. Hãy gửi yêu cầu hủy để được xét duyệt."
+                    error != null -> error.userMessage()
+                    else -> WRITE_ERROR
+                }
+                runCatching { mirror(checkNotNull(remote).refresh(id)) }
+            } finally { busy = false }
+        }
+    }
+
+    private fun poll(remote: CustomerOrderGateway, id: String) {
+        if (id in inFlight) return
+        inFlight += id
+        viewModelScope.launch {
+            try { mirror(keepChecking(remote.refresh(id))) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { /* keep showing "đang xác minh"; never assume success */ }
+            finally { inFlight -= id }
+        }
+    }
+
+    /** After "Kiểm tra thanh toán" the order stays "đang xác nhận" until the server confirms or the hold ends. */
+    private fun keepChecking(order: BoxReservation): BoxReservation {
+        val payment = order.payment
+        if (order.id !in checking || payment == null) return order
+        if (order.serverStatus != "PENDING_PAYMENT" || payment.status != PaymentStatus.READY) { checking -= order.id; return order }
+        return order.copy(payment = payment.copy(status = PaymentStatus.PROCESSING))
+    }
+
+    private fun mirror(order: BoxReservation) {
+        state = state.copy(reservations = if (state.reservations.any { it.id == order.id })
+            state.reservations.map { if (it.id == order.id) order else it } else listOf(order) + state.reservations)
     }
 
     fun clear() {
@@ -319,6 +474,11 @@ internal class BookingViewModel(
         const val HOLDS = "booking.holds.v1"
         const val FILTER = "orders.filter.v1"
         const val CANCEL_DRAFT = "orders.cancellation.draft.v1"
+        const val PLACE_KEY = "booking.idempotency.v1"
+        const val CANCEL_KEY = "orders.cancel.idempotency.v1"
+        const val ORDERS = "orders"
+        const val SYNC_MILLIS = 15_000L
+        const val POLL_MILLIS = 5_000L
         fun restoreDraft(parts: List<String>): BookingDraft? = runCatching {
             require(parts.size == 5 && parts[1].toInt() > 0)
             BookingDraft(parts[0].toInt(), parts[1].toInt(), PickupWindow(parts[2].toLong(), parts[3].toLong()), parts[4].toBooleanStrict())

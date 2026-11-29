@@ -106,7 +106,16 @@ object RepositoryModule {
     private const val AUTO_APPROVE_STORE_APPLICATIONS = false
     // Owner revenue policy confirmed by the product owner: 20%, rounded per order.
     private const val OWNER_COMMISSION_BPS = 2000
+    /** One shared server catalogue per process (discovery + booking + policy terms). */
+    internal val remoteCatalog by lazy {
+        com.foodrescue.app.feature.discovery.data.remote.RemoteCatalogRepository(NetworkModule.api())
+    }
+    private val remoteOrders by lazy {
+        com.foodrescue.app.feature.order.data.remote.RemoteCustomerOrderGateway(NetworkModule.api(), remoteCatalog)
+    }
+
     private fun catalogRepository(context: Context): CatalogRepository {
+        if (NetworkModule.useRemoteApi) return remoteCatalog
         val directory = LocalPublicStoreRepository(context)
         val published = LocalSaleCatalogRepository(context, directory::readStores, LocalOrderLedger(context))
         val fixtures = LocalCatalogRepository()
@@ -117,13 +126,16 @@ object RepositoryModule {
 
     internal val discoveryViewModelFactory = viewModelFactory {
         initializer { DiscoveryViewModel(createSavedStateHandle(), catalogRepository(checkNotNull(this[APPLICATION_KEY])),
-            LocalPublicStoreRepository(checkNotNull(this[APPLICATION_KEY]))) }
+            if (NetworkModule.useRemoteApi) remoteCatalog else LocalPublicStoreRepository(checkNotNull(this[APPLICATION_KEY]))) }
     }
 
     internal fun bookingViewModelFactory(email: String) = viewModelFactory {
         initializer {
             val context = checkNotNull(this[APPLICATION_KEY])
             val catalog = catalogRepository(context)
+            if (NetworkModule.useRemoteApi) return@initializer BookingViewModel(createSavedStateHandle(), catalog,
+                { com.foodrescue.app.feature.payment.domain.PaymentResult.UNAVAILABLE }, history = null,
+                policies = remoteCatalog, remote = remoteOrders)
             BookingViewModel(createSavedStateHandle(), catalog,
                 LocalPaymentRepository(context), SharedOrderHistoryStore(email, LocalOrderLedger(context),
                     LocalOrderHistoryStore(context, email), catalog), LocalRefundRepository(context),

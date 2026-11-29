@@ -56,7 +56,8 @@ internal fun PaymentScreen(
         }, Modifier.fillMaxWidth())
     }) {
         if (status == PaymentStatus.READY) {
-            PaymentQrCard(payment.amount, time)
+            PaymentQrCard(payment.amount, time, qrPayload = payment.qrPayload, checkoutUrl = payment.checkoutUrl,
+                transferDescription = payment.transferDescription)
         } else {
             PaymentStatusHeader(status)
             if (status == PaymentStatus.SUCCEEDED && state.pickupCode != null) PickupCodeCard(state.pickupCode)
