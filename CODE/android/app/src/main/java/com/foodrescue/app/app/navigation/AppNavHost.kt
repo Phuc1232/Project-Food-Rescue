@@ -31,6 +31,9 @@ import com.foodrescue.app.feature.store.presentation.StoreManagementViewModel
 import com.foodrescue.app.feature.menu.presentation.MenuRoute
 import com.foodrescue.app.feature.menu.presentation.MenuViewModel
 import com.foodrescue.app.di.RepositoryModule
+import com.foodrescue.app.di.NetworkModule
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import com.foodrescue.app.feature.auth.presentation.AuthRoute
 import com.foodrescue.app.feature.auth.presentation.AuthViewModel
 import com.foodrescue.app.feature.discovery.presentation.DiscoveryViewModel
@@ -55,17 +58,34 @@ import com.foodrescue.app.feature.finance.presentation.RevenuePage
 @Composable
 fun AppNavHost(modifier: Modifier = Modifier) {
     val session: SessionViewModel = viewModel()
-    val auth: AuthViewModel = viewModel()
+    val auth: AuthViewModel = viewModel(factory = RepositoryModule.authViewModelFactory)
     val profile = session.profile
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val authRepository = remember { if (NetworkModule.useRemoteApi) RepositoryModule.authRepository() else null }
     var accountRequest by rememberSaveable { mutableStateOf<List<String>?>(null) }
     val accounts = remember(context) { RepositoryModule.accountSessionRepository(context) }
+    val signOut: () -> Unit = {
+        accountRequest = null; auth.reset()
+        if (authRepository != null && session.remote != null) scope.launch { runCatching { authRepository.logout() } }
+        session.signOut()
+    }
+    if (authRepository != null) {
+        when {
+            profile != null && session.remote != null -> {
+                RemoteSessionWatcher(authRepository, session) { signOut() }
+                SignedInRoutes(profile, session, auth, signOut, authRepository, modifier)
+            }
+            profile != null -> RestoreRemoteSession(authRepository, session, signOut, modifier)
+            else -> AuthRoute(modifier = modifier, viewModel = auth, onSignedIn = session::signInRemote)
+        }
+        return
+    }
     if (profile != null) {
         val access: AccountAccessViewModel = viewModel(key = "account.access:${profile.email}:${session.role}",
             factory = RepositoryModule.accountAccessViewModelFactory)
-        AccountAccessGate(access, profile.email, session.accessVersion,
-            { accountRequest = null; auth.reset(); session.signOut() }, modifier) {
-            SignedInRoutes(profile, session, auth, modifier)
+        AccountAccessGate(access, profile.email, session.accessVersion, signOut, modifier) {
+            SignedInRoutes(profile, session, auth, signOut, null, modifier)
         }
     } else {
         val request = accountRequest
@@ -80,7 +100,8 @@ fun AppNavHost(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun SignedInRoutes(profile: CustomerProfile, session: SessionViewModel, auth: AuthViewModel, modifier: Modifier) {
+private fun SignedInRoutes(profile: CustomerProfile, session: SessionViewModel, auth: AuthViewModel, signOut: () -> Unit,
+    authRepository: com.foodrescue.app.feature.auth.domain.AuthRepository?, modifier: Modifier) {
     val context = LocalContext.current
     val accounts = remember(context) { RepositoryModule.accountSessionRepository(context) }
     val destination = RoleNavigation.destinationFor(session.role)
@@ -110,12 +131,20 @@ private fun SignedInRoutes(profile: CustomerProfile, session: SessionViewModel, 
             onDispose { discovery.clear(); booking.clear(); complaints.clear() }
         }
         CustomerRoute(profile, { name, phone ->
-            val updated = accounts.updateProfile(profile.copy(name = name, phone = phone), session.accessVersion)
-            if (session.profile?.email == updated.email) session.updateProfile(updated.name, updated.phone) else false
+            if (authRepository != null) {
+                // Display name lives on the server; the phone number is kept on this device only (no server field).
+                val updated = authRepository.updateDisplayName(name, session.accessVersion)
+                session.refreshRemote(updated)
+                session.updateProfile(updated.profile.name, phone)
+            } else {
+                val updated = accounts.updateProfile(profile.copy(name = name, phone = phone), session.accessVersion)
+                if (session.profile?.email == updated.email) session.updateProfile(updated.name, updated.phone) else false
+            }
         },
-            onLogout = { discovery.clear(); booking.clear(); complaints.clear(); auth.reset(); session.signOut() },
+            onLogout = { discovery.clear(); booking.clear(); complaints.clear(); signOut() },
             vm = discovery, booking = booking, complaints = complaints, locationSource = locationSource, modifier = modifier,
-            onPartner = session::switchToOwner, isPartner = RepositoryModule.isStoreOwner(context, account),
+            onPartner = session::switchToOwner,
+            isPartner = session.remote?.let { it.ownedStore != null } ?: RepositoryModule.isStoreOwner(context, account),
             onStaff = if (session.isStaffIdentity) session::switchToStaff else null)
     } else if (destination == Destinations.OWNER) {
         val account = profile.email.trim().lowercase(Locale.ROOT)
@@ -150,7 +179,7 @@ private fun SignedInRoutes(profile: CustomerProfile, session: SessionViewModel, 
         OwnerRoute(account, store,
             locationSource = remember(context) { RepositoryModule.locationSource(context) },
             onCustomer = { store.clearTransient(); menu.clearTransient(); boxes.clearTransient(); orders.clear(); employees.clear(); revenue.clear(); session.switchToCustomer() },
-            onLogout = { store.clearTransient(); menu.clearTransient(); boxes.clearTransient(); orders.clear(); employees.clear(); revenue.clear(); auth.reset(); session.signOut() }, modifier = modifier,
+            onLogout = { store.clearTransient(); menu.clearTransient(); boxes.clearTransient(); orders.clear(); employees.clear(); revenue.clear(); signOut() }, modifier = modifier,
             menuContent = { name, back -> MenuRoute(name, menu, back) },
             boxesContent = { name, back, onMenu -> OwnerBoxesRoute(name, boxes, back, onMenu) },
             boxesFullscreen = boxes.state.page != OwnerBoxPage.LIST,
@@ -187,7 +216,7 @@ private fun SignedInRoutes(profile: CustomerProfile, session: SessionViewModel, 
             onDispose { applications.clear(); complaints.clear(); refunds.clear(); supervision.clear(); users.clear(); finance.clear(); policy.clear() }
         }
         AdminRoute(account, applications, complaints,
-            { applications.clear(); complaints.clear(); refunds.clear(); supervision.clear(); users.clear(); finance.clear(); policy.clear(); auth.reset(); session.signOut() },
+            { applications.clear(); complaints.clear(); refunds.clear(); supervision.clear(); users.clear(); finance.clear(); policy.clear(); signOut() },
             modifier, refunds, supervision, users, finance, policy)
     } else if (destination == Destinations.STAFF) {
         val account = profile.email.trim().lowercase(Locale.ROOT)
@@ -203,6 +232,6 @@ private fun SignedInRoutes(profile: CustomerProfile, session: SessionViewModel, 
             onDispose { staff.clear(); handover.clear(); condition.clear(); noShow.clear() }
         }
         StaffRoute(staff, handover, condition, noShow, { staff.clear(); handover.clear(); condition.clear(); noShow.clear(); session.switchToCustomer() },
-            { staff.clear(); handover.clear(); condition.clear(); noShow.clear(); auth.reset(); session.signOut() }, modifier)
+            { staff.clear(); handover.clear(); condition.clear(); noShow.clear(); signOut() }, modifier)
     }
 }

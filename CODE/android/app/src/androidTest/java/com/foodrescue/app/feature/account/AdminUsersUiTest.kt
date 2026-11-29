@@ -247,7 +247,7 @@ class AdminUsersUiTest {
             auth.navigate(AuthPage.REGISTER)
             auth.edit(AuthField.NAME, "Nguyễn An"); auth.edit(AuthField.EMAIL, "an@example.com")
             auth.edit(AuthField.PASSWORD, "FoodRescue123"); auth.edit(AuthField.CONFIRMATION, "FoodRescue123")
-            auth.submit(); auth.edit(AuthField.OTP, auth.uiState.otp!!.sampleCode); auth.submit()
+            auth.submit(); auth.edit(AuthField.OTP, auth.uiState.otp!!.sampleCode!!); auth.submit()
         }
         var saved = false
         compose.setContent { FoodRescueTheme { AuthRoute(viewModel = auth,

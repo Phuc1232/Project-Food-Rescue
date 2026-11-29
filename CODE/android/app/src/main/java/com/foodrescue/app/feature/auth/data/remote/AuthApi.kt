@@ -1,0 +1,27 @@
+package com.foodrescue.app.feature.auth.data.remote
+
+import com.foodrescue.app.core.network.AuthInterceptor
+import com.foodrescue.app.core.network.TokenPairDto
+import kotlinx.serialization.Serializable
+import retrofit2.Response
+import retrofit2.http.Body
+import retrofit2.http.Headers
+import retrofit2.http.POST
+
+/** api/v1/auth/... — public calls carry [AuthInterceptor.PUBLIC] so no stale bearer is sent. */
+internal interface AuthApi {
+    @Headers(AuthInterceptor.PUBLIC) @POST("api/v1/auth/register") suspend fun register(@Body body: RegisterDto): Response<Unit>
+    @Headers(AuthInterceptor.PUBLIC) @POST("api/v1/auth/verify-email") suspend fun verifyEmail(@Body body: CodeDto): Response<Unit>
+    @Headers(AuthInterceptor.PUBLIC) @POST("api/v1/auth/resend-verification") suspend fun resend(@Body body: EmailDto): Response<Unit>
+    @Headers(AuthInterceptor.PUBLIC) @POST("api/v1/auth/login") suspend fun login(@Body body: LoginDto): TokenPairDto
+    @Headers(AuthInterceptor.PUBLIC) @POST("api/v1/auth/forgot-password") suspend fun forgot(@Body body: EmailDto): Response<Unit>
+    @Headers(AuthInterceptor.PUBLIC) @POST("api/v1/auth/reset-password") suspend fun reset(@Body body: ResetDto): Response<Unit>
+    @POST("api/v1/auth/logout") suspend fun logout(): Response<Unit>
+    @POST("api/v1/auth/logout-all") suspend fun logoutAll(): Response<Unit>
+}
+
+@Serializable internal data class RegisterDto(val email: String, val password: String, val displayName: String)
+@Serializable internal data class CodeDto(val email: String, val code: String)
+@Serializable internal data class EmailDto(val email: String)
+@Serializable internal data class LoginDto(val email: String, val password: String)
+@Serializable internal data class ResetDto(val email: String, val code: String, val newPassword: String)

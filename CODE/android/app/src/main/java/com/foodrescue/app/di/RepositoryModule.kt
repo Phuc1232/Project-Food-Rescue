@@ -51,8 +51,17 @@ import com.foodrescue.app.feature.finance.data.LocalRevenueRepository
 import com.foodrescue.app.feature.finance.data.LocalSettlementStore
 import com.foodrescue.app.feature.finance.presentation.RevenueViewModel
 
-/** Composition root for frontend local dependencies. */
+/** Composition root: Remote* repositories when [NetworkModule.useRemoteApi], otherwise the offline Local* demo. */
 object RepositoryModule {
+    internal fun authRepository(): com.foodrescue.app.feature.auth.domain.AuthRepository =
+        com.foodrescue.app.feature.auth.data.remote.RemoteAuthRepository(NetworkModule.api(), NetworkModule.api(), NetworkModule.tokenStore)
+
+    internal val authViewModelFactory = viewModelFactory {
+        initializer {
+            com.foodrescue.app.feature.auth.presentation.AuthViewModel(if (NetworkModule.useRemoteApi) authRepository() else null)
+        }
+    }
+
     internal fun adminFinanceViewModelFactory(email: String) = viewModelFactory {
         initializer { com.foodrescue.app.feature.finance.presentation.AdminFinanceViewModel(createSavedStateHandle(),
             com.foodrescue.app.feature.finance.data.LocalAdminSettlementRepository(checkNotNull(this[APPLICATION_KEY]), email)) }

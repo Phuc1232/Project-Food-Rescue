@@ -29,13 +29,16 @@ import com.foodrescue.app.core.designsystem.component.FoodRescuePage
 import com.foodrescue.app.core.designsystem.component.FoodRescueButton
 
 @Composable
-fun AuthRoute(
+internal fun AuthRoute(
     modifier: Modifier = Modifier,
     viewModel: AuthViewModel = viewModel(),
     onAuthenticated: (name: String, email: String) -> Unit = { _, _ -> },
     onRegistered: suspend (name: String, email: String) -> Unit = { _, _ -> },
+    onSignedIn: (com.foodrescue.app.feature.auth.domain.AccountSession) -> Unit = {},
 ) {
     val state = viewModel.uiState
+    val signedIn = viewModel.signedIn
+    LaunchedEffect(signedIn) { if (signedIn != null) { onSignedIn(signedIn); viewModel.consumeSignedIn() } }
     val screenStates = rememberSaveableStateHolder()
     val activity = LocalActivity.current
     val window = activity?.window

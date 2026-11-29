@@ -36,14 +36,14 @@ internal fun AuthVerificationScreen(
     AuthStepLayout(onBack = onBack, modifier = modifier) {
         Text(stringResource(R.string.auth_verify_title), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
         Text(stringResource(R.string.auth_verify_email, state.form.email), style = MaterialTheme.typography.bodyMedium)
-        state.otp?.let { otp ->
+        state.otp?.sampleCode?.let { sample ->
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 color = MaterialTheme.colorScheme.primaryContainer,
                 shape = MaterialTheme.shapes.medium,
             ) {
                 Text(
-                    text = stringResource(R.string.auth_verification_code, otp.sampleCode),
+                    text = stringResource(R.string.auth_verification_code, sample),
                     modifier = Modifier.padding(16.dp),
                     style = MaterialTheme.typography.titleMedium,
                 )
@@ -62,9 +62,11 @@ internal fun AuthVerificationScreen(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { submit() }),
         )
-        FoodRescueButton(stringResource(R.string.auth_verify_action), submit, Modifier.fillMaxWidth())
+        state.message?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium) }
+        if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        FoodRescueButton(stringResource(R.string.auth_verify_action), { if (!state.busy) submit() }, Modifier.fillMaxWidth())
         val resendRemaining = ((state.otp?.resendAtSeconds ?: 0) - state.nowSeconds).coerceAtLeast(0)
-        TextButton(onClick = onResend, enabled = resendRemaining == 0L, modifier = Modifier.fillMaxWidth()) {
+        TextButton(onClick = onResend, enabled = resendRemaining == 0L && !state.busy, modifier = Modifier.fillMaxWidth()) {
             Text(if (resendRemaining == 0L) stringResource(R.string.auth_resend) else stringResource(R.string.auth_resend_countdown, resendRemaining))
         }
         TextButton(onClick = onBack, modifier = Modifier.fillMaxWidth()) {

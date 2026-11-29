@@ -2,6 +2,8 @@ package com.foodrescue.app.feature.auth.presentation
 
 import com.foodrescue.app.R
 import com.foodrescue.app.feature.auth.domain.AdminIdentity
+import com.foodrescue.app.feature.auth.domain.MAX_PASSWORD_LENGTH
+import com.foodrescue.app.feature.auth.domain.MIN_PASSWORD_LENGTH
 
 /** Deterministic, in-memory preview transitions. Never stores or verifies real credentials. */
 internal object AuthFlow {
@@ -26,24 +28,7 @@ internal object AuthFlow {
         }
         if (state.page !in setOf(AuthPage.LOGIN, AuthPage.REGISTER, AuthPage.FORGOT_PASSWORD, AuthPage.NEW_PASSWORD)) return state
         val form = state.form
-        val creatingPassword = state.page == AuthPage.REGISTER || state.page == AuthPage.NEW_PASSWORD
-        val errors = buildMap {
-            if (state.page == AuthPage.REGISTER && form.name.isBlank()) put(AuthField.NAME, R.string.auth_error_name)
-            if (state.page != AuthPage.NEW_PASSWORD && !emailPattern.matches(form.email.trim())) {
-                put(AuthField.EMAIL, R.string.auth_error_email)
-            }
-            if (state.page == AuthPage.REGISTER && AdminIdentity.matches(form.email)) put(AuthField.EMAIL, R.string.auth_error_reserved_account)
-            if (state.page != AuthPage.FORGOT_PASSWORD) {
-                when {
-                    form.password.isBlank() -> put(AuthField.PASSWORD, R.string.auth_error_password_required)
-                    creatingPassword && form.password.length < 8 -> put(AuthField.PASSWORD, R.string.auth_error_password_short)
-                    form.password.length > 128 -> put(AuthField.PASSWORD, R.string.auth_error_password_long)
-                }
-            }
-            if (creatingPassword && (form.confirmation.isEmpty() || form.confirmation != form.password)) {
-                put(AuthField.CONFIRMATION, R.string.auth_error_confirmation)
-            }
-        }
+        val errors = validate(state)
         val valid = state.copy(errors = errors, dialog = null, form = form.copy(email = form.email.trim()))
         if (errors.isNotEmpty()) return valid
         return when (state.page) {
@@ -52,6 +37,29 @@ internal object AuthFlow {
             AuthPage.FORGOT_PASSWORD -> issueOtp(valid.copy(page = AuthPage.RESET_OTP), nowSeconds)
             AuthPage.NEW_PASSWORD -> valid.copy(page = AuthPage.RESET_SUCCESS, form = clearSecrets(valid.form), otp = null)
             else -> valid
+        }
+    }
+
+    /** Field checks shared by the offline preview and the real API flow (password policy = server policy). */
+    fun validate(state: AuthUiState): Map<AuthField, Int> {
+        val form = state.form
+        val creatingPassword = state.page == AuthPage.REGISTER || state.page == AuthPage.NEW_PASSWORD
+        return buildMap {
+            if (state.page == AuthPage.REGISTER && form.name.isBlank()) put(AuthField.NAME, R.string.auth_error_name)
+            if (state.page != AuthPage.NEW_PASSWORD && !emailPattern.matches(form.email.trim())) {
+                put(AuthField.EMAIL, R.string.auth_error_email)
+            }
+            if (!state.remote && state.page == AuthPage.REGISTER && AdminIdentity.matches(form.email)) put(AuthField.EMAIL, R.string.auth_error_reserved_account)
+            if (state.page != AuthPage.FORGOT_PASSWORD) {
+                when {
+                    form.password.isBlank() -> put(AuthField.PASSWORD, R.string.auth_error_password_required)
+                    creatingPassword && form.password.codePointCount(0, form.password.length) < MIN_PASSWORD_LENGTH -> put(AuthField.PASSWORD, R.string.auth_error_password_short)
+                    form.password.codePointCount(0, form.password.length) > MAX_PASSWORD_LENGTH -> put(AuthField.PASSWORD, R.string.auth_error_password_long)
+                }
+            }
+            if (creatingPassword && (form.confirmation.isEmpty() || form.confirmation != form.password)) {
+                put(AuthField.CONFIRMATION, R.string.auth_error_confirmation)
+            }
         }
     }
 
@@ -88,7 +96,7 @@ internal object AuthFlow {
 
     fun navigate(state: AuthUiState, page: AuthPage): AuthUiState = state.copy(
         page = page, form = clearSecrets(state.form), errors = emptyMap(),
-        dialog = null, legalDocument = null, otp = null,
+        dialog = null, legalDocument = null, otp = null, message = null,
     )
 
     fun back(state: AuthUiState): AuthUiState = when {

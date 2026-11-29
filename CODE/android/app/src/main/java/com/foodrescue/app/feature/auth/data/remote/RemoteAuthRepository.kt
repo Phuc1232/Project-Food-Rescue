@@ -1,0 +1,63 @@
+package com.foodrescue.app.feature.auth.data.remote
+
+import com.foodrescue.app.core.network.ApiError
+import com.foodrescue.app.core.network.ApiException
+import com.foodrescue.app.core.network.TokenStore
+import com.foodrescue.app.core.network.apiCall
+import com.foodrescue.app.core.network.apiCallNoContent
+import com.foodrescue.app.feature.account.data.remote.AccountApi
+import com.foodrescue.app.feature.account.data.remote.AccountProfileDto
+import com.foodrescue.app.feature.account.data.remote.ProfileUpdateDto
+import com.foodrescue.app.feature.account.domain.CustomerProfile
+import com.foodrescue.app.feature.auth.domain.AccountSession
+import com.foodrescue.app.feature.auth.domain.AuthRepository
+import com.foodrescue.app.feature.auth.domain.StoreAccess
+
+internal class RemoteAuthRepository(
+    private val auth: AuthApi,
+    private val accounts: AccountApi,
+    private val tokens: TokenStore,
+) : AuthRepository {
+    override suspend fun register(name: String, email: String, password: String) =
+        apiCallNoContent { auth.register(RegisterDto(email.trim(), password, name.trim())) }
+
+    override suspend fun verifyEmail(email: String, code: String) = apiCallNoContent { auth.verifyEmail(CodeDto(email.trim(), code)) }
+    override suspend fun resendVerification(email: String) = apiCallNoContent { auth.resend(EmailDto(email.trim())) }
+    override suspend fun forgotPassword(email: String) = apiCallNoContent { auth.forgot(EmailDto(email.trim())) }
+    override suspend fun resetPassword(email: String, code: String, newPassword: String) =
+        apiCallNoContent { auth.reset(ResetDto(email.trim(), code, newPassword)) }
+
+    override suspend fun login(email: String, password: String): AccountSession {
+        val pair = apiCall { auth.login(LoginDto(email.trim(), password)) }
+        tokens.write(pair.toTokenPair())
+        return try { me() } catch (failure: Exception) { tokens.clear(); throw failure }
+    }
+
+    override suspend fun currentSession(): AccountSession? {
+        if (tokens.read() == null) return null
+        return try { me() } catch (failure: ApiException) {
+            if (failure.error is ApiError.Unauthorized) { tokens.clear(); null } else throw failure
+        }
+    }
+
+    override suspend fun updateDisplayName(name: String, version: Long): AccountSession =
+        apiCall { accounts.update(ProfileUpdateDto(name.trim(), version)) }.toSession()
+
+    override suspend fun logout() {
+        try { if (tokens.read() != null) apiCallNoContent { auth.logout() } } finally { tokens.clear() }
+    }
+
+    override suspend fun logoutAll() {
+        try { apiCallNoContent { auth.logoutAll() } } finally { tokens.clear() }
+    }
+
+    private suspend fun me() = apiCall { accounts.me() }.toSession()
+}
+
+internal fun AccountProfileDto.toSession() = AccountSession(
+    accountId = id,
+    profile = CustomerProfile(displayName, email),
+    version = version,
+    isAdmin = "ADMIN" in roles,
+    stores = stores.map { StoreAccess(it.storeId, it.owner, it.permissions.toSet()) },
+)

@@ -151,13 +151,21 @@ fun AuthFormScreen(
                 }
             }
             Spacer(Modifier.height(24.dp))
+            state.message?.let {
+                Text(it, color = colors.error, style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(12.dp))
+            }
+            if (state.busy) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                Spacer(Modifier.height(12.dp))
+            }
             FoodRescueButton(
                 text = stringResource(when {
                     isReset -> R.string.auth_send_reset
                     isNewPassword -> R.string.auth_save_password
                     else -> headingRes
                 }),
-                onClick = submit,
+                onClick = { if (!state.busy) submit() },
                 modifier = Modifier.fillMaxWidth(),
             )
             if (isRegister) {

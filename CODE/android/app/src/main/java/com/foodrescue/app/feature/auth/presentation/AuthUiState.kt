@@ -17,9 +17,9 @@ data class AuthFormState(
     val otp: String = "",
 )
 
-/** Sample code only; no email, credentials or authentication service is involved. */
+/** [sampleCode] is shown only in the offline preview; with the real API the code arrives by e-mail. */
 data class AuthOtpState(
-    val sampleCode: String,
+    val sampleCode: String?,
     val expiresAtSeconds: Long,
     val resendAtSeconds: Long,
 )
@@ -33,4 +33,10 @@ data class AuthUiState(
     val otp: AuthOtpState? = null,
     val nowSeconds: Long = 0,
     val sampleSequence: Int = 0,
+    /** true when screens talk to the FoodRescue API instead of the offline preview. */
+    val remote: Boolean = false,
+    /** A request is running; buttons are disabled to avoid double submission. */
+    val busy: Boolean = false,
+    /** Server or network failure text for the current page. */
+    val message: String? = null,
 )

@@ -9,6 +9,7 @@ import com.foodrescue.app.app.navigation.RoleNavigation
 import com.foodrescue.app.feature.auth.domain.AdminIdentity
 import com.foodrescue.app.feature.account.domain.CustomerProfile
 import com.foodrescue.app.feature.account.domain.AccountLogin
+import com.foodrescue.app.feature.auth.domain.AccountSession
 import com.foodrescue.app.feature.account.domain.isValidCustomerName
 import com.foodrescue.app.feature.account.domain.isValidCustomerPhone
 
@@ -30,6 +31,37 @@ class SessionViewModel(private val saved: SavedStateHandle) : ViewModel() {
         private set
     internal var accessVersion by mutableStateOf(saved.get<Long>(ACCESS_VERSION) ?: -1L)
         private set
+    /** Server session (remote mode). Not saved: after process death it is restored from stored tokens. */
+    internal var remote by mutableStateOf<AccountSession?>(null)
+        private set
+
+    /** Store the dashboards act for: the owned store, otherwise the first staff assignment. */
+    internal val activeStoreId: String? get() = remote?.let { it.ownedStore?.storeId ?: it.staffStores.firstOrNull()?.storeId }
+
+    /** Remote sign-in: the backend decides the roles (GET /accounts/me), never the e-mail address. */
+    internal fun signInRemote(session: AccountSession) {
+        remote = session
+        selectedRole = when {
+            session.isAdmin -> RoleNavigation.Role.ADMIN
+            session.ownedStore != null -> RoleNavigation.Role.OWNER
+            session.staffStores.isNotEmpty() -> RoleNavigation.Role.STAFF
+            else -> RoleNavigation.Role.CUSTOMER
+        }
+        isStaffIdentity = session.ownedStore == null && session.staffStores.isNotEmpty()
+        saved[STAFF_IDENTITY] = isStaffIdentity
+        accessVersion = session.version
+        saved[ACCESS_VERSION] = accessVersion
+        save(session.profile.copy(phone = profile?.takeIf { it.email == session.profile.email }?.phone ?: ""))
+    }
+
+    /** Keeps roles/version current after /accounts/me is read again (e.g. a store was approved). */
+    internal fun refreshRemote(session: AccountSession) {
+        if (remote?.accountId != session.accountId) return signInRemote(session)
+        remote = session
+        accessVersion = session.version; saved[ACCESS_VERSION] = accessVersion
+        profile?.let { save(it.copy(name = session.profile.name)) }
+    }
+
     internal fun signIn(login: AccountLogin, role: RoleNavigation.Role) {
         if (role == RoleNavigation.Role.ADMIN) require(AdminIdentity.matches(login.profile.email))
         selectedRole = role
@@ -77,6 +109,7 @@ class SessionViewModel(private val saved: SavedStateHandle) : ViewModel() {
     }
 
     fun signOut() {
+        remote = null
         profile = null
         saved.remove<String>(NAME)
         saved.remove<String>(EMAIL)
