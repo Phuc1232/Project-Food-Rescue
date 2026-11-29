@@ -36,7 +36,7 @@ class PaymentRequestService(
         val link = try {
             gateway.createLink(PaymentLinkRequest(code, r.expectedAmount.toLong(), description(code), payos.returnUrl, payos.cancelUrl, r.expiresAt))
         } catch (e: PaymentGatewayException) {
-            if (e.kind == Kind.REJECTED && !e.message.orEmpty().contains("tồn tại") && !e.message.orEmpty().contains("exist")) {
+            if (e.kind == Kind.REJECTED && e.providerCode != PaymentGatewayException.PAYOS_LINK_EXISTS) {
                 lookup(code)?.let { return PaymentRequestResult(view(store.complete(r.id!!, it).id!!), true) }
                 store.fail(r.id!!)
                 log.warn("Payment link rejected for request {}: {}", r.id, e.kind)
@@ -71,6 +71,12 @@ class PaymentRequestService(
     companion object {
         const val CHECKOUT = "https://pay.payos.vn/web/"
         /** payOS: at most 9 characters for bank accounts not linked through payOS. */
-        fun description(code: Long) = "FR$code"
+        const val MAX_DESCRIPTION = 9
+
+        /**
+         * "FR" + code while it fits (codes up to 9 999 999); after that "FR" + upper-case base-36 code, which fits up to 36^7 - 1. Only for
+         * people reading the bank statement: matching always uses the numeric orderCode, never this text.
+         */
+        fun description(code: Long): String = "FR$code".takeIf { it.length <= MAX_DESCRIPTION } ?: "FR" + code.toString(36).uppercase()
     }
 }

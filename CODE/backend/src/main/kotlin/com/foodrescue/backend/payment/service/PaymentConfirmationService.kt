@@ -63,6 +63,12 @@ class PaymentConfirmationService(private val outbox: NotificationOutboxService,
         if (w.transactionCode != "00") return WebhookOutcome.IGNORED
         val now = clock.instant()
         val request = requests.findByProviderAndProviderOrderCode(provider, w.orderCode)
+        if (request == null && w.orderCode < FIRST_ORDER_CODE) {
+            // Our codes start at FIRST_ORDER_CODE (V15) and payOS only notifies links we created, so this is the dashboard's test
+            // notification (sample orderCode 123) sent when the webhook URL is saved — no money to keep.
+            log.info("Ignoring payOS test notification for order code {}", w.orderCode)
+            return WebhookOutcome.IGNORED
+        }
         val order = request?.let { orders.findForUpdate(it.order.id!!) }
         if (payments.existsByProviderAndProviderTransactionId(provider, w.reference)) return WebhookOutcome.DUPLICATE
         val amount = BigDecimal(w.amount)
@@ -117,5 +123,10 @@ class PaymentConfirmationService(private val outbox: NotificationOutboxService,
         order?.let { outbox.orderEvent(it,NType.PAYMENT,"PAYMENT_REQUIRES_REVIEW",key="PAYMENT_REVIEW:${payment.id}",payload=mapOf("paymentId" to payment.id,"amount" to payment.receivedAmount)) }
         log.warn("Payment {} needs review: {}", payment.id, why)
         return WebhookOutcome.REQUIRES_REVIEW
+    }
+
+    companion object {
+        /** START WITH of payment_order_code_seq (V15__payment_request_order_code.sql). */
+        const val FIRST_ORDER_CODE = 100_000L
     }
 }
