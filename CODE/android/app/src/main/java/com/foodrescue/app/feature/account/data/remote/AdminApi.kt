@@ -2,11 +2,15 @@ package com.foodrescue.app.feature.account.data.remote
 
 import com.foodrescue.app.core.network.IDEMPOTENCY_HEADER
 import com.foodrescue.app.core.network.MoneySerializer
+import com.foodrescue.app.core.network.MAX_PAGE_SIZE
 import com.foodrescue.app.core.network.PageDto
+import com.foodrescue.app.feature.order.data.remote.OrderCancellationDto
 import com.foodrescue.app.feature.order.data.remote.OrderMoneyDto
 import com.foodrescue.app.feature.order.data.remote.OrderViewDto
 import com.foodrescue.app.feature.store.data.remote.AccountSummaryDto
+import com.foodrescue.app.feature.store.data.remote.StoreChangeViewDto
 import com.foodrescue.app.feature.store.data.remote.StoreProfileDto
+import com.foodrescue.app.feature.staff.data.remote.StoreSummaryDto
 import com.foodrescue.app.feature.store.data.remote.SubmissionDto
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
@@ -15,32 +19,32 @@ import retrofit2.http.*
 
 /** Admin endpoints (role ADMIN): applications, stores, accounts, complaints, refunds, settlements, policies. */
 internal interface AdminApi {
-    @GET("api/v1/admin/partner-applications") suspend fun applications(@Query("size") size: Int = 50): PageDto<AdminApplicationSummaryDto>
+    @GET("api/v1/admin/partner-applications") suspend fun applications(@Query("page") page: Int = 0, @Query("size") size: Int = MAX_PAGE_SIZE): PageDto<AdminApplicationSummaryDto>
     @GET("api/v1/admin/partner-applications/{id}") suspend fun application(@Path("id") id: String): AdminApplicationDetailDto
     @POST("api/v1/admin/partner-applications/{id}/decision") suspend fun decideApplication(@Path("id") id: String, @Body body: DecisionDto): AdminApplicationDetailDto
 
-    @GET("api/v1/admin/stores") suspend fun stores(@Query("size") size: Int = 50): PageDto<AdminStoreSummaryDto>
+    @GET("api/v1/admin/stores") suspend fun stores(@Query("page") page: Int = 0, @Query("size") size: Int = MAX_PAGE_SIZE): PageDto<AdminStoreSummaryDto>
     @GET("api/v1/admin/stores/{id}") suspend fun store(@Path("id") id: String): AdminStoreDetailDto
     @POST("api/v1/admin/stores/{id}/status") suspend fun storeStatus(@Path("id") id: String, @Body body: StoreStatusDto): AdminStoreDetailDto
     @POST("api/v1/admin/sale-batches/{id}/block") suspend fun blockBatch(@Path("id") id: String, @Body body: ReasonBodyDto): Response<Unit>
 
-    @GET("api/v1/admin/accounts") suspend fun accounts(@Query("size") size: Int = 50): PageDto<AdminAccountSummaryDto>
+    @GET("api/v1/admin/accounts") suspend fun accounts(@Query("page") page: Int = 0, @Query("size") size: Int = MAX_PAGE_SIZE): PageDto<AdminAccountSummaryDto>
     @GET("api/v1/admin/accounts/{id}") suspend fun account(@Path("id") id: String): AdminAccountDetailDto
     @POST("api/v1/admin/accounts/{id}/status") suspend fun accountStatus(@Path("id") id: String, @Body body: AccountStatusDto): AdminAccountDetailDto
 
-    @GET("api/v1/admin/complaints") suspend fun complaints(@Query("size") size: Int = 50): PageDto<AdminComplaintSummaryDto>
+    @GET("api/v1/admin/complaints") suspend fun complaints(@Query("page") page: Int = 0, @Query("size") size: Int = MAX_PAGE_SIZE): PageDto<AdminComplaintSummaryDto>
     @GET("api/v1/admin/complaints/{id}") suspend fun complaint(@Path("id") id: String): AdminComplaintDetailDto
     @POST("api/v1/admin/complaints/{id}/request-info") suspend fun requestInfo(@Path("id") id: String, @Body body: NoteDto): AdminComplaintDetailDto
     @POST("api/v1/admin/complaints/{id}/decide") suspend fun decideComplaint(@Path("id") id: String, @Header(IDEMPOTENCY_HEADER) key: String,
         @Body body: ComplaintDecisionDto): AdminComplaintDetailDto
 
-    @GET("api/v1/admin/refund-requests") suspend fun refunds(@Query("size") size: Int = 50): PageDto<RefundRequestDto>
+    @GET("api/v1/admin/refund-requests") suspend fun refunds(@Query("page") page: Int = 0, @Query("size") size: Int = MAX_PAGE_SIZE): PageDto<RefundRequestDto>
     @GET("api/v1/admin/refund-requests/{id}") suspend fun refund(@Path("id") id: String): RefundRequestDto
     @POST("api/v1/admin/refund-requests/{id}/approve") suspend fun approveRefund(@Path("id") id: String, @Body body: RefundApproveDto): RefundRequestDto
     @POST("api/v1/admin/refund-requests/{id}/confirm") suspend fun confirmRefund(@Path("id") id: String, @Body body: RefundConfirmDto): RefundRequestDto
     @POST("api/v1/admin/refund-requests/{id}/fail") suspend fun failRefund(@Path("id") id: String, @Body body: NoteDto): RefundRequestDto
 
-    @GET("api/v1/admin/finance/settlements") suspend fun settlements(@Query("size") size: Int = 50): PageDto<AdminSettlementDto>
+    @GET("api/v1/admin/finance/settlements") suspend fun settlements(@Query("page") page: Int = 0, @Query("size") size: Int = MAX_PAGE_SIZE): PageDto<AdminSettlementDto>
     @GET("api/v1/admin/finance/settlements/{id}") suspend fun settlement(@Path("id") id: String): AdminSettlementDetailDto
     @POST("api/v1/admin/finance/settlements/draft") suspend fun draftSettlement(@Body body: SettlementDraftDto): AdminSettlementDetailDto
     @POST("api/v1/admin/finance/settlements/{id}/confirm") suspend fun confirmSettlement(@Path("id") id: String): Response<Unit>
@@ -51,6 +55,17 @@ internal interface AdminApi {
     @GET("api/v1/admin/finance/stores/{storeId}/payout-accounts/active-for-payout") suspend fun payoutAccount(@Path("storeId") storeId: String): AdminPayoutAccountDto
     @GET("api/v1/admin/finance/stores/{storeId}/payout-accounts") suspend fun payoutAccounts(@Path("storeId") storeId: String): PayoutAccountHistoryDto
 
+    @GET("api/v1/admin/cancellation-requests") suspend fun cancellations(@Query("page") page: Int = 0,
+        @Query("size") size: Int = MAX_PAGE_SIZE): PageDto<AdminCancellationSummaryDto>
+    @GET("api/v1/admin/cancellation-requests/{id}") suspend fun cancellation(@Path("id") id: String): AdminCancellationDetailDto
+    @POST("api/v1/admin/cancellation-requests/{id}/decision") suspend fun decideCancellation(@Path("id") id: String,
+        @Header(IDEMPOTENCY_HEADER) key: String, @Body body: CancellationDecisionDto): AdminCancellationDetailDto
+
+    @GET("api/v1/admin/store-change-requests") suspend fun storeChanges(@Query("page") page: Int = 0,
+        @Query("size") size: Int = MAX_PAGE_SIZE): PageDto<AdminStoreChangeDto>
+    @POST("api/v1/admin/store-change-requests/{id}/decision") suspend fun decideStoreChange(@Path("id") id: String,
+        @Body body: StoreChangeDecisionDto): AdminStoreChangeDto
+
     @GET("api/v1/admin/financial-policies") suspend fun policies(): List<PolicyDto>
     @POST("api/v1/admin/financial-policies") suspend fun publishPolicy(@Body body: PolicyWriteDto): PolicyDto
 }
@@ -60,6 +75,17 @@ internal interface AdminApi {
 @Serializable internal data class AdminApplicationDetailDto(val id: String, val revision: Int = 1, val status: String, val submittedAt: String,
     val reviewedAt: String? = null, val reviewReason: String? = null, val applicant: AccountSummaryDto, val submission: SubmissionDto)
 @Serializable internal data class DecisionDto(val decision: String, val reason: String? = null)
+@Serializable internal data class AdminCancellationSummaryDto(val id: String, val orderId: String, val orderCode: String = "",
+    val customerName: String = "", val status: String, val initiator: String = "CUSTOMER", val reason: String = "", val requestedAt: String)
+@Serializable internal data class CancellationIncidentDto(val reason: String = "", val occurredAt: String = "", val customerArrived: Boolean = false,
+    val resolution: String? = null)
+@Serializable internal data class AdminCancellationDetailDto(val request: OrderCancellationDto, val order: OrderViewDto, val money: OrderMoneyDto,
+    val incidents: List<CancellationIncidentDto> = emptyList())
+@Serializable internal data class CancellationDecisionDto(val decision: String, val reason: String, val refundAmount: Long? = null,
+    val storeFault: Boolean = false, val releaseBoxesToAvailable: Boolean = false)
+@Serializable internal data class AdminStoreChangeDto(val request: StoreChangeViewDto, val store: StoreSummaryDto,
+    val requestedBy: AccountSummaryDto, val resolvedBy: AccountSummaryDto? = null)
+@Serializable internal data class StoreChangeDecisionDto(val decision: String, val reason: String? = null)
 @Serializable internal data class AdminStoreSummaryDto(val id: String, val name: String, val status: String, val owner: AccountSummaryDto,
     val statusChangedAt: String? = null, val createdAt: String)
 @Serializable internal data class StoreHistoryDto(val action: String, val occurredAt: String, val actorRole: String = "")

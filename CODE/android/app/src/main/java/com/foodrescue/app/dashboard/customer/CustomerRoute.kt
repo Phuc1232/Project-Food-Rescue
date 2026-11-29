@@ -38,6 +38,8 @@ import com.foodrescue.app.feature.refund.presentation.RefundUiState
 import com.foodrescue.app.feature.complaint.presentation.ComplaintViewModel
 import com.foodrescue.app.feature.notification.presentation.*
 import com.foodrescue.app.feature.notification.domain.NotificationTarget
+import com.foodrescue.app.feature.staff.presentation.StaffInvitationsViewModel
+import com.foodrescue.app.feature.staff.presentation.component.StaffInvitationsCard
 
 private val NavigationSaver = Saver<CustomerNavigation, ArrayList<String>>(
     save = { arrayListOf(it.tab.toString()).apply { addAll(it.path) } },
@@ -59,6 +61,9 @@ internal fun CustomerRoute(
     isPartner: Boolean = false,
     onStaff: (() -> Unit)? = null,
     notifications: NotificationsViewModel? = null,
+    invitations: StaffInvitationsViewModel? = null,
+    /** Called after an invitation was accepted so the session can pick up the new staff role. */
+    onInvitationAccepted: suspend () -> Unit = {},
 ) {
     var navigation by rememberSaveable(stateSaver = NavigationSaver) { mutableStateOf(CustomerNavigation()) }
     var modal by rememberSaveable { mutableStateOf<String?>(null) }
@@ -98,6 +103,8 @@ internal fun CustomerRoute(
         open("map")
     }
     BackHandler(modal == null && (navigation.current != null || navigation.tab != 0), back)
+    LaunchedEffect(boxId) { boxId?.let { vm.loadBox(it) } }
+    LaunchedEffect(storeId) { storeId?.let { vm.loadStore(it) } }
     // Remote mode: server actions finish asynchronously and then ask to open their result page.
     val pendingOpen = booking.pendingOpen
     LaunchedEffect(pendingOpen) {
@@ -141,9 +148,13 @@ internal fun CustomerRoute(
     } else if (navigation.current == "profile") {
         EditCustomerProfileScreen(profile, back, onProfile)
     } else if (cancelId != null) {
+        if (booking.remoteOrders) LaunchedEffect(cancelId) { booking.loadCancellation(cancelId) }
         CancelOrderScreen(bookingState, cancelId, back, booking::chooseCancellationReason, booking::changeCancellationNote,
             onConfirm = { if (booking.cancelPaidOrder(cancelId)) navigation = navigation.back().open("refund:$cancelId") },
-            onSupport = { open("complaint-new:$cancelId") }, modifier = modifier)
+            onSupport = { open("complaint-new:$cancelId") }, modifier = modifier,
+            review = if (booking.remoteOrders) CancellationReviewActions(booking.busy, { booking.loadCancellation(cancelId) },
+                { booking.requestCancellationReview(cancelId) }, { booking.supplementCancellation(cancelId) },
+                { booking.withdrawCancellation(cancelId) }) else null)
     } else if (refundId != null) {
         val order = bookingState.reservations.firstOrNull { it.id == refundId }
         val refundState = order?.refund?.let { refund -> RefundUiState(refund, order.reference,
@@ -244,7 +255,18 @@ internal fun CustomerRoute(
                     else -> CustomerProfileScreen(profile, { open("profile") }, { navigation = navigation.selectTab(2) }, { open("complaints") }, {
                         onLogout()
                     }, onPartner, isPartner, onStaff, notificationBadge = notifications?.state?.badge,
-                        onNotifications = if (notifications?.state?.available == true) ({ open("notifications") }) else null)
+                        onNotifications = if (notifications?.state?.available == true) ({ open("notifications") }) else null) {
+                        if (invitations != null) {
+                            LaunchedEffect(invitations) { invitations.refresh() }
+                            val invited = invitations.state
+                            StaffInvitationsCard(invited.invitations, invited.answering, invited.error,
+                                { id, accept -> invitations.respond(id, accept, onInvitationAccepted) })
+                            invited.notice?.let { message ->
+                                AlertDialog(onDismissRequest = invitations::consumeNotice, text = { Text(message) },
+                                    confirmButton = { TextButton(invitations::consumeNotice) { Text("Đã hiểu") } })
+                            }
+                        }
+                    }
                 }
             }
         }

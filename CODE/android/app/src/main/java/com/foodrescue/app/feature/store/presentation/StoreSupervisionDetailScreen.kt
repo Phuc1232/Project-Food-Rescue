@@ -129,7 +129,9 @@ private fun SupervisedBatchCard(batch: SaleBatch, governance: StoreGovernance, e
         if (restriction != null) StoreErrorMessage("Đang ngừng bán: ${restriction.note}")
         else if (governance.suspension != null) Text("Đang bị chặn theo hạn chế toàn cửa hàng.", color = MaterialTheme.colorScheme.error)
         val action = if (restriction == null) StoreRestrictionAction.STOP_BATCH else StoreRestrictionAction.RELEASE_BATCH
-        OutlinedButton({ onDecide(action) }, Modifier.fillMaxWidth(), enabled = enabled) { Text(action.label) }
+        // An ended batch cannot be blocked any more (the server answers 409); there is nothing to decide.
+        if (restriction != null || batch.control != BatchControl.ENDED)
+            OutlinedButton({ onDecide(action) }, Modifier.fillMaxWidth(), enabled = enabled) { Text(action.label) }
     }
 }
 

@@ -43,6 +43,8 @@ internal fun CancelOrderScreen(
     onConfirm: () -> Unit,
     onSupport: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Remote mode: the server decides between immediate cancel and a reviewed request. */
+    review: CancellationReviewActions? = null,
 ) {
     val order = state.reservations.firstOrNull { it.id == orderId }
     if (order == null) {
@@ -51,9 +53,15 @@ internal fun CancelOrderScreen(
         }
         return
     }
-    val quote = cancellationQuote(order, state.nowMillis)
     val draft = state.cancellationDraft?.takeIf { it.orderId == orderId }
     val box = order.boxSnapshot ?: state.catalog.firstOrNull { it.id == order.boxId }
+    if (review != null) {
+        val outlook = state.cancellationOutlook?.takeIf { it.orderId == orderId }
+        if (outlook == null) return CancellationLoadingPage(state.cancellationError.takeIf { !state.cancellationLoading }, review.onRetry, onBack, modifier)
+        if (!outlook.cancellableNow) return CancellationReviewPage(order, box?.store ?: "Đơn hàng của bạn", outlook, draft,
+            state.cancellationIssue, review, onBack, onReason, onNote, onSupport, modifier)
+    }
+    val quote = cancellationQuote(order, state.nowMillis)
     var confirmOpen by rememberSaveable(order.id) { mutableStateOf(false) }
     FoodRescuePage("Hủy đơn hàng", onBack, modifier, footer = {
         FoodRescueButton(if (quote.canCancel) "Xác nhận hủy đơn" else "Gửi khiếu nại",

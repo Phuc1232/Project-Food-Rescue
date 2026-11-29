@@ -82,15 +82,16 @@ class RemoteOwnerE2ETest {
         assertEquals("Tiệm E2E Owner", cancelled.profile.name)
         val another = stores.updateProfile(cancelled.profile.copy(name = "Tên cần kiểm tra"))
         val pendingChange = another.profileChanges.single { it.status == StoreChangeStatus.PENDING }
-        val rejected = E2e.raw("POST", "api/v1/admin/store-change-requests/${pendingChange.id}/decision", admin.token,
-            buildJsonObject { put("decision", "REJECT"); put("reason", "Tên mới chưa khớp giấy đăng ký kinh doanh.") })
-        assertEquals("${rejected.second}", 200, rejected.first)
+        // Admin side goes through the same repository as the admin "Đổi thông tin" screen.
+        val reviews = com.foodrescue.app.feature.account.data.remote.RemoteStoreChangeReviewRepository(admin.http.create())
+        assertTrue(reviews.list().any { it.change.id == pendingChange.id && it.change.status == StoreChangeStatus.PENDING })
+        assertEquals(StoreChangeStatus.REJECTED,
+            reviews.decide(pendingChange.id, approve = false, reason = "Tên mới chưa khớp giấy đăng ký kinh doanh.").change.status)
         val history = stores.load().profileChanges.single { it.id == pendingChange.id }
         assertEquals(StoreChangeStatus.REJECTED, history.status); assertTrue(history.reason!!.contains("chưa khớp"))
         val validChange = stores.updateProfile(stores.load().profile.copy(name = "Tiệm E2E được duyệt"))
             .profileChanges.single { it.status == StoreChangeStatus.PENDING }
-        assertEquals(200, E2e.raw("POST", "api/v1/admin/store-change-requests/${validChange.id}/decision", admin.token,
-            buildJsonObject { put("decision", "APPROVE") }).first)
+        assertEquals(StoreChangeStatus.APPROVED, reviews.decide(validChange.id, approve = true, reason = "").change.status)
         val changed = stores.load()
         assertEquals("Tiệm E2E được duyệt", changed.profile.name)
         assertEquals(StoreChangeStatus.APPROVED, changed.profileChanges.single { it.id == validChange.id }.status)

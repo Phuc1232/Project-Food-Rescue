@@ -2,6 +2,8 @@ package com.foodrescue.app.feature.store.data.remote
 
 import com.foodrescue.app.core.network.IDEMPOTENCY_HEADER
 import com.foodrescue.app.core.network.MoneySerializer
+import com.foodrescue.app.core.network.MAX_PAGE_SIZE
+import com.foodrescue.app.feature.order.data.remote.ORDER_PAGE_SIZE
 import com.foodrescue.app.core.network.PageDto
 import com.foodrescue.app.feature.discovery.data.remote.OpeningHourDto
 import com.foodrescue.app.feature.order.data.remote.OrderMoneyDto
@@ -38,7 +40,7 @@ internal interface OwnerApi {
     @PATCH("api/v1/stores/{s}/sale-batches/{id}") suspend fun updateBatch(@Path("s") store: String, @Path("id") id: String, @Body body: SaleBatchWriteDto): Response<Unit>
     @POST("api/v1/stores/{s}/sale-batches/{id}/status") suspend fun batchAction(@Path("s") store: String, @Path("id") id: String, @Body body: BatchActionDto): Response<Unit>
 
-    @GET("api/v1/stores/{s}/orders") suspend fun orders(@Path("s") store: String, @Query("page") page: Int = 0, @Query("size") size: Int = 50): PageDto<OrderSummaryDto>
+    @GET("api/v1/stores/{s}/orders") suspend fun orders(@Path("s") store: String, @Query("page") page: Int = 0, @Query("size") size: Int = ORDER_PAGE_SIZE): PageDto<OrderSummaryDto>
     @GET("api/v1/stores/{s}/orders/{o}") suspend fun order(@Path("s") store: String, @Path("o") order: String): StoreOrderDetailDto
     @POST("api/v1/stores/{s}/orders/{o}/cancel") suspend fun cancelOrder(@Path("s") store: String, @Path("o") order: String,
         @Header(IDEMPOTENCY_HEADER) key: String, @Body body: StoreCancelDto): Response<Unit>
@@ -49,7 +51,7 @@ internal interface OwnerApi {
     @POST("api/v1/stores/{s}/staff/{a}/revoke") suspend fun revoke(@Path("s") store: String, @Path("a") assignment: String, @Body body: ReasonDto): StaffMemberDto
 
     @GET("api/v1/stores/{s}/finance/revenue") suspend fun revenue(@Path("s") store: String, @Query("size") size: Int = 100): RevenueReportDto
-    @GET("api/v1/stores/{s}/finance/settlements") suspend fun settlements(@Path("s") store: String, @Query("size") size: Int = 50): PageDto<SettlementSummaryDto>
+    @GET("api/v1/stores/{s}/finance/settlements") suspend fun settlements(@Path("s") store: String, @Query("page") page: Int = 0, @Query("size") size: Int = MAX_PAGE_SIZE): PageDto<SettlementSummaryDto>
 }
 
 @Serializable internal data class OpeningHourWriteDto(val dayOfWeek: Int, val opensAt: String, val closesAt: String)
@@ -73,7 +75,8 @@ internal interface OwnerApi {
 @Serializable internal data class StoreChangeValuesDto(val name: String? = null, val address: String? = null,
     val latitude: Double? = null, val longitude: Double? = null)
 @Serializable internal data class StoreChangeViewDto(val id: String, val status: String, val current: StoreChangeValuesDto,
-    val proposed: StoreChangeValuesDto, val requestedAt: String, val resolvedAt: String? = null, val resolutionReason: String? = null)
+    val proposed: StoreChangeValuesDto, val requestedAt: String, val resolvedAt: String? = null, val resolutionReason: String? = null,
+    val note: String? = null)
 @Serializable internal data class PayoutAccountDto(val id: String, val bankCode: String, val accountNumberMasked: String, val accountHolderName: String,
     val accountVersion: Long = 0, val verifiedAt: String? = null)
 @Serializable internal data class PayoutHistoryDto(val activeAccount: PayoutAccountDto? = null, val versions: List<PayoutAccountDto> = emptyList())

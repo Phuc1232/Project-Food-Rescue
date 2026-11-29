@@ -20,8 +20,11 @@ internal fun PublicStoreDetailScreen(store: PublicStore, onBack: () -> Unit, onM
         if (store.description.isNotBlank()) Text(store.description, style = MaterialTheme.typography.bodyMedium)
         FoodRescueCard {
             StoreValue("Địa điểm", store.location.address)
-            StoreValue("Giờ hoạt động", "${store.opensAt} – ${store.closesAt}" + if (store.closesAt < store.opensAt) " (ngày hôm sau)" else "")
-            StoreValue("Số điện thoại", store.phone)
+            StoreValue("Giờ hoạt động", when {
+                store.opensAt.isBlank() && store.closesAt.isBlank() -> "Chưa có giờ mở cửa hôm nay"
+                else -> "${store.opensAt} – ${store.closesAt}" + if (store.closesAt < store.opensAt) " (ngày hôm sau)" else ""
+            })
+            if (store.phone.isNotBlank()) StoreValue("Số điện thoại", store.phone)
             if (store.contactEmail.isNotBlank()) StoreValue("Email liên hệ", store.contactEmail)
             OutlinedButton(onClick = onMap, modifier = Modifier.fillMaxWidth()) {
                 FoodRescueGlyph(FoodRescueIcon.MAP); Text("Xem trên bản đồ", Modifier.padding(start = 8.dp))

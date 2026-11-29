@@ -6,6 +6,7 @@ import com.foodrescue.app.feature.auth.domain.AccountSession
 import com.foodrescue.app.feature.discovery.data.remote.OpeningHourDto
 import com.foodrescue.app.feature.finance.domain.*
 import com.foodrescue.app.feature.menu.domain.*
+import com.foodrescue.app.feature.order.data.remote.OrderSummaryDto
 import com.foodrescue.app.feature.order.data.remote.RemoteCustomerOrderGateway
 import com.foodrescue.app.feature.order.domain.*
 import com.foodrescue.app.feature.payment.domain.PaymentStatus
@@ -290,7 +291,7 @@ internal class RemoteOwnerOrderRepository(private val api: OwnerApi, private val
 
     override suspend fun load(): List<BoxReservation> = coroutineScope {
         val store = context.storeId() ?: return@coroutineScope emptyList()
-        apiCall { api.orders(store) }.content.map { summary -> async {
+        allPages(key = OrderSummaryDto::id) { api.orders(store, page = it) }.map { summary -> async {
             val detail = apiCall { api.order(store, summary.id) }
             val order = mapper.map(detail.order, null, detail.money, null)
             requested[order.id]?.takeIf { order.isPaid && order.cancelledAtMillis == null && order.collectedAtMillis == null && order.noShow == null }
@@ -357,7 +358,7 @@ internal class RemoteRevenueRepository(private val api: OwnerApi, private val co
         val store = context.requireStore()
         val key = stableIntId(store)
         val revenue = async { apiCall { api.revenue(store, size = 50) } }
-        val settlements = async { apiCall { api.settlements(store) }.content }
+        val settlements = async { allPages(key = SettlementSummaryDto::id) { api.settlements(store, page = it) } }
         val payout = async { optional { api.payoutAccounts(store) }?.activeAccount }
         val report = revenue.await()
         val entries = report.orders.content.map { item ->

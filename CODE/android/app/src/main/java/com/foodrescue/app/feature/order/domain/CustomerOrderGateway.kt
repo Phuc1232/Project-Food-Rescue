@@ -16,4 +16,12 @@ internal interface CustomerOrderGateway {
     suspend fun refresh(orderId: String): BoxReservation
     /** Cancel an unpaid hold or a paid order before pickup (refund obligation is created by the server). */
     suspend fun cancel(orderId: String, reason: String, key: String): BoxReservation
+    /** Whether the order can be cancelled now, needs a reviewed request, or not at all, with its requests. */
+    suspend fun cancellationOutlook(orderId: String): CancellationOutlook = throw UnsupportedOperationException()
+    /** Sends a cancellation request for review; [key] is reused when retrying the same intent. */
+    suspend fun requestCancellation(orderId: String, reason: String, key: String): CancellationOutlook = throw UnsupportedOperationException()
+    /** Answers an administrator's request for information (request status NEEDS_INFO). */
+    suspend fun supplementCancellation(orderId: String, requestId: String, reason: String): CancellationOutlook = throw UnsupportedOperationException()
+    /** Withdraws an open request; the order stays as it is. */
+    suspend fun withdrawCancellation(orderId: String, requestId: String): CancellationOutlook = throw UnsupportedOperationException()
 }
