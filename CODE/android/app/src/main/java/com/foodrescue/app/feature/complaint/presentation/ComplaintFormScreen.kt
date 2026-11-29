@@ -40,6 +40,10 @@ internal fun ComplaintFormScreen(
     val draft = state.draft
     val order = orders.firstOrNull { it.id == draft.orderId }
     val existing = state.cases.firstOrNull { it.order.id == draft.orderId && it.status.isOpen }
+    if (state.sending) {
+        FoodRescuePage("Đang gửi khiếu nại", onBack, modifier) { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+        return
+    }
     FoodRescuePage("Gửi khiếu nại", onBack, modifier, footer = {
         if (orders.isNotEmpty()) FoodRescueButton(if (existing != null) "Xem khiếu nại đang xử lý" else "Gửi khiếu nại", {
             if (existing != null) onCase(existing.id)
@@ -47,6 +51,7 @@ internal fun ComplaintFormScreen(
             else confirm = true
         }, Modifier.fillMaxWidth(), enabled = !state.importing)
     }) {
+        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         if (orders.isEmpty()) {
             FoodRescueEmptyState("Chưa có đơn để khiếu nại", "Các đơn đã thực hiện thanh toán sẽ xuất hiện tại đây.", "Xem đơn hàng", onOrders)
         } else {

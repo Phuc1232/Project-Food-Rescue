@@ -10,10 +10,11 @@ import com.foodrescue.app.feature.complaint.domain.*
 import com.foodrescue.app.feature.complaint.presentation.component.ComplaintEvidenceCard
 import com.foodrescue.app.feature.complaint.presentation.component.ComplaintReviewTimeline
 import com.foodrescue.app.feature.complaint.presentation.component.ComplaintRefundSummary
+import com.foodrescue.app.feature.complaint.presentation.component.ComplaintServerDetails
 
 @Composable
 internal fun ComplaintDetailScreen(complaint: CustomerComplaint?, onBack: () -> Unit,
-    onOrder: (String) -> Unit, modifier: Modifier = Modifier) {
+    onOrder: (String) -> Unit, modifier: Modifier = Modifier, onSupplement: (() -> Unit)? = null) {
     FoodRescuePage("Chi tiết khiếu nại", onBack, modifier, footer = {
         if (complaint != null) FoodRescueButton("Xem đơn hàng", { onOrder(complaint.order.id) }, Modifier.fillMaxWidth())
     }) {
@@ -62,6 +63,9 @@ internal fun ComplaintDetailScreen(complaint: CustomerComplaint?, onBack: () -> 
                 Text(complaintTimestamp(complaint.updatedAtMillis), style = MaterialTheme.typography.bodySmall)
             }
             complaint.refundRequest?.let { ComplaintRefundSummary(it, transaction = complaint.refundTransaction) }
+            complaint.server?.let { ComplaintServerDetails(it) }
+            if (complaint.server?.status == "AWAITING_EVIDENCE" && onSupplement != null)
+                FoodRescueButton("Bổ sung thông tin và bằng chứng", onSupplement, Modifier.fillMaxWidth())
         }
     }
 }

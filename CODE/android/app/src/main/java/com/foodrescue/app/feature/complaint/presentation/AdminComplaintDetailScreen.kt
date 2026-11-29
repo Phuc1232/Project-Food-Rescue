@@ -54,6 +54,7 @@ internal fun AdminComplaintDetailScreen(state: AdminComplaintsState, onBack: () 
                 Text("Bằng chứng (${complaint.evidence.size})", style = MaterialTheme.typography.titleMedium)
                 if (complaint.evidence.isEmpty()) Text("Khách hàng chưa đính kèm ảnh.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 complaint.evidence.forEach { ComplaintEvidenceCard(it) }
+                complaint.server?.let { ComplaintServerDetails(it) }
                 complaint.response?.let { FoodRescueCard {
                     Text("Phản hồi đã gửi", style = MaterialTheme.typography.titleMedium); Text(it)
                 } }

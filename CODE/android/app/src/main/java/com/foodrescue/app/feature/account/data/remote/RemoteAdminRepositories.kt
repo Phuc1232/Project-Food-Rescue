@@ -157,15 +157,21 @@ internal class RemoteComplaintReviewRepository(private val api: AdminApi, privat
         val detail = apiCall { api.complaint(id) }
         if (complaintStatus(detail.complaint) != expected.complaint.status) throw StaleComplaintReview()
         val reason = note.trim().ifBlank { "Quyết định của quản trị viên" }
-        val key = UUID.nameUUIDFromBytes("$id:$action:$refundAmount".toByteArray()).toString()
+        val key = UUID.nameUUIDFromBytes("$id:$action:$refundAmount:$reason".toByteArray()).toString()
         val result = when (action) {
             ComplaintReviewAction.RECEIVED -> apiCall { api.requestInfo(id, NoteDto(reason)) }
             ComplaintReviewAction.REJECTED -> apiCall { api.decideComplaint(id, key, ComplaintDecisionDto("REJECTED", "NONE", reason)) }
             ComplaintReviewAction.RESOLVED -> apiCall { api.decideComplaint(id, key, ComplaintDecisionDto("APPROVED", "STORE", reason)) }
             ComplaintReviewAction.REFUND_REQUESTED -> {
-                val payment = detail.payments.firstOrNull { it.refundableAmount > 0 } ?: throw ChangedComplaintOrder()
+                if (refundAmount <= 0 || refundAmount > detail.payments.sumOf { it.refundableAmount }) throw ChangedComplaintOrder()
+                var remaining = refundAmount
+                val allocations = detail.payments.filter { it.status == "VERIFIED" && it.refundableAmount > 0 }.mapNotNull { payment ->
+                    val amount = minOf(remaining, payment.refundableAmount)
+                    if (amount <= 0) null else AllocationDto(payment.id, amount).also { remaining -= amount }
+                }
+                if (remaining != 0L) throw ChangedComplaintOrder()
                 val outcome = if (refundAmount >= detail.money.verifiedPaid) "APPROVED" else "PARTIAL"
-                apiCall { api.decideComplaint(id, key, ComplaintDecisionDto(outcome, "STORE", reason, listOf(AllocationDto(payment.id, refundAmount)))) }
+                apiCall { api.decideComplaint(id, key, ComplaintDecisionDto(outcome, "STORE", reason, allocations)) }
             }
         }
         return map(result)
@@ -184,8 +190,10 @@ internal class RemoteComplaintReviewRepository(private val api: AdminApi, privat
         return ComplaintReviewCase(d.order.storeId, CustomerComplaint(c.id,
             ComplaintOrder(d.order.id, d.order.orderCode, d.order.storeName, order.boxSnapshot?.name ?: "Surprise Box", d.order.quantity, d.order.totalAmount, order.createdAtMillis),
             reasonOf(c.type), c.description, emptyList(), complaintStatus(c), created, maxOf(created, at(c.resolvedAt), at(c.closedAt)),
-            c.decision ?: c.requestedInfoNote), order,
-            refundableAmount = d.payments.sumOf { it.refundableAmount.roundToLong() })
+            c.decision ?: c.requestedInfoNote,
+            server = ComplaintServerFacts(c.status, c.outcome, c.approvedRefundAmount ?: 0,
+                c.refundRequests.sumOf { it.refundedAmount }, c.attachmentFileIds)), order,
+            refundableAmount = d.payments.sumOf { it.refundableAmount })
     }
 
     companion object {

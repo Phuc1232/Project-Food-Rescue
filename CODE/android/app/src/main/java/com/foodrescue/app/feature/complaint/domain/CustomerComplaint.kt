@@ -26,6 +26,10 @@ internal data class ComplaintDraft(val id: String, val orderId: String? = null, 
     val hasContent: Boolean get() = reason != null || description.isNotBlank() || evidence.isNotEmpty()
 }
 
+/** Read-only server facts; pending refund approval is distinct from money already transferred. */
+internal data class ComplaintServerFacts(val status: String, val outcome: String?, val approvedRefundAmount: Long,
+    val refundedAmount: Long, val attachmentFileIds: List<String>)
+
 internal data class CustomerComplaint(
     val id: String,
     val order: ComplaintOrder,
@@ -41,11 +45,12 @@ internal data class CustomerComplaint(
     val refundRequest: ComplaintRefundRequest? = null,
     // Read projection from the order ledger; never written into the complaint record.
     val refundTransaction: com.foodrescue.app.feature.refund.domain.ManagedRefund? = null,
+    val server: ComplaintServerFacts? = null,
 ) {
     init {
         require(id.isNotBlank() && order.id.isNotBlank())
-        require(description.trim().length in MIN_COMPLAINT_LENGTH..MAX_COMPLAINT_LENGTH)
-        require(evidence.size <= MAX_COMPLAINT_IMAGES && evidence.distinctBy { it.id }.size == evidence.size)
+        require(if (server == null) description.trim().length in MIN_COMPLAINT_LENGTH..MAX_COMPLAINT_LENGTH else description.isNotBlank())
+        require((server != null || evidence.size <= MAX_COMPLAINT_IMAGES) && evidence.distinctBy { it.id }.size == evidence.size)
         require(updatedAtMillis >= createdAtMillis)
         require(status.isOpen || !response.isNullOrBlank())
         require(revision >= 0)

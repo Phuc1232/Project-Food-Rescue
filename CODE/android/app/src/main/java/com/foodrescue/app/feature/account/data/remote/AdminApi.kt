@@ -78,10 +78,12 @@ internal interface AdminApi {
 @Serializable internal data class ComplaintDetailDto(val id: String, val complaintCode: String = "", val orderId: String, val orderCode: String = "",
     val type: String, val status: String, val createdAt: String, val resolvedAt: String? = null, val closedAt: String? = null,
     val description: String = "", val decision: String? = null, val requestedInfoNote: String? = null, val outcome: String? = null,
-    val approvedRefundAmount: Double? = null, val attachmentFileIds: List<String> = emptyList())
+    @Serializable(with = MoneySerializer::class) val approvedRefundAmount: Long? = null, val attachmentFileIds: List<String> = emptyList(),
+    val refundRequests: List<RefundRequestDto> = emptyList())
 @Serializable internal data class AdminComplaintSummaryDto(val id: String, val orderId: String, val status: String, val createdAt: String,
     val storeName: String = "", val customerDisplayName: String = "")
-@Serializable internal data class ComplaintPaymentDto(val id: String, val status: String = "", val refundableAmount: Double = 0.0)
+@Serializable internal data class ComplaintPaymentDto(val id: String, val status: String = "",
+    @Serializable(with = MoneySerializer::class) val refundableAmount: Long = 0)
 @Serializable internal data class AdminComplaintDetailDto(val complaint: ComplaintDetailDto, val order: OrderViewDto, val money: OrderMoneyDto,
     val payments: List<ComplaintPaymentDto> = emptyList())
 @Serializable internal data class AllocationDto(val paymentId: String, @Serializable(with = MoneySerializer::class) val amount: Long)

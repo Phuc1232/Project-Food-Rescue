@@ -4,6 +4,8 @@ import androidx.compose.runtime.*
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.foodrescue.app.feature.complaint.domain.*
+import com.foodrescue.app.core.network.apiErrorOrNull
+import com.foodrescue.app.core.network.userMessage
 import kotlinx.coroutines.*
 import java.util.Locale
 import java.util.UUID
@@ -16,6 +18,9 @@ internal data class ComplaintUiState(
     val evidenceIssue: EvidenceIssue? = null,
     val importing: Boolean = false,
     val pendingOrderId: String? = null,
+    val sending: Boolean = false,
+    val error: String? = null,
+    val supplementId: String? = null,
 ) {
     val visibleCases: List<CustomerComplaint> get() = cases.filter { when (filter) {
         ComplaintFilter.ALL -> true
@@ -30,6 +35,11 @@ internal class ComplaintViewModel(private val repository: ComplaintRepository, p
         private set
     private var importJob: Job? = null
     private var generation = 0
+    private var refreshing: Job? = null
+    private var sending: Job? = null
+    var pendingOpen by mutableStateOf<String?>(null)
+        private set
+    fun consumePendingOpen() { pendingOpen = null }
 
     fun prepare(orderId: String?) {
         state = state.copy(issue = null, evidenceIssue = null)
@@ -89,7 +99,7 @@ internal class ComplaintViewModel(private val repository: ComplaintRepository, p
     }
 
     fun submit(orders: List<ComplaintOrder>): String? {
-        if (state.importing) return null
+        if (state.importing || state.sending) return null
         val current = repository.load()
         val issue = complaintIssue(state.draft, orders, current)
             ?: if (state.draft.evidence.any { !evidence.isAvailable(it) }) ComplaintIssue.ATTACHMENT_UNAVAILABLE else null
@@ -98,6 +108,10 @@ internal class ComplaintViewModel(private val repository: ComplaintRepository, p
         val now = clock()
         val complaint = CustomerComplaint(draft.id, orders.first { it.id == draft.orderId }, requireNotNull(draft.reason),
             draft.description.trim(), draft.evidence, ComplaintStatus.PENDING, now, now)
+        if (repository.requiresConfirmation) {
+            send { repository.submitConfirmed(complaint) }
+            return null
+        }
         if (!repository.submit(complaint)) {
             state = state.copy(issue = ComplaintIssue.NETWORK_UNAVAILABLE)
             return null
@@ -109,15 +123,63 @@ internal class ComplaintViewModel(private val repository: ComplaintRepository, p
 
     fun restore() {
         state = state.copy(cases = repository.load(), draft = if (state.importing) state.draft else repository.loadDraft() ?: newDraft())
+        refreshCases()
     }
 
     fun clear() {
         generation++
         importJob?.cancel()
+        refreshing?.cancel(); sending?.cancel(); pendingOpen = null
         state = ComplaintUiState(emptyList(), newDraft())
     }
 
-    fun refreshCases() { state = state.copy(cases = repository.load()) }
+    fun refreshCases() {
+        if (refreshing?.isActive == true || state.sending) return
+        val owner = generation
+        refreshing = viewModelScope.launch {
+            try { val cases = repository.refresh(); if (owner == generation) state = state.copy(cases = cases, error = null) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { if (owner == generation) state = state.copy(error = "Chưa tải được khiếu nại. Vui lòng thử lại.") }
+        }
+    }
+
+    fun beginSupplement(id: String) {
+        if (state.sending || state.supplementId == id) return
+        val item = state.cases.find { it.id == id } ?: return
+        if (item.server?.status != "AWAITING_EVIDENCE") return
+        updateDraft(newDraft().copy(orderId = item.order.id, reason = item.reason))
+        state = state.copy(supplementId = id)
+    }
+
+    fun submitSupplement() {
+        val id = state.supplementId ?: return
+        if (state.sending || state.importing) return
+        if (state.draft.description.trim().length < MIN_COMPLAINT_LENGTH) {
+            state = state.copy(issue = ComplaintIssue.DESCRIPTION_TOO_SHORT); return
+        }
+        val draft = state.draft
+        send { repository.supplement(id, draft.description, draft.evidence) }
+    }
+
+    private fun send(block: suspend () -> CustomerComplaint) {
+        val owner = generation
+        refreshing?.cancel()
+        state = state.copy(sending = true, error = null)
+        sending = viewModelScope.launch {
+            try {
+                val result = block()
+                if (owner == generation) {
+                    repository.saveDraft(null)
+                    state = ComplaintUiState(repository.load(), newDraft())
+                    pendingOpen = result.id
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) {
+                if (owner == generation) state = state.copy(error = failure.apiErrorOrNull()?.userMessage()
+                    ?: "Chưa xác nhận được thao tác. Nội dung được giữ lại để bạn kiểm tra và thử lại.")
+            } finally { if (owner == generation) state = state.copy(sending = false) }
+        }
+    }
 
     private fun updateDraft(draft: ComplaintDraft) {
         repository.saveDraft(draft)

@@ -117,7 +117,7 @@ internal fun CustomerRoute(
     }
 
     val complaintDestination = navigation.current?.takeIf { it == "complaints" || it == "complaint-new" ||
-        it.startsWith("complaint:") || it.startsWith("complaint-new:") }
+        it.startsWith("complaint:") || it.startsWith("complaint-new:") || it.startsWith("complaint-supplement:") }
     val dataError = bookingState.dataError ?: state.dataError
     if (navigation.current == "notifications" && notifications != null) {
         NotificationsScreen(notifications.state, back, { item ->

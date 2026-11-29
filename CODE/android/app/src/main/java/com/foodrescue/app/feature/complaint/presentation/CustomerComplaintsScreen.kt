@@ -12,10 +12,11 @@ import com.foodrescue.app.feature.complaint.domain.*
 
 @Composable
 internal fun CustomerComplaintsScreen(state: ComplaintUiState, onBack: () -> Unit, onNew: () -> Unit,
-    onCase: (String) -> Unit, onFilter: (ComplaintFilter) -> Unit, modifier: Modifier = Modifier) {
+    onCase: (String) -> Unit, onFilter: (ComplaintFilter) -> Unit, modifier: Modifier = Modifier, onRetry: () -> Unit = {}) {
     FoodRescuePage("Khiếu nại của tôi", onBack, modifier, footer = {
         FoodRescueButton(if (state.draft.hasContent) "Tiếp tục bản nháp" else "Tạo khiếu nại", onNew, Modifier.fillMaxWidth())
     }) {
+        state.error?.let { FoodRescueCard { Text(it, color = MaterialTheme.colorScheme.error); TextButton(onRetry) { Text("Tải lại") } } }
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ComplaintFilter.entries.forEach { filter -> FilterChip(state.filter == filter, { onFilter(filter) }, label = { Text(filter.label) }) }
         }

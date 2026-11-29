@@ -1,10 +1,17 @@
 package com.foodrescue.app.feature.complaint.domain
 
 internal interface ComplaintRepository {
+    val requiresConfirmation: Boolean get() = false
     fun load(): List<CustomerComplaint>
     fun loadDraft(): ComplaintDraft?
     fun saveDraft(draft: ComplaintDraft?)
     fun submit(complaint: CustomerComplaint): Boolean
+    suspend fun refresh(): List<CustomerComplaint> = load()
+    suspend fun submitConfirmed(complaint: CustomerComplaint): CustomerComplaint {
+        check(submit(complaint)); return complaint
+    }
+    suspend fun supplement(id: String, description: String, evidence: List<ComplaintEvidence>): CustomerComplaint =
+        error("Supplement is unavailable in the offline demo")
 }
 
 internal enum class EvidenceIssue { UNSUPPORTED, TOO_LARGE, UNREADABLE, LIMIT_REACHED }
