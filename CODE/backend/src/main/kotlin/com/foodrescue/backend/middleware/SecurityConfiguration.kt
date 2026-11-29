@@ -22,12 +22,14 @@ class SecurityConfiguration {
         denied: ApiAccessDeniedHandler,limits: RateLimitService,ips: ClientIpResolver,errors: SecurityErrorWriter,
         mapper: tools.jackson.databind.ObjectMapper,env: Environment,@Value("\${auth.cors-origins:}") origins: String): SecurityFilterChain {
         val cors=CorsConfiguration().apply {
-            allowedOrigins=origins.split(',').filter { it.isNotBlank() }; allowedMethods=listOf("GET","POST","PATCH","DELETE","OPTIONS")
-            allowedHeaders=listOf("Authorization","Content-Type"); exposedHeaders=listOf("X-Request-ID","Retry-After"); allowCredentials=false
+            allowedOrigins=origins.split(',').filter { it.isNotBlank() }; allowedMethods=listOf("GET","POST","PUT","PATCH","DELETE","OPTIONS")
+            allowedHeaders=listOf("Authorization","Content-Type","Idempotency-Key"); exposedHeaders=listOf("X-Request-ID","Retry-After"); allowCredentials=false
         }
         val source=UrlBasedCorsConfigurationSource(); source.registerCorsConfiguration("/**",cors)
         val corsFilter=org.springframework.web.filter.CorsFilter(source)
         corsFilter.setCorsProcessor(object: DefaultCorsProcessor() {
+            override fun checkHeaders(config: CorsConfiguration, requestHeaders: List<String>): List<String>? =
+                config.checkHeaders(requestHeaders)?.takeIf { it.size == requestHeaders.size }
             override fun rejectRequest(response: org.springframework.http.server.ServerHttpResponse) {
                 response.setStatusCode(org.springframework.http.HttpStatus.FORBIDDEN)
                 response.headers.contentType=org.springframework.http.MediaType.APPLICATION_JSON
@@ -38,12 +40,15 @@ class SecurityConfiguration {
         })
         http.addFilterAt(corsFilter,org.springframework.web.filter.CorsFilter::class.java)
         http.csrf { it.disable() }.cors { it.disable() }
+            .headers { headers -> headers.referrerPolicy { policy -> policy.policy(org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER) } }
             .sessionManagement { it.sessionCreationPolicy(SessionCreationPolicy.STATELESS) }
             .requestCache { it.disable() }.formLogin { it.disable() }.httpBasic { it.disable() }.logout { it.disable() }
             .exceptionHandling { it.authenticationEntryPoint(entry).accessDeniedHandler(denied) }
             .oauth2ResourceServer { it.authenticationEntryPoint(entry).accessDeniedHandler(denied).jwt { j -> j.jwtAuthenticationConverter(converter) } }
             .authorizeHttpRequests {
                 it.requestMatchers("/actuator/health/liveness","/actuator/health/readiness").permitAll()
+                it.requestMatchers("/actuator/metrics", "/actuator/metrics/**").hasRole("ADMIN")
+                it.requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                 // SW-04: production wins even if dev/test is accidentally enabled too.
                 if("prod" !in env.activeProfiles && env.activeProfiles.any { p -> p=="dev" || p=="test" }) {
                     val docs = arrayOf("/docs", "/docs/", "/docs/assets/*", "/openapi.yaml")

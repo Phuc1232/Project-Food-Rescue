@@ -9,9 +9,9 @@ import java.time.Clock
 /** Runs [OrderExpiryService] periodically (orders.expiry-scan-ms, default 30 s). Disabled with orders.expiry-job-enabled=false. */
 @Component
 @ConditionalOnProperty(name = ["orders.expiry-job-enabled"], havingValue = "true", matchIfMissing = true)
-class OrderExpiryJob(private val expiry: OrderExpiryService, private val clock: Clock) {
+class OrderExpiryJob(private val expiry: OrderExpiryService, private val clock: Clock, private val telemetry: com.foodrescue.backend.monitoring.JobTelemetry) {
     @Scheduled(fixedDelayString = "\${orders.expiry-scan-ms:30000}", initialDelayString = "\${orders.expiry-scan-ms:30000}")
-    fun run() {
+    fun run() = telemetry.run("OrderExpiryJob") {
         while (expiry.expireDue(clock.instant()) == BATCH) { /* drain the backlog */ }
     }
 

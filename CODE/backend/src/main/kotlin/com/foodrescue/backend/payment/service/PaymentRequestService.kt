@@ -39,7 +39,7 @@ class PaymentRequestService(
             if (e.kind == Kind.REJECTED && !e.message.orEmpty().contains("tồn tại") && !e.message.orEmpty().contains("exist")) {
                 lookup(code)?.let { return PaymentRequestResult(view(store.complete(r.id!!, it).id!!), true) }
                 store.fail(r.id!!)
-                log.warn("Payment link rejected for request {}: {}", r.id, e.message)
+                log.warn("Payment link rejected for request {}: {}", r.id, e.kind)
                 throw ApiException(502, "PAYMENT_PROVIDER_REJECTED", "The payment provider refused to create the payment link; try again")
             }
             lookup(code) ?: run {

@@ -121,8 +121,20 @@ class FileUploadTests : AuthTestFixtures() {
 
     @Test fun `AC-09 upload quota per account returns 429 with retry after`() {
         val token = user()
+        fun currentWindow() = jdbc.queryForObject(
+            "select to_timestamp(floor(extract(epoch from clock_timestamp()) / 900) * 900)", java.sql.Timestamp::class.java)!!
+        val startedWindow = currentWindow()
         repeat(30) { assertEquals(201, upload(jpeg, token, "j$it.jpg").statusCode(), "upload $it") }
-        val limited = upload(jpeg, token, "over.jpg")
+        var limited = upload(jpeg, token, "over.jpg")
+        // Fixed windows reset at :00/:15/:30/:45; a real HTTP burst can straddle that boundary.
+        // Fill the new window if it reset, keeping the exact allowance and 429 assertions.
+        if (limited.statusCode() == 201 && currentWindow() != startedWindow) {
+            val used = jdbc.queryForObject("""select count from auth_rate_limit where policy='UPLOAD_ACCOUNT'
+                and window_start=to_timestamp(floor(extract(epoch from clock_timestamp()) / 900) * 900)""", Int::class.java)!!
+            assertTrue(used in 1..30, "Successful uploads must stay within the current account quota")
+            repeat(30-used) { assertEquals(201, upload(jpeg, token, "new-window-$it.jpg").statusCode()) }
+            limited = upload(jpeg, token, "over-new-window.jpg")
+        }
         assertEquals(429, limited.statusCode()); assertEquals("RATE_LIMITED", json(limited)["code"].asString())
         assertTrue(limited.headers().firstValue("Retry-After").isPresent)
         assertEquals(201, upload(jpeg, user("other@example.test"), "o.jpg").statusCode(), "quota is per account")

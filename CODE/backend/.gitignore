@@ -65,3 +65,12 @@ local.properties
 !docs/specs/t8-5-admin-monitoring-and-stats/
 
 !docs/specs/t9-1-e2e-and-load-tests/
+
+!docs/specs/t9-2-monitoring/
+!docs/specs/t9-3-security-review/
+!docs/android-integration.md
+!docs/cloud-readiness.md
+!docs/operations-monitoring.md
+
+# Python security audit helper cache
+scripts/security/__pycache__/

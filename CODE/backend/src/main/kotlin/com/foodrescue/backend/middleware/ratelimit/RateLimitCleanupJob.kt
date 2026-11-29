@@ -6,6 +6,6 @@ import org.springframework.context.annotation.Configuration
 import org.springframework.stereotype.Component
 @Configuration
 @EnableScheduling
-class RateLimitCleanupJob(private val store: RateLimitStore) {
-    @Scheduled(fixedDelay=60000) fun cleanup() { store.cleanup() }
+class RateLimitCleanupJob(private val store: RateLimitStore, private val telemetry: com.foodrescue.backend.monitoring.JobTelemetry) {
+    @Scheduled(fixedDelay=60000) fun cleanup() = telemetry.run("RateLimitCleanupJob") { store.cleanup() }
 }

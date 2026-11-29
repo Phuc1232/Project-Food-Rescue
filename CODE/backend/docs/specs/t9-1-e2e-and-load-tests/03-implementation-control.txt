@@ -172,3 +172,24 @@ SwaggerUiMixedDevProfileTests | 1 | 1 | 0 | 0 | 0 | 6.589s
 SwaggerUiMixedTestProfileTests | 1 | 1 | 0 | 0 | 0 | 6.64s
 SwaggerUiProductionTests | 1 | 1 | 0 | 0 | 0 | 6.642s
 SwaggerUiTests | 2 | 2 | 0 | 0 | 0 | 6.286s
+
+BỔ SUNG: TÁI KIỂM CHỨNG CHUNG T9.1–T9.3 (2026-11-29)
+
+- Full BUILD SUCCESSFUL (15m 47s); đọc trực tiếp HTML và toàn bộ XML: 69 suites, 400 tests = 399 PASS / 1 SKIPPED có sẵn / 0 FAIL / 0 ERROR. HTML counters 400/0/1, test duration 15m39.79s.
+- Existing skip duy nhất: SwaggerUiContextPathTests :: hold disposable browser sandbox until stop signal().
+- E2eWorkflowTests 6/6 và ConcurrentLoadAndLatencyTests 3/3 PASS trên mã cuối; p95 tranh hộp 1790ms, normal 2740ms, search 2585ms (giới hạn 3000/3000/5000ms).
+- JAR chứa dependency vá và config/OpenAPI đúng bytes; không devtools. Source snapshot 637 files giữ nguyên trong full build; không sửa mã để đóng báo cáo.
+
+| NFR1_PLACE_ORDER         |  105 | 201:15,409:90      |   791 |  1513 |  1790 |  1800 |  1808 | 1429.9 |
+| NFR1_ORDER_DETAIL        |   20 | 200:20             |   242 |   816 |  2666 |  2740 |  2740 | 1167.7 |
+| NFR1_REFRESH             |   10 | 200:10             |   306 |  2178 |  2789 |  2789 |  2789 | 1942.6 |
+| NFR2_SEARCH_LIST         |   25 | 200:25             |   401 |   822 |  2585 |  2738 |  2738 | 1265.1 |
+| NFR1_OFFER_DETAIL        |   20 | 200:20             |   534 |  1056 |  2595 |  2595 |  2595 | 1378.7 |
+| NFR1_ACCOUNT_ME          |   25 | 200:25             |   192 |   482 |  2595 |  2639 |  2639 |  714.1 |
+| NFR1_LOGIN               |    5 | 200:5              |  2491 |  2614 |  2759 |  2759 |  2759 | 2606.8 |
+| NFR1_ALL_NORMAL          |   80 | 200:80             |   192 |   858 |  2740 |  2789 |  2789 | 1265.5 |
+| NFR2_ALL_SEARCH          |   25 | 200:25             |   401 |   822 |  2585 |  2738 |  2738 | 1265.1 |
+| WEBHOOK_DUP_REPLAY       |   50 | 200:50             |   447 |  1317 |  1972 |  1981 |  1981 | 1331.3 |
+| WEBHOOK_EXCESS_RACE      |   50 | 200:50             |   401 |  1136 |  1980 |  1986 |  1986 | 1143.6 |
+| SETTLEMENT_CONFIRM       |   10 | 200:10             |   153 |   301 |   464 |   464 |   464 |  314.7 |
+| SETTLEMENT_PAYOUT        |   10 | 201:1,409:9        |   133 |   194 |   248 |   248 |   248 |  194.7 |

@@ -17,6 +17,7 @@ import org.springframework.web.bind.ServletRequestBindingException
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException
 @RestControllerAdvice
 class ApiExceptionHandler {
+    private val log = org.slf4j.LoggerFactory.getLogger(javaClass)
     @ExceptionHandler(Exception::class)
     fun handle(ex: Exception, request: HttpServletRequest): ResponseEntity<ApiError> {
         val e = when(ex) {
@@ -32,6 +33,7 @@ class ApiExceptionHandler {
             is DataAccessException -> ApiException(503,"SERVICE_UNAVAILABLE","Service unavailable")
             else -> ApiException(500,"INTERNAL_ERROR","Unexpected server error")
         }
+        if (e.status >= 500) log.error("API request failed: status={} code={} type={}", e.status, e.code, ex.javaClass.name, ex)
         val builder = ResponseEntity.status(e.status)
         e.retryAfter?.let { builder.header("Retry-After", it.toString()) }
         return builder.body(ApiError(e.code,e.message,request.getAttribute("requestId")?.toString() ?: "unavailable",fieldErrors=e.fields))

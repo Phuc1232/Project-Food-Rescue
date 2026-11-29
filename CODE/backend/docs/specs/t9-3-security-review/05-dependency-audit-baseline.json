@@ -1,0 +1,662 @@
+{
+  "scannedAt": "2026-11-29T06:04:38.314964+00:00",
+  "source": "OSV API querybatch",
+  "packages": [
+    {
+      "name": "ch.qos.logback:logback-classic",
+      "version": "1.5.38"
+    },
+    {
+      "name": "ch.qos.logback:logback-core",
+      "version": "1.5.38"
+    },
+    {
+      "name": "com.fasterxml.jackson.core:jackson-annotations",
+      "version": "2.21"
+    },
+    {
+      "name": "com.fasterxml:classmate",
+      "version": "1.7.3"
+    },
+    {
+      "name": "com.nimbusds:nimbus-jose-jwt",
+      "version": "10.9.1"
+    },
+    {
+      "name": "com.sun.istack:istack-commons-runtime",
+      "version": "4.1.2"
+    },
+    {
+      "name": "com.zaxxer:HikariCP",
+      "version": "7.0.2"
+    },
+    {
+      "name": "commons-logging:commons-logging",
+      "version": "1.3.6"
+    },
+    {
+      "name": "io.micrometer:micrometer-commons",
+      "version": "1.17.1"
+    },
+    {
+      "name": "io.micrometer:micrometer-core",
+      "version": "1.17.1"
+    },
+    {
+      "name": "io.micrometer:micrometer-jakarta9",
+      "version": "1.17.1"
+    },
+    {
+      "name": "io.micrometer:micrometer-observation",
+      "version": "1.17.1"
+    },
+    {
+      "name": "jakarta.activation:jakarta.activation-api",
+      "version": "2.1.4"
+    },
+    {
+      "name": "jakarta.annotation:jakarta.annotation-api",
+      "version": "3.0.0"
+    },
+    {
+      "name": "jakarta.inject:jakarta.inject-api",
+      "version": "2.0.1"
+    },
+    {
+      "name": "jakarta.mail:jakarta.mail-api",
+      "version": "2.1.5"
+    },
+    {
+      "name": "jakarta.persistence:jakarta.persistence-api",
+      "version": "3.2.0"
+    },
+    {
+      "name": "jakarta.transaction:jakarta.transaction-api",
+      "version": "2.0.1"
+    },
+    {
+      "name": "jakarta.validation:jakarta.validation-api",
+      "version": "3.1.1"
+    },
+    {
+      "name": "jakarta.xml.bind:jakarta.xml.bind-api",
+      "version": "4.0.5"
+    },
+    {
+      "name": "net.bytebuddy:byte-buddy",
+      "version": "1.18.11"
+    },
+    {
+      "name": "org.antlr:antlr4-runtime",
+      "version": "4.13.2"
+    },
+    {
+      "name": "org.apache.logging.log4j:log4j-api",
+      "version": "2.25.5"
+    },
+    {
+      "name": "org.apache.logging.log4j:log4j-to-slf4j",
+      "version": "2.25.5"
+    },
+    {
+      "name": "org.apache.tomcat.embed:tomcat-embed-core",
+      "version": "11.0.24",
+      "vulns": [
+        {
+          "id": "GHSA-9xv2-5v5q-p794",
+          "modified": "2026-09-11T08:25:52.825871Z"
+        },
+        {
+          "id": "GHSA-f525-44xv-f2qj",
+          "modified": "2026-10-27T15:10:58.130507Z"
+        },
+        {
+          "id": "GHSA-gcx9-497g-6cp6",
+          "modified": "2026-09-11T08:25:41.300012Z"
+        },
+        {
+          "id": "GHSA-h3x4-894j-xpx5",
+          "modified": "2026-09-11T08:25:40.118635Z"
+        }
+      ]
+    },
+    {
+      "name": "org.apache.tomcat.embed:tomcat-embed-el",
+      "version": "11.0.24"
+    },
+    {
+      "name": "org.apache.tomcat.embed:tomcat-embed-websocket",
+      "version": "11.0.24"
+    },
+    {
+      "name": "org.aspectj:aspectjweaver",
+      "version": "1.9.25.1"
+    },
+    {
+      "name": "org.bouncycastle:bcprov-jdk18on",
+      "version": "1.84",
+      "vulns": [
+        {
+          "id": "GHSA-9pwp-9qqc-pr26",
+          "modified": "2026-09-18T17:45:06.105254Z"
+        },
+        {
+          "id": "GHSA-qp49-qgx5-5m26",
+          "modified": "2026-09-18T17:45:06.096277Z"
+        }
+      ]
+    },
+    {
+      "name": "org.checkerframework:checker-qual",
+      "version": "3.55.1"
+    },
+    {
+      "name": "org.eclipse.angus:angus-activation",
+      "version": "2.0.3"
+    },
+    {
+      "name": "org.eclipse.angus:angus-mail",
+      "version": "2.0.5"
+    },
+    {
+      "name": "org.flywaydb:flyway-core",
+      "version": "12.4.0"
+    },
+    {
+      "name": "org.flywaydb:flyway-database-postgresql",
+      "version": "12.4.0"
+    },
+    {
+      "name": "org.glassfish.jaxb:jaxb-core",
+      "version": "4.0.9"
+    },
+    {
+      "name": "org.glassfish.jaxb:jaxb-runtime",
+      "version": "4.0.9"
+    },
+    {
+      "name": "org.glassfish.jaxb:txw2",
+      "version": "4.0.9"
+    },
+    {
+      "name": "org.hdrhistogram:HdrHistogram",
+      "version": "2.2.2"
+    },
+    {
+      "name": "org.hibernate.models:hibernate-models",
+      "version": "1.1.1"
+    },
+    {
+      "name": "org.hibernate.orm:hibernate-core",
+      "version": "7.4.5.Final"
+    },
+    {
+      "name": "org.hibernate.orm:hibernate-platform",
+      "version": "7.4.5.Final"
+    },
+    {
+      "name": "org.hibernate.validator:hibernate-validator",
+      "version": "9.1.3.Final"
+    },
+    {
+      "name": "org.jboss.logging:jboss-logging",
+      "version": "3.6.3.Final"
+    },
+    {
+      "name": "org.jetbrains.kotlin:kotlin-reflect",
+      "version": "2.3.21"
+    },
+    {
+      "name": "org.jetbrains.kotlin:kotlin-stdlib",
+      "version": "2.3.21"
+    },
+    {
+      "name": "org.jetbrains:annotations",
+      "version": "13.0"
+    },
+    {
+      "name": "org.jspecify:jspecify",
+      "version": "1.0.1"
+    },
+    {
+      "name": "org.postgresql:postgresql",
+      "version": "42.7.13"
+    },
+    {
+      "name": "org.slf4j:jul-to-slf4j",
+      "version": "2.0.18"
+    },
+    {
+      "name": "org.slf4j:slf4j-api",
+      "version": "2.0.18"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-actuator",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-actuator-autoconfigure",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-autoconfigure",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-data-commons",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-data-jpa",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-devtools",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-flyway",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-health",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-hibernate",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-http-converter",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-jackson",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-jdbc",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-jpa",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-mail",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-micrometer-metrics",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-micrometer-observation",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-persistence",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-security",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-security-oauth2-resource-server",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-servlet",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-sql",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-starter",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-starter-actuator",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-starter-data-jpa",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-starter-flyway",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-starter-jackson",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-starter-jdbc",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-starter-logging",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-starter-mail",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-starter-micrometer-metrics",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-starter-security",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-starter-security-oauth2-resource-server",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-starter-tomcat",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-starter-tomcat-runtime",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-starter-validation",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-starter-webmvc",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-tomcat",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-transaction",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-validation",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-web-server",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.boot:spring-boot-webmvc",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.data:spring-data-commons",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.data:spring-data-jpa",
+      "version": "4.1.1"
+    },
+    {
+      "name": "org.springframework.security:spring-security-config",
+      "version": "7.1.1"
+    },
+    {
+      "name": "org.springframework.security:spring-security-core",
+      "version": "7.1.1"
+    },
+    {
+      "name": "org.springframework.security:spring-security-crypto",
+      "version": "7.1.1"
+    },
+    {
+      "name": "org.springframework.security:spring-security-oauth2-core",
+      "version": "7.1.1"
+    },
+    {
+      "name": "org.springframework.security:spring-security-oauth2-jose",
+      "version": "7.1.1"
+    },
+    {
+      "name": "org.springframework.security:spring-security-oauth2-resource-server",
+      "version": "7.1.1"
+    },
+    {
+      "name": "org.springframework.security:spring-security-web",
+      "version": "7.1.1"
+    },
+    {
+      "name": "org.springframework:spring-aop",
+      "version": "7.0.9"
+    },
+    {
+      "name": "org.springframework:spring-aspects",
+      "version": "7.0.9"
+    },
+    {
+      "name": "org.springframework:spring-beans",
+      "version": "7.0.9"
+    },
+    {
+      "name": "org.springframework:spring-context",
+      "version": "7.0.9"
+    },
+    {
+      "name": "org.springframework:spring-context-support",
+      "version": "7.0.9"
+    },
+    {
+      "name": "org.springframework:spring-core",
+      "version": "7.0.9"
+    },
+    {
+      "name": "org.springframework:spring-expression",
+      "version": "7.0.9"
+    },
+    {
+      "name": "org.springframework:spring-jdbc",
+      "version": "7.0.9"
+    },
+    {
+      "name": "org.springframework:spring-orm",
+      "version": "7.0.9"
+    },
+    {
+      "name": "org.springframework:spring-tx",
+      "version": "7.0.9"
+    },
+    {
+      "name": "org.springframework:spring-web",
+      "version": "7.0.9"
+    },
+    {
+      "name": "org.springframework:spring-webmvc",
+      "version": "7.0.9"
+    },
+    {
+      "name": "org.yaml:snakeyaml",
+      "version": "2.6"
+    },
+    {
+      "name": "tools.jackson.core:jackson-core",
+      "version": "3.1.5",
+      "vulns": [
+        {
+          "id": "GHSA-7hhh-6rmp-j9qf",
+          "modified": "2026-10-01T15:30:05.552671Z"
+        },
+        {
+          "id": "GHSA-p6pp-m3f8-5c89",
+          "modified": "2026-10-01T15:30:13.452657Z"
+        }
+      ]
+    },
+    {
+      "name": "tools.jackson.core:jackson-databind",
+      "version": "3.1.5",
+      "vulns": [
+        {
+          "id": "GHSA-cxp5-3px4-pw24",
+          "modified": "2026-09-30T15:46:18.051343Z"
+        },
+        {
+          "id": "GHSA-gx83-3vf8-gh7j",
+          "modified": "2026-09-28T21:00:05.608227Z"
+        },
+        {
+          "id": "GHSA-q4xh-88c3-wmh7",
+          "modified": "2026-09-28T20:30:05.315085Z"
+        },
+        {
+          "id": "GHSA-wjgm-6hv5-3cvf",
+          "modified": "2026-09-28T20:30:05.331167Z"
+        },
+        {
+          "id": "GHSA-wv8q-qhhj-9h54",
+          "modified": "2026-09-30T15:46:18.451708Z"
+        }
+      ]
+    },
+    {
+      "name": "tools.jackson.module:jackson-module-kotlin",
+      "version": "3.1.5"
+    },
+    {
+      "name": "tools.jackson:jackson-bom",
+      "version": "3.1.5"
+    }
+  ],
+  "scope": "Initial Gradle runtimeClasspath tree, includes developmentOnly; application libraries only, not OS/container/plugins; final scan will use resolved manifest plus Swagger UI asset.",
+  "advisories": [
+    {
+      "id": "GHSA-7hhh-6rmp-j9qf",
+      "aliases": [
+        "CVE-2026-89425"
+      ],
+      "summary": "jackson-core: UTF8DataInputJsonParser._reportInvalidToken() missing maxErrorTokenLength limit -> unbounded StringBuilder growth (DoS)",
+      "modified": "2026-10-01T15:30:05.552671898Z",
+      "url": "https://osv.dev/vulnerability/GHSA-7hhh-6rmp-j9qf"
+    },
+    {
+      "id": "GHSA-9pwp-9qqc-pr26",
+      "aliases": [
+        "CVE-2026-8763"
+      ],
+      "summary": "Bouncy Castle: Name Constraints bypass via trailing dot in rfc822Name and URI",
+      "modified": "2026-09-18T17:45:06.105254943Z",
+      "url": "https://osv.dev/vulnerability/GHSA-9pwp-9qqc-pr26"
+    },
+    {
+      "id": "GHSA-9xv2-5v5q-p794",
+      "aliases": [
+        "BIT-tomcat-2026-65905",
+        "CVE-2026-65905"
+      ],
+      "summary": "Apache Tomcat's DIGEST authenticator has an Authentication Bypass by Capture-replay vulnerability",
+      "modified": "2026-09-11T08:25:52.825871989Z",
+      "url": "https://osv.dev/vulnerability/GHSA-9xv2-5v5q-p794"
+    },
+    {
+      "id": "GHSA-cxp5-3px4-pw24",
+      "aliases": [
+        "CVE-2026-91777"
+      ],
+      "summary": "jackson-databind quadratic forward-reference completion ",
+      "modified": "2026-09-30T15:46:18.051343022Z",
+      "url": "https://osv.dev/vulnerability/GHSA-cxp5-3px4-pw24"
+    },
+    {
+      "id": "GHSA-f525-44xv-f2qj",
+      "aliases": [
+        "BIT-tomcat-2026-65637",
+        "CVE-2026-65637"
+      ],
+      "summary": "Apache Tomcat - HTTP/2 no-authority bypass of strict SNI validation",
+      "modified": "2026-10-27T15:10:58.130507578Z",
+      "url": "https://osv.dev/vulnerability/GHSA-f525-44xv-f2qj"
+    },
+    {
+      "id": "GHSA-gcx9-497g-6cp6",
+      "aliases": [
+        "BIT-tomcat-2026-65182",
+        "CVE-2026-65182"
+      ],
+      "summary": "Apache Tomcat has an Improper Access Control, Incorrect Authorization vulnerability",
+      "modified": "2026-09-11T08:25:41.300012858Z",
+      "url": "https://osv.dev/vulnerability/GHSA-gcx9-497g-6cp6"
+    },
+    {
+      "id": "GHSA-gx83-3vf8-gh7j",
+      "aliases": [
+        "CVE-2026-83557"
+      ],
+      "summary": "jackson-databind: Comparable missing from DefaultBaseTypeLimitingValidator's unsafe base types (incomplete PolymorphicTypeValidator denylist)",
+      "modified": "2026-09-28T21:00:05.608227628Z",
+      "url": "https://osv.dev/vulnerability/GHSA-gx83-3vf8-gh7j"
+    },
+    {
+      "id": "GHSA-h3x4-894j-xpx5",
+      "aliases": [
+        "BIT-tomcat-2026-68525",
+        "CVE-2026-68525"
+      ],
+      "summary": "Apache Tomcat's FORM authentication process has an Incorrect Authorization vulnerability",
+      "modified": "2026-09-11T08:25:40.118635278Z",
+      "url": "https://osv.dev/vulnerability/GHSA-h3x4-894j-xpx5"
+    },
+    {
+      "id": "GHSA-p6pp-m3f8-5c89",
+      "aliases": [
+        "CVE-2026-89407"
+      ],
+      "summary": " jackson-core: ReDoS: quadratic backtracking in NumberInput.PATTERN_FLOAT via looksLikeValidNumber()",
+      "modified": "2026-10-01T15:30:13.452657713Z",
+      "url": "https://osv.dev/vulnerability/GHSA-p6pp-m3f8-5c89"
+    },
+    {
+      "id": "GHSA-q4xh-88c3-wmh7",
+      "aliases": [
+        "CVE-2026-68497"
+      ],
+      "summary": "jackson-databind: Duration XMLGregorianCalendar Unbounded Number Parse DoS",
+      "modified": "2026-09-28T20:30:05.315085978Z",
+      "url": "https://osv.dev/vulnerability/GHSA-q4xh-88c3-wmh7"
+    },
+    {
+      "id": "GHSA-qp49-qgx5-5m26",
+      "aliases": [
+        "CVE-2026-13506"
+      ],
+      "summary": "Bouncy Castle: Lazy ASN.1 sequence forcing resets nesting-depth guard",
+      "modified": "2026-09-18T17:45:06.096277818Z",
+      "url": "https://osv.dev/vulnerability/GHSA-qp49-qgx5-5m26"
+    },
+    {
+      "id": "GHSA-wjgm-6hv5-3cvf",
+      "aliases": [
+        "CVE-2026-19032"
+      ],
+      "summary": "jackson-databind: Path Deserialization Missing Scheme Allowlist for FileSystemProvider Resolution",
+      "modified": "2026-09-28T20:30:05.331167692Z",
+      "url": "https://osv.dev/vulnerability/GHSA-wjgm-6hv5-3cvf"
+    },
+    {
+      "id": "GHSA-wv8q-qhhj-9h54",
+      "aliases": [
+        "CVE-2026-91776"
+      ],
+      "summary": "jackson-databind retains every unknown raw type ID ",
+      "modified": "2026-09-30T15:46:18.451708212Z",
+      "url": "https://osv.dev/vulnerability/GHSA-wv8q-qhhj-9h54"
+    }
+  ]
+}

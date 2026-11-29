@@ -44,7 +44,7 @@ Nếu khảo sát cho thấy card sai/thiếu, ghi đề xuất sửa card trong
 | 6. Thanh toán và hoàn tiền | [x] T6.1 · [x] T6.2 · [x] T6.3 · [x] T6.4 · [x] T6.5 |
 | 7. Bàn giao, hủy, no-show | [x] T7.1 · [x] T7.2 · [x] T7.3 · [x] T7.4 · [x] T7.5 |
 | 8. Khiếu nại, thông báo, đối soát | [x] T8.1 · [x] T8.2 · [x] T8.3 · [x] T8.4 · [x] T8.5 |
-| 9. Hoàn thiện và triển khai | [x] T9.1 · [ ] T9.2 · [ ] T9.3 · [ ] T9.4 · [ ] T9.5 |
+| 9. Hoàn thiện và triển khai | [x] T9.1 · [x] T9.2 · [x] T9.3 · [ ] T9.4 · [ ] T9.5 |
 
 Khi xong một task: đổi `[ ]` thành `[x]` ở cả bảng trên và tiêu đề card.
 
@@ -386,12 +386,12 @@ Khi xong một task: đổi `[ ]` thành `[x]` ở cả bảng trên và tiêu �
   tiền → nhận → đối soát → chi trả; nhánh hủy, no-show, khiếu nại, tiền muộn, hộp lỗi. Tải ≥ 100 người dùng đồng thời
   (NFR-4) tranh hộp, webhook dồn dập; đo p95 so với NFR-1/2. Kịch bản bấm tay trên Swagger.
 
-### [ ] T9.2 — Giám sát
+### [x] T9.2 — Giám sát
 - **Phụ thuộc:** T9.1.
 - **Phạm vi:** Actuator metrics, log có cấu trúc kèm requestId, chỉ số nghiệp vụ (thanh toán treo, payment REQUIRES_REVIEW,
   hoàn chờ, job lỗi); không lộ thông tin nhạy cảm.
 
-### [ ] T9.3 — Rà soát bảo mật
+### [x] T9.3 — Rà soát bảo mật
 - **Phụ thuộc:** T9.1.
 - **Phạm vi:** OWASP API Top 10 (IDOR mọi endpoint có id, mass assignment, rate limit, upload, webhook), CVE dependency,
   header bảo mật, CORS cho app Android, NFR-9..15; sửa lỗi kèm test.

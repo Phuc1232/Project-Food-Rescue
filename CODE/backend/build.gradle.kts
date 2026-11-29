@@ -10,6 +10,10 @@ plugins {
 group = "com.foodrescue"
 version = "0.0.1-SNAPSHOT"
 
+// AC-06 (T9.3): Targeted CVE patches, keeping the Boot release and Jackson 3.1 family.
+extra["tomcat.version"] = "11.0.25"
+extra["jackson-bom.version"] = "3.1.7"
+
 repositories { mavenCentral() }
 
 kotlin {
@@ -31,7 +35,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.boot:spring-boot-starter-mail")
-    implementation("org.bouncycastle:bcprov-jdk18on:1.84")
+    implementation("org.bouncycastle:bcprov-jdk18on:1.85")
 
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
     implementation("org.springframework.boot:spring-boot-starter-flyway")
@@ -79,5 +83,20 @@ tasks.processResources {
         include("META-INF/resources/webjars/swagger-ui/$swaggerUiVersion/swagger-ui-bundle.js.LICENSE.txt")
         eachFile { path = "api-docs/vendor/$name" }
         includeEmptyDirs = false
+    }
+}
+
+// AC-06 (T9.3): Reproducible public-coordinate manifest for the OSV audit utility.
+tasks.register("securityDependencyManifest") {
+    group = "verification"
+    description = "Write resolved production runtime and packaged Swagger UI Maven coordinates"
+    doLast {
+        val coordinates = listOf("runtimeClasspath", "swaggerUiAssets").flatMap { configuration ->
+            configurations.getByName(configuration).resolvedConfiguration.resolvedArtifacts.map { it.moduleVersion.id }
+        }.filterNot { it.group == "org.springframework.boot" && it.name == "spring-boot-devtools" }
+            .map { "${it.group}:${it.name}:${it.version}" }.distinct().sorted()
+        val manifest = layout.buildDirectory.file("reports/security/dependencies.txt").get().asFile
+        manifest.parentFile.mkdirs()
+        manifest.writeText(coordinates.joinToString("\n", postfix = "\n"))
     }
 }

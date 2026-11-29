@@ -174,3 +174,14 @@
 3. **Rủi ro 3 — Rate limit single-IP (`127.0.0.1`) gây `429` giả trong suite test tải:**
    - *Biện pháp:* Xử lý bằng chiến lược dọn bảng `auth_rate_limit` giữa các batch setup 8 account và giữ số lượng `/auth/login` trong burst hỗn hợp `≤ 40` request (< `LOGIN_IP(100)`), hoàn toàn không sửa hay nới lỏng `RateLimitPolicy` production.
 4. **Rollback:** Vì T9.1 chỉ bổ sung test suites & tài liệu spec trong `src/test/kotlin/**` và `docs/specs/t9-1-e2e-and-load-tests/`, có thể gỡ bỏ sạch sẽ 3 file test mới nếu cần mà không chạm tới database migration hay logic nghiệp vụ hiện hành (không thực hiện lệnh Git theo quy ước repo).
+
+## Ghi nhận ổn định kiểm thử trong đợt T9.1–T9.3 (2026-11-29)
+
+- FileUploadTests quota burst có thể qua mốc15 phút của DB clock (đã gặp06:59:57→07:00:01 UTC). Sửa riêng test để xác nhận window reset trước khi điền phần allowance còn lại và assert429; giữ quota30 và kiểm tra quota per-account. Production clock/RateLimitStore/Policy không đổi.
+
+## Tái kiểm chứng 2026-11-29 sau T9.2–T9.3
+
+- Full BUILD SUCCESSFUL (15m 47s); đọc trực tiếp HTML và toàn bộ XML: 69 suites, 400 tests = 399 PASS / 1 SKIPPED có sẵn / 0 FAIL / 0 ERROR. HTML counters 400/0/1, test duration 15m39.79s.
+- Existing skip duy nhất: SwaggerUiContextPathTests :: hold disposable browser sandbox until stop signal().
+- E2eWorkflowTests 6/6 và ConcurrentLoadAndLatencyTests 3/3 PASS trên mã cuối; p95 tranh hộp 1790ms, normal 2740ms, search 2585ms (giới hạn 3000/3000/5000ms).
+- JAR chứa dependency vá và config/OpenAPI đúng bytes; không devtools. Source snapshot 637 files giữ nguyên trong full build; không sửa mã để đóng báo cáo.

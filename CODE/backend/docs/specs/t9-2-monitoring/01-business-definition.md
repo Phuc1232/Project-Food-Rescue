@@ -1,7 +1,7 @@
 # Business Definition: T9.2 — Giám sát (Monitoring, Metrics & Structured Logging)
 
-**Status:** Chờ duyệt Gate A  
-**Updated:** 2026-11-28  
+**Status:** Người dùng đã chấp thuận đợt triển khai T9.1–T9.3 ngày 2026-11-29; xem 02-plan.md
+**Updated:** 2026-11-29
 **Scope:** T9.2 (`roadmap-3-9.md`, `NFR-15`: Spring Boot Actuator metrics bảo mật cho vận hành, log có cấu trúc kèm `requestId` trên mọi request/lỗi 5xx, bộ chỉ số nghiệp vụ theo thời gian thực cho thanh toán treo / `payment REQUIRES_REVIEW` / hoàn tiền chờ / notification lỗi / 7 `@Scheduled` jobs, và kiểm chứng không rò rỉ thông tin nhạy cảm qua log hoặc Actuator).  
 **Phụ thuộc:** T9.1 (`[x]`) trong [roadmap-3-9.md](../roadmap-3-9.md).
 
@@ -94,11 +94,10 @@ Sau khi **T9.1** xác nhận toàn bộ 64 test suites (386 tests: 385 PASS / 1 
 
 ---
 
-## 6. Quyết định cần duyệt tại Gate A (`Q1`–`Q4`)
+## 6. Quyết định Gate A (`Q1`–`Q4`, đã chấp thuận theo ủy quyền 2026-11-29)
 
 1. **`Q1` (Phạm vi Actuator & phân quyền `/actuator/metrics`)**:
    - *Đề xuất (Recommended):* Chỉ expose `health,metrics` (`management.endpoints.web.exposure.include: health,metrics`), giữ nguyên `health.show-details: never` và khóa toàn bộ `/actuator/env`, `/configprops`, `/beans`, `/heapdump`. Mở quyền đọc `/actuator/metrics/**` chỉ cho **`ROLE_ADMIN`** (anonymous `401`, non-admin `403`) để bảo vệ hạ tầng đồng thời cho phép test & kiểm tra vận hành ngay trên một cổng HTTP.
-   *(Xác nhận cấu hình `health,metrics` kèm `ROLE_ADMIN` trên `/actuator/metrics/**`?)*
 
 2. **`Q2` (Danh mục Business Metrics & Job Telemetry `foodrescue.*`)**:
    - *Đề xuất (Recommended):* Cung cấp 4 DB gauges (dùng low-cardinality tags cố định, truy vấn count nhẹ theo index có sẵn):
@@ -107,12 +106,15 @@ Sau khi **T9.1** xác nhận toàn bộ 64 test suites (386 tests: 385 PASS / 1 
      3) `foodrescue.refund_requests.pending` (`RefundRequest.status in ('PENDING','APPROVED')`)
      4) `foodrescue.notifications.failed` (`Notification.status = 'FAILED'`)
      Kèm telemetry chung cho **7 `@Scheduled` jobs** (`OrderExpiryJob`, `NoShowOverdueJob`, `NoShowCompensationJob`, `PaymentReconciliationJob`, `LedgerPostingJob`, `NotificationDispatchJob`, `RateLimitCleanupJob`): counter `foodrescue.jobs.executions{job,outcome="success|error"}` và timer `foodrescue.jobs.duration{job}`.
-   *(Xác nhận danh mục business metrics & job counters như trên?)*
 
 3. **`Q3` (Structured Logging format, `requestId` & Redaction)**:
    - *Đề xuất (Recommended):* Tạo `src/main/resources/logback-spring.xml` dùng JSON log một dòng/sự kiện cho `prod`/mặc định (chứa `timestamp`, `level`, `logger`, `thread`, `requestId` từ MDC, `message`, exception tóm tắt nếu có) và pattern dễ đọc kèm `[requestId=%X{requestId:-none}]` cho `dev`/`test`; đồng thời bổ sung redaction/masking pattern hoặc helper lọc token/mật khẩu/STK/checksum, và log lỗi `500`/`503` kèm `requestId` trong [`ApiExceptionHandler.kt`](../../src/main/kotlin/com/foodrescue/backend/common/exception/ApiExceptionHandler.kt).
-   *(Xác nhận chuẩn structured logging JSON + logback redaction + log 500/503 trong `ApiExceptionHandler`?)*
 
 4. **`Q4` (Hợp đồng `docs/api/openapi.yaml`)**:
    - *Đề xuất (Recommended):* Endpoint `/actuator/metrics/**` thuộc nhóm vận hành Spring Boot Actuator (không nằm dưới `/api/v1/**`, Mobile Android không gọi), nên **giữ nguyên `docs/api/openapi.yaml` (143 paths / 31 tags)** cho API ứng dụng.
-   *(Xác nhận không cần đưa `/actuator/metrics/**` vào `docs/api/openapi.yaml`?)*
+
+## Ghi nhận đối chiếu và ủy quyền 2026-11-29
+
+- Các Q1–Q4 dùng lựa chọn đề xuất theo phạm vi người dùng đã chấp thuận trong hội thoại; không cần hỏi lại cùng phạm vi.
+- NFR-15 trong PDF gốc là thanh toán qua nhà cung cấp/không lưu thẻ; bảo vệ log/cá nhân thuộc NFR-13 và card T9.2. Các nhãn NFR-15 cũ bên trên cần đọc theo hiệu chỉnh này.
+- Actuator hiện đã kéo spring-boot-starter-micrometer-metrics transitively; chỉ thiếu custom instrumentation và exposure, không cần thêm starter.

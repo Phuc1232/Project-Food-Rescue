@@ -1,0 +1,181 @@
+FOODRESCUE — KIỂM SOÁT TRIỂN KHAI T9.3
+Ngày: 2026-11-29 | Trạng thái: HOÀN TẤT
+Ủy quyền: người dùng yêu cầu làm chung T9.1–T9.3 và chấp thuận đề xuất ngày 2026-11-29. Không yêu cầu duyệt lại Gate A/B cùng phạm vi; không commit/push/deploy.
+
+1. KẾT QUẢ
+- Mapping đủ143 paths /159 operations (157 application +2 probes) tới controller/handler; bảng tại 04-security-inventory.md. Static review các ranh giới principal/session/ownership/store permission/nested id/attachment/provider URL/SQL whitelist.
+- ADMIN filter /api/v1/admin/** bổ sung trước MVC validation, giữ method security. Test động 49 admin operations × anonymous + Customer/Owner/Staff (196 HTTP requests) đều từ chối đúng; 149 protected operations từ chối anonymous trước validation.
+- Cross-store đọc 10 nhóm API và ghi profile hợp lệ bị chặn; nested menu/batch/order thuộc store khác trả404; order/payment/pickup/refund của người khác trả404. Không thay đổi version/description của store bị tấn công.
+- Mass assignment roles/status/passwordHash/ownerId không nâng quyền. Header nosniff/frame DENY/cache no-store/referrer no-referrer; CORS PUT + Idempotency-Key, origin allowlist, không credentials; unknown requested header bị từ chối toàn bộ.
+- Existing JWT/rate limit/upload/webhook/file/settlement suites được giữ làm regression; không giảm Argon2id/quota hoặc nới CORS *.
+- Vá13 advisory IDs OSV match phiên bản trên4 coordinates: Tomcat core11.0.24→11.0.25 (đồng bộ cả3 embed modules), bcprov1.84→1.85, Jackson core/databind3.1.5→BOM3.1.7 (đồng bộ Kotlin module). Giữ Spring Boot4.1.1/Kotlin/JDK.
+- 116 resolved production runtime/Swagger UI package versions quét OSV hoàn chỉnh, 0 advisory IDs được trả về tại thời điểm scan; bằng chứng 06-dependency-audit-final.json. Baseline tree gồm developmentOnly và phiên bản trong tree:118 versions; bằng chứng05-dependency-audit-baseline.json. Không so số package như số thư viện được xóa.
+- securityDependencyManifest task và utility stdlib Python audit_dependencies.py: exit0 sạch theo database snapshot; exit1 findings; exit2 lỗi/incomplete. Không gửi source/.env/secrets ra ngoài, chỉ tọa độ Maven công khai.
+
+2. KIỂM CHỨNG
+- Baseline/RED/targeted có bằng chứng chung ở report T9.2. Targeted 14/14 PASS, 5 suites, HTML/XML đọc trực tiếp.
+- Utility Python: 3 unittest PASS, gồm clean/finding và incomplete/network/query failure fail-closed.
+- Kiểm chứng Maven Central có phát hành3 bản vá trước khi áp dụng. Manifest resolved xác nhận Tomcat11.0.25, Jackson3.1.7, bcprov1.85; Swagger5.34.1 cũng được scan.
+- Full BUILD SUCCESSFUL (15m 47s); đọc trực tiếp HTML và toàn bộ XML: 69 suites, 400 tests = 399 PASS / 1 SKIPPED có sẵn / 0 FAIL / 0 ERROR. HTML counters 400/0/1, test duration 15m39.79s.
+- Existing skip duy nhất: SwaggerUiContextPathTests :: hold disposable browser sandbox until stop signal().
+- E2eWorkflowTests 6/6 và ConcurrentLoadAndLatencyTests 3/3 PASS trên mã cuối; p95 tranh hộp 1790ms, normal 2740ms, search 2585ms (giới hạn 3000/3000/5000ms).
+- JAR chứa dependency vá và config/OpenAPI đúng bytes; không devtools. Source snapshot 637 files giữ nguyên trong full build; không sửa mã để đóng báo cáo.
+
+3. TRUY VẾT AC
+- AC-01: SecurityReviewTests admin/cross-store/nested-resource, inventory controller/service; suite domain hiện hành kiểm ownership/permissions.
+- AC-02: anonymous surface149, mass assignment4 fields, JwtSecurityTests/RefreshTokenConcurrencyTests/RateLimitTests/ProfileUpdateTests.
+- AC-03: FileUploadTests/LocalDiskFileStorageTests/PaymentWebhookTests/PayOsSignatureTests/ComplaintTests/SettlementAndPayoutTests regression; encoder privacy thuộc T9.2.
+- AC-04: SecurityReviewTests preflight PUT, header/origin reject và expose diagnostic headers; ProfileUpdateCorsTests regression.
+- AC-05: SecurityReviewTests headers; ProductionApiContractTests/Swagger production+mixed profiles; ClientIpResolver spoof/trusted-chain regression. TLS termination deployment ở T9.5, không giả định header X-Forwarded-Proto từ public client là secure.
+- AC-06: build.gradle.kts, manifest task, scripts/security, baseline/final JSON audit timestamped.
+- AC-07: docs/android-integration.md, docs/cloud-readiness.md, docs/operations-monitoring.md; báo cáo full build và T9.1 revalidation.
+
+4. KỊCH BẢN BẤM THỬ SWAGGER / ANDROID
+1) Dev login Customer/Owner/Staff rồi thử API /admin:403; bỏ token:401; ADMIN dùng bình thường theo DTO/quyền hiện hành. Không thử payload tạo payout thật.
+2) Hai owners hai stores: OwnerB đọc/sửa profile/menu/revenue/order của A bị chặn; dùng storeB với itemId/batchId/orderId của A trả404. Dữ liệu A không đổi.
+3) Dùng web origin cho phép preflight PUT payout-account với Authorization/Content-Type/Idempotency-Key thành công; evil origin/x-override-role bị403. Native Android không cần CORS bypass.
+4) Gửi PATCH /accounts/me thêm roles/status/passwordHash/ownerId:400, account_role không thay đổi. GET me có nosniff/DENY/no-store/no-referrer và expose requestId/Retry-After cho origin cho phép.
+5) Theo docs/android-integration.md smoke emulator/device: login/refresh single-flight, retry idempotent, payment return tra backend, upload/errors/UTC/VND. Đây là checklist bàn giao, chưa sửa/chạy APK Android thật.
+6) Chạy lại Gradle securityDependencyManifest và utility OSV; kết quả lỗi/network phải fail2, không được báo sạch theo file cũ.
+Chưa thực hiện bấm UI Swagger/thử APK/cloud deployment trong đợt này.
+
+5. FINDINGS / ĐÁNH GIÁ / GIỚI HẠN
+- F01 CORS thiếu PUT/Idempotency-Key: FIXED. Strict reject unknown headers bổ sung sau test phát hiện partial-header intersection.
+- F02 Admin method security chạy sau MVC argument validation: HARDENED bằng filter trước MVC; không tuyên bố đã tìm được bypass nghiệp vụ, nhưng đóng lỗi thiếu defense-in-depth/validation leak.
+- F03 Library advisory matches: PATCHED. Tomcat DIGEST/SNI không phải flow auth/TLS edge đang dùng; bcprov hiện phục vụ Argon2 chứ không dùng certificate constraints từ request; Jackson JSON DoS cần vá. Không dùng thiếu reachability để bỏ qua bản vá có sẵn.
+- F04 Provider-derived code/exception text trong log: REMOVED khỏi các call sites; encoder không xuất raw exception messages/SQL và redact credential fields.
+- Không tuyên bố mọi operation đã có một ca IDOR động riêng: inventory static đầy đủ, admin/anonymous dynamic đầy đủ theo phạm vi trên, representative cross-scope + suite domain regression. Không phải pentest độc lập/kiểm APK.
+- OSV là known-advisory snapshot, không chứng minh không có vulnerability; scope không gồm OS/container/JDK/build plugins/test-only libraries. TLS/firewall/App Links/backup/CI/deploy chưa được thực hiện, thuộc T9.4/T9.5 và Android hosting.
+- Không mở scanner tới production, không gửi message/email/transfer thật, không commit/push. Hướng dẫn mobile ghi rõ chưa có FCM, deep links cần hosting/domain/package/certificate và tiền chỉ xác nhận từ backend.
+
+6. FILE / LOẠI / SHA-256 (toàn bộ source/config/scripts chung đợt T9.2–T9.3)
+
+File | Loại | SHA-256
+build.gradle.kts | MODIFIED | 7a2233315a766596e98ae2aa5332ea5993e67b8daad90d43be3e4d8268a68f19
+scripts/security/audit_dependencies.py | NEW | f9e261bde92e93f05a7daa104e5f6f6b7934f9a771eeb347a2d6e102085fa51c
+scripts/security/test_audit_dependencies.py | NEW | fde3db08c048a163a4d600ebb5e1bde79f6d904b36b74fce4cdc0db9df0e0f9c
+src/main/kotlin/com/foodrescue/backend/common/exception/ApiExceptionHandler.kt | MODIFIED | f87b4d1f6ede474eb47b20a5d06dcc22998b92e255e33295930fd67c5189281f
+src/main/kotlin/com/foodrescue/backend/finance/service/LedgerPostingJob.kt | MODIFIED | 46c3990e6fac48c6b6b9c2b911016f456488ae830bdc903a66d15b655b742a7a
+src/main/kotlin/com/foodrescue/backend/middleware/SecurityConfiguration.kt | MODIFIED | 1832c3b76c5e818051e620c4d6d4782968a7985f4ad47fe1e2f36064e9b6adea
+src/main/kotlin/com/foodrescue/backend/middleware/ratelimit/RateLimitCleanupJob.kt | MODIFIED | 5d4e656eb033278371e032664e0329b461ec890d055d8aca1f0714160960b599
+src/main/kotlin/com/foodrescue/backend/middleware/request/RequestIdFilter.kt | MODIFIED | 4b10a12d1fe2aca71760363660681d47e1ba0a4e29b8268b478a53d3004cec79
+src/main/kotlin/com/foodrescue/backend/monitoring/BusinessMetrics.kt | NEW | ebd6182faf9cd26ad75cdc080b9706af33ac9070175f780bc5d74c12284dccd7
+src/main/kotlin/com/foodrescue/backend/monitoring/JobTelemetry.kt | NEW | 885d8322c616e2ee268ec8e59eaa77dc311cfeb3a06bd82547f17bb7ad7a806f
+src/main/kotlin/com/foodrescue/backend/monitoring/logging/LogRedactor.kt | NEW | 61a9a3ed6e9eea3da8ee80a2d7bf3584b1c6612c2d804f01161cdd986cf73a1c
+src/main/kotlin/com/foodrescue/backend/monitoring/logging/SafeLogEncoder.kt | NEW | bcf59cd6506c337d1c48e355aeb08e4265450e3cbf87b3dc5ab3190e0ab8e3a2
+src/main/kotlin/com/foodrescue/backend/notification/service/NotificationDispatchJob.kt | MODIFIED | 838d9644801f9e59e70cb7192523b2da2038864ec14c53095e2d21c89a0c75c4
+src/main/kotlin/com/foodrescue/backend/order/service/OrderExpiryJob.kt | MODIFIED | 18ad06fd3177acec447c5351dc266d333dc8f137fca1ad8cae5592748a342e62
+src/main/kotlin/com/foodrescue/backend/payment/gateway/PayOsPaymentGateway.kt | MODIFIED | 4a81c9fd115a7b1b1e63f30d124898dc9128cd0db0fa804e70192837a925ec68
+src/main/kotlin/com/foodrescue/backend/payment/service/PaymentReconciliationJob.kt | MODIFIED | b59cdc046e33ff5c93f03647fa934d1c90803bdb509fcf5e6821437d0f7121ac
+src/main/kotlin/com/foodrescue/backend/payment/service/PaymentRequestService.kt | MODIFIED | fca86f4f26f1ce0f6ea187eceb06c4a6faa4429cdb19d68808320c5e9d634d21
+src/main/kotlin/com/foodrescue/backend/pickup/service/NoShowCompensationJob.kt | MODIFIED | 99166d4f8b0cf93b20e4fdde3d3f74ef17cf37fb6bd5ac501ca34a70dfa3ba70
+src/main/kotlin/com/foodrescue/backend/pickup/service/NoShowOverdueJob.kt | MODIFIED | c30cb6d6d17696769371d8864a9d1b56a9e920d57b1fd7cd97a381027f33f7c7
+src/main/resources/application.yml | MODIFIED | 309e15f7efa36046b21ea9a6718a26a5abe03b4904ac3cba9eb5e89e126ce38e
+src/main/resources/logback-spring.xml | NEW | 7c2b08fdeea7647a9e4859b4961a31f9465f9d29f9e82a0e78a18ef73cb93349
+src/test/kotlin/com/foodrescue/backend/FileUploadTests.kt | MODIFIED | 642a93efd24ff00c0477ed9299587c5f849e60ffe1e522289e329238321b8cf6
+src/test/kotlin/com/foodrescue/backend/JobTelemetryTests.kt | NEW | e844653a655ef64df65b4d76c716513e19a79022d5ac17ed83382387e8564d4b
+src/test/kotlin/com/foodrescue/backend/MonitoringLoggingTests.kt | NEW | b83ab17739b3b631e6e6dc7be8186261b2ae6ae568dae85b9fb57f36fcad9ba1
+src/test/kotlin/com/foodrescue/backend/MonitoringTests.kt | NEW | 8732e6b9d1fb24c27ae28d6930316d5b37df58e7bf2eb517cd76a2ae117f9598
+src/test/kotlin/com/foodrescue/backend/SecurityReviewTests.kt | NEW | 407383b1df1a982938499f4bd833985efcbf5e815fcf0751f0a8e4f4782bc22f
+src/test/resources/logback-test.xml | MODIFIED | 176589651d5e84ea7ac9ade897713ec5615fdbeca77af5d8fcc348d90f5e95f0
+
+GHI NHẬN FULL BUILD LƯỢT ĐẦU
+- Full build 13m51s: 400 tests / 398 PASS / 1 FAIL / 1 existing SKIPPED. Failure tại SwaggerUiMixedTestProfileTests khi tạo Flyway connection: PostgreSQL SQLSTATE53300, too many clients already. Các context mới (prod logging config và security CORS config) giữ pool trong cache làm vượt giới hạn PostgreSQL.
+- Sửa lifecycle tests mới bằng DirtiesContext AFTER_CLASS để đóng pool, không tăng max_connections, không giảm pool size/load hay tắt suite. Production code không đổi; focused và full build đã kiểm chứng lại thành công, xem mục 2.
+- Focused context regression sau sửa lifecycle: BUILD SUCCESSFUL 2m1s; 4 suites / 9 PASS / 0 FAIL / 0 ERROR / 0 SKIPPED (ProductionMonitoring, SecurityReview, Swagger mixed dev/prod và test/prod). XML đã đọc, snapshot source đã cập nhật; full suite đã được chạy lại và PASS, xem mục 2.
+
+GHI NHẬN FULL BUILD LƯỢT HAI
+- Ca upload quota cũ kỳ vọng429 nhưng nhận201 khi burst thực tế qua cửa sổ15 phút: upload bắt đầu06:59:57 UTC, request cuối07:00:01 UTC. Production reset quota đúng; fixture chưa tính boundary. Lượt đã có failure được dừng chủ động sau10m27s để sửa test (worker exit -1), không dùng lượt này làm bằng chứng full PASS.
+- Test giữ30 uploads201 và assertion429/quota per-account; nếu DB window đổi thật thì điền đủ phần allowance còn lại trong cửa sổ mới rồi assert429. Không đổi RateLimitStore/Policy, quota, clock production hay workload; không sleep/retry-until-green.
+
+- Sau người dùng tiếp tục, lượt focused boundary regression FAILED47s vì Docker Engine đã dừng (Testcontainers initialization), không phải kết quả của fixture quota. Docker đã khởi động lại và lượt focused17/17 đã PASS; không dùng lượt này làm bằng chứng nghiệp vụ.
+- Focused boundary/context regression sau khôi phục Docker: BUILD SUCCESSFUL2m1s; 5 suites /17 PASS /0 FAIL/ERROR/SKIPPED. XML đã đọc; có đầy đủ FileUploadTests8/8, production monitoring2/2, security5/5 và mixed profiles2/2. Full build trên snapshot cuối đã PASS, xem mục 2.
+
+7. KẾT QUẢ TỪNG SUITE (XML FULL BUILD)
+
+Suite | Total | PASS | SKIPPED | FAIL | ERROR
+AdminAccountTests | 6 | 6 | 0 | 0 | 0
+AdminBootstrapTests | 2 | 2 | 0 | 0 | 0
+AdminMonitoringAndStatsTests | 9 | 9 | 0 | 0 | 0
+ApiContractTests | 4 | 4 | 0 | 0 | 0
+AuthFlowTests | 7 | 7 | 0 | 0 | 0
+AuthMigrationTests | 1 | 1 | 0 | 0 | 0
+BoxPackingTests | 9 | 9 | 0 | 0 | 0
+BoxTemplateTests | 5 | 5 | 0 | 0 | 0
+BoxUnfitViolationSuspendTests | 19 | 19 | 0 | 0 | 0
+CommissionAndRevenueTests | 12 | 12 | 0 | 0 | 0
+ComplaintTests | 20 | 20 | 0 | 0 | 0
+ConcurrentLoadAndLatencyTests | 3 | 3 | 0 | 0 | 0
+E2eWorkflowTests | 6 | 6 | 0 | 0 | 0
+FakePaymentGatewayTests | 1 | 1 | 0 | 0 | 0
+FileStorageFailureTests | 1 | 1 | 0 | 0 | 0
+FileTypeDetectorTests | 3 | 3 | 0 | 0 | 0
+FileUploadTests | 8 | 8 | 0 | 0 | 0
+FinancialPolicyTests | 7 | 7 | 0 | 0 | 0
+FoodRescueApplicationTests | 9 | 9 | 0 | 0 | 0
+JobTelemetryTests | 1 | 1 | 0 | 0 | 0
+JwtSecurityTests | 1 | 1 | 0 | 0 | 0
+LocalDiskFileStorageTests | 5 | 5 | 0 | 0 | 0
+ManualRefundTests | 6 | 6 | 0 | 0 | 0
+MenuTests | 8 | 8 | 0 | 0 | 0
+MonitoringLoggingTests | 3 | 3 | 0 | 0 | 0
+MonitoringTests | 3 | 3 | 0 | 0 | 0
+NoShowAmountsTests | 2 | 2 | 0 | 0 | 0
+NoShowTests | 18 | 18 | 0 | 0 | 0
+NotificationTests | 19 | 19 | 0 | 0 | 0
+OpeningHoursValidatorTests | 3 | 3 | 0 | 0 | 0
+OrderCancellationTests | 20 | 20 | 0 | 0 | 0
+OrderLifecycleTests | 6 | 6 | 0 | 0 | 0
+OrderPlacementTests | 8 | 8 | 0 | 0 | 0
+PartnerApplicationTests | 11 | 11 | 0 | 0 | 0
+PasswordRecoveryTests | 4 | 4 | 0 | 0 | 0
+PaymentReconciliationTests | 4 | 4 | 0 | 0 | 0
+PaymentRequestTests | 6 | 6 | 0 | 0 | 0
+PaymentWebhookTests | 6 | 6 | 0 | 0 | 0
+PayOsPaymentGatewayTests | 3 | 3 | 0 | 0 | 0
+PayOsSignatureTests | 4 | 4 | 0 | 0 | 0
+PayoutAccountCodecTests | 1 | 1 | 0 | 0 | 0
+PickupCodeCodecTests | 2 | 2 | 0 | 0 | 0
+PickupCodeTests | 8 | 8 | 0 | 0 | 0
+PickupHandoverTests | 14 | 14 | 0 | 0 | 0
+ProductionApiContractTests | 1 | 1 | 0 | 0 | 0
+ProductionMonitoringTests | 2 | 2 | 0 | 0 | 0
+ProfileUpdateCorsTests | 1 | 1 | 0 | 0 | 0
+ProfileUpdateRequestParserTests | 6 | 6 | 0 | 0 | 0
+ProfileUpdateTests | 9 | 9 | 0 | 0 | 0
+RateLimitTests | 3 | 3 | 0 | 0 | 0
+RefreshTokenConcurrencyTests | 4 | 4 | 0 | 0 | 0
+SaleBatchTests | 8 | 8 | 0 | 0 | 0
+SearchTests | 6 | 6 | 0 | 0 | 0
+SecurityReviewTests | 5 | 5 | 0 | 0 | 0
+SettlementAndPayoutTests | 17 | 17 | 0 | 0 | 0
+SmtpNotificationSenderTests | 2 | 2 | 0 | 0 | 0
+StaffManagementTests | 9 | 9 | 0 | 0 | 0
+StoreAuthorizationTests | 2 | 2 | 0 | 0 | 0
+StoreChangeRequestTests | 3 | 3 | 0 | 0 | 0
+StoreProfileTests | 6 | 6 | 0 | 0 | 0
+StoreSalesPolicyTests | 1 | 1 | 0 | 0 | 0
+StoreStatusTests | 6 | 6 | 0 | 0 | 0
+SwaggerUiContextPathTests | 3 | 2 | 1 | 0 | 0
+SwaggerUiDefaultProfileTests | 1 | 1 | 0 | 0 | 0
+SwaggerUiDevTests | 2 | 2 | 0 | 0 | 0
+SwaggerUiMixedDevProfileTests | 1 | 1 | 0 | 0 | 0
+SwaggerUiMixedTestProfileTests | 1 | 1 | 0 | 0 | 0
+SwaggerUiProductionTests | 1 | 1 | 0 | 0 | 0
+SwaggerUiTests | 2 | 2 | 0 | 0 | 0
+
+8. SỐ ĐO TẢI TỪ XML (ms)
+
+| NFR1_PLACE_ORDER         |  105 | 201:15,409:90      |   791 |  1513 |  1790 |  1800 |  1808 | 1429.9 |
+| NFR1_ORDER_DETAIL        |   20 | 200:20             |   242 |   816 |  2666 |  2740 |  2740 | 1167.7 |
+| NFR1_REFRESH             |   10 | 200:10             |   306 |  2178 |  2789 |  2789 |  2789 | 1942.6 |
+| NFR2_SEARCH_LIST         |   25 | 200:25             |   401 |   822 |  2585 |  2738 |  2738 | 1265.1 |
+| NFR1_OFFER_DETAIL        |   20 | 200:20             |   534 |  1056 |  2595 |  2595 |  2595 | 1378.7 |
+| NFR1_ACCOUNT_ME          |   25 | 200:25             |   192 |   482 |  2595 |  2639 |  2639 |  714.1 |
+| NFR1_LOGIN               |    5 | 200:5              |  2491 |  2614 |  2759 |  2759 |  2759 | 2606.8 |
+| NFR1_ALL_NORMAL          |   80 | 200:80             |   192 |   858 |  2740 |  2789 |  2789 | 1265.5 |
+| NFR2_ALL_SEARCH          |   25 | 200:25             |   401 |   822 |  2585 |  2738 |  2738 | 1265.1 |
+| WEBHOOK_DUP_REPLAY       |   50 | 200:50             |   447 |  1317 |  1972 |  1981 |  1981 | 1331.3 |
+| WEBHOOK_EXCESS_RACE      |   50 | 200:50             |   401 |  1136 |  1980 |  1986 |  1986 | 1143.6 |
+| SETTLEMENT_CONFIRM       |   10 | 200:10             |   153 |   301 |   464 |   464 |   464 |  314.7 |
+| SETTLEMENT_PAYOUT        |   10 | 201:1,409:9        |   133 |   194 |   248 |   248 |   248 |  194.7 |
