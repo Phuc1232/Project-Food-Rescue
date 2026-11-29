@@ -30,3 +30,7 @@ files:
 # T6.1: production always uses payOS; missing keys stop the application at startup.
 payment:
   gateway: payos
+# Where payOS sends the customer back after paying / cancelling: required in production (no localhost default), HTTPS checked at startup.
+payos:
+  return-url: ${PAYOS_RETURN_URL}
+  cancel-url: ${PAYOS_CANCEL_URL}

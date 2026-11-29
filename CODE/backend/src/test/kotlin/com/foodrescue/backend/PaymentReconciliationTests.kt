@@ -58,6 +58,19 @@ class PaymentReconciliationTests : StoreTestFixtures() {
         assertBucketsAddUp()
     }
 
+    @Test fun `an unpaid order that ends has its provider link cancelled right away`() {
+        setup()
+        val (cancelled, cCode, _) = payable(); call("/api/v1/orders/$cancelled/cancel", "POST", mapOf("reason" to "x"), customer)
+        val (expired, eCode, _) = payable(); expiry.expireDue(Instant.now().plusSeconds(11 * 60))
+        val deadline = System.nanoTime() + 5_000_000_000
+        fun settled() = listOf(cCode, eCode).all { fake.getLink(it).status == com.foodrescue.backend.payment.gateway.PaymentLinkStatus.CANCELLED }
+        while (!settled() && System.nanoTime() < deadline) Thread.sleep(50)
+        assertTrue(settled(), "links were not cancelled at the provider")
+        for (id in listOf(cancelled, expired))
+            assertEquals("EXPIRED", jdbc.queryForObject("select status from payment_request where order_id=?", String::class.java, id))
+        assertEquals(0, reconcile()["ordersReleased"].asInt())
+    }
+
     @Test fun `AC-02 admins assign unmatched money`() {
         setup(); val (id, _, _) = payable()
         assertEquals("REQUIRES_REVIEW", hook(fake.webhookFor(424242, 30000, "LOST1")))

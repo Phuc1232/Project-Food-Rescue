@@ -117,5 +117,9 @@ class PaymentWebhookTests : StoreTestFixtures() {
         val (id, code, total) = payable(1)
         assertEquals("IGNORED", json(hook(fake.webhookFor(code, total, code = "01")))["outcome"].asString())
         assertEquals("PENDING_PAYMENT", status(id)); assertEquals(1, count("select count(*) from payment"))
+        // the payOS dashboard's test notification (orderCode 123) when the webhook URL is saved: answered 200, nothing recorded
+        val test = hook(fake.webhookFor(123, 3000, "TF230204212323"))
+        assertEquals(200, test.statusCode()); assertEquals("IGNORED", json(test)["outcome"].asString())
+        assertEquals(1, count("select count(*) from payment"))
     }
 }

@@ -12,6 +12,7 @@ import com.foodrescue.backend.order.repository.CustomerOrderRepository
 import com.foodrescue.backend.store.service.StoreHistoryRecorder
 import com.foodrescue.backend.surprisebox.BoxStatus
 import com.foodrescue.backend.surprisebox.repository.PhysicalBoxRepository
+import org.springframework.context.ApplicationEventPublisher
 import org.springframework.stereotype.Component
 import java.time.Clock
 
@@ -25,6 +26,7 @@ class OrderReleaser(private val outbox: NotificationOutboxService,
     private val allocations: BoxAllocationRepository,
     private val boxes: PhysicalBoxRepository,
     private val history: StoreHistoryRecorder,
+    private val events: ApplicationEventPublisher,
     private val clock: Clock
 ) {
     fun release(order: CustomerOrder, status: OrderStatus, reason: String, actor: Account?, action: String) {
@@ -43,5 +45,6 @@ class OrderReleaser(private val outbox: NotificationOutboxService,
             if(status==OrderStatus.EXPIRED) "ORDER_EXPIRED" else "ORDER_CANCELLED",key="${status.name}:${order.id}")
         history.record(actor, order.store, OrderPlacementService.ENTITY, order.id!!, action, mapOf("status" to before.name),
             mapOf("status" to status.name, "reason" to reason, "releasedBoxes" to held.size))
+        events.publishEvent(UnpaidOrderEnded(order.id!!))   // its payment link is cancelled at the provider after commit
     }
 }

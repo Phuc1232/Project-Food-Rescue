@@ -59,6 +59,11 @@ class ReconciliationStore(
         return action
     }
 
+    /** The live request of one order, if any (at most one, see [PaymentRequestStore.reserve]). */
+    @Transactional(readOnly = true)
+    fun liveForOrder(orderId: UUID): Pair<UUID, Long>? =
+        requests.findFirstByOrderIdAndStatusIn(orderId, PaymentRequestStore.LIVE)?.let { r -> r.providerOrderCode?.let { r.id!! to it } }
+
     @Transactional(readOnly = true)
     fun candidates(): List<Pair<UUID, Long>> = requests.findTop50ByStatusInOrderByCreatedAt(PaymentRequestStore.LIVE)
         .filter { it.order.status != OrderStatus.CONFIRMED && (it.reconcileNote == null || !it.reconcileNote!!.startsWith("MISSING_WEBHOOK")) }.mapNotNull { r -> r.providerOrderCode?.let { r.id!! to it } }

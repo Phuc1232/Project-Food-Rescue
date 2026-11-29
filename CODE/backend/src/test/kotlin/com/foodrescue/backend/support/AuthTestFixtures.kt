@@ -46,6 +46,7 @@ object TestAuthKeys {
         // T6.1: prod-profile tests build the payOS adapter; dummy credentials and an unreachable URL, never the real provider.
         r.add("payos.client-id") { "test-client" }; r.add("payos.api-key") { "test-api-key" }; r.add("payos.checksum-key") { "test-checksum-key" }
         r.add("payos.base-url") { "http://127.0.0.1:9" }
+        r.add("payos.return-url") { "https://app.example.test/payment/return" }; r.add("payos.cancel-url") { "https://app.example.test/payment/cancel" }
     }
     /** T3.1: uploaded test files live in a throwaway directory, never in the developer's real storage. */
     val fileRoot: java.nio.file.Path=Files.createTempDirectory("foodrescue-test-files")

@@ -55,7 +55,8 @@ class PayOsPaymentGateway(private val properties: PayOsProperties, private val m
         val code = root["code"]?.asString()
         if (response.statusCode() >= 400 || code != "00") {
             log.warn("payOS rejected {} {}: HTTP {}", method, path, response.statusCode())
-            throw PaymentGatewayException(Kind.REJECTED, "payOS rejected the request: code=$code desc=${root["desc"]?.asString()}")
+            throw PaymentGatewayException(Kind.REJECTED, "payOS rejected the request: code=$code desc=${root["desc"]?.asString()}",
+                providerCode = code)
         }
         return root["data"]?.takeIf { it.isObject } ?: throw PaymentGatewayException(Kind.INVALID_RESPONSE, "payOS response has no data")
     }

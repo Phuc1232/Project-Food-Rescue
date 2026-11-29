@@ -58,7 +58,8 @@ class PayOsPaymentGatewayTests {
 
     @Test fun `AC-04 failures are typed and never leak credentials`() {
         fun kind(p: PayOsProperties) = assertThrows(PaymentGatewayException::class.java) { gw(p).createLink(req) }.also(::noSecrets).kind
-        assertEquals(Kind.REJECTED, kind(serve(200, """{"code":"231","desc":"Đơn thanh toán đã tồn tại","data":null}"""))); stop()
+        val exists = assertThrows(PaymentGatewayException::class.java) { gw(serve(200, """{"code":"231","desc":"Đơn thanh toán đã tồn tại","data":null}""")).createLink(req) }
+        stop(); assertEquals(Kind.REJECTED, exists.kind); assertEquals(PaymentGatewayException.PAYOS_LINK_EXISTS, exists.providerCode)
         assertEquals(Kind.REJECTED, kind(serve(401, """{"code":"401","desc":"Missing API Key & Client Key"}"""))); stop()
         assertEquals(Kind.UNAVAILABLE, kind(serve(503, "oops"))); stop()
         assertEquals(Kind.INVALID_RESPONSE, kind(serve(200, "<html>"))); stop()
@@ -68,11 +69,26 @@ class PayOsPaymentGatewayTests {
         assertEquals(Kind.NETWORK, kind(props("http://127.0.0.1:$closed")))
     }
 
+    @Test fun `transfer description always fits the 9 character payOS limit`() {
+        assertEquals("FR100000", com.foodrescue.backend.payment.service.PaymentRequestService.description(100_000))
+        assertEquals("FR9999999", com.foodrescue.backend.payment.service.PaymentRequestService.description(9_999_999))
+        assertEquals("FR5YC1S", com.foodrescue.backend.payment.service.PaymentRequestService.description(10_000_000))
+        for (c in listOf(10_000_000L, 999_999_999L, 78_364_164_095L))
+            assertTrue(com.foodrescue.backend.payment.service.PaymentRequestService.description(c).length <= 9)
+    }
+
     @Test fun `AC-05 missing credentials`() {
         val p = PayOsProperties()
         val e = assertThrows(PaymentGatewayException::class.java) { gw(p).getLink(1) }; assertEquals(Kind.NOT_CONFIGURED, e.kind)
         assertFalse(p.toString().contains("key", ignoreCase = false) && p.toString().contains("SECRET"))
-        assertThrows(IllegalArgumentException::class.java) { PaymentGatewayConfiguration().payOsPaymentGateway(p, mapper) }
+        val prod = org.springframework.mock.env.MockEnvironment().apply { setActiveProfiles("prod") }
+        assertThrows(IllegalArgumentException::class.java) { PaymentGatewayConfiguration().payOsPaymentGateway(p, mapper, prod) }
+        // production refuses the localhost return/cancel defaults; dev accepts them
+        val keyed = props("http://x")
+        assertThrows(IllegalArgumentException::class.java) { PaymentGatewayConfiguration().payOsPaymentGateway(keyed, mapper, prod) }
+        PaymentGatewayConfiguration().payOsPaymentGateway(keyed, mapper, org.springframework.mock.env.MockEnvironment())
+        keyed.returnUrl = "https://app.example.test/r"; keyed.cancelUrl = "https://app.example.test/c"
+        PaymentGatewayConfiguration().payOsPaymentGateway(keyed, mapper, prod)
         assertFalse(props("http://x").toString().contains("SECRET"))
     }
 }
