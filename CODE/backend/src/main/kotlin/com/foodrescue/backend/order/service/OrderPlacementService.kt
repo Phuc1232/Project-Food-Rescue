@@ -123,7 +123,7 @@ class OrderPlacementService(private val outbox: NotificationOutboxService,
 
     @Transactional(readOnly = true)
     fun get(customerId: UUID, orderId: UUID): OrderView =
-        views.view(orders.findById(orderId).orElse(null)?.takeIf { it.customer.id == customerId } ?: throw ApiException(404, "NOT_FOUND", "Resource not found"))
+        views.view(orders.findWithViewDetailsById(orderId)?.takeIf { it.customer.id == customerId } ?: throw ApiException(404, "NOT_FOUND", "Resource not found"))
 
     private fun ownerStoreOf(customerId: UUID, storeId: UUID): UUID? = jdbc.queryForList("SELECT id FROM store WHERE id = :s AND owner_id = :c",
         MapSqlParameterSource("s", storeId).addValue("c", customerId), UUID::class.java).firstOrNull()

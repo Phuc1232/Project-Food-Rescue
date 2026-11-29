@@ -44,7 +44,7 @@ Nếu khảo sát cho thấy card sai/thiếu, ghi đề xuất sửa card trong
 | 6. Thanh toán và hoàn tiền | [x] T6.1 · [x] T6.2 · [x] T6.3 · [x] T6.4 · [x] T6.5 |
 | 7. Bàn giao, hủy, no-show | [x] T7.1 · [x] T7.2 · [x] T7.3 · [x] T7.4 · [x] T7.5 |
 | 8. Khiếu nại, thông báo, đối soát | [x] T8.1 · [x] T8.2 · [x] T8.3 · [x] T8.4 · [x] T8.5 |
-| 9. Hoàn thiện và triển khai | [ ] T9.1 · [ ] T9.2 · [ ] T9.3 · [ ] T9.4 · [ ] T9.5 |
+| 9. Hoàn thiện và triển khai | [x] T9.1 · [ ] T9.2 · [ ] T9.3 · [ ] T9.4 · [ ] T9.5 |
 
 Khi xong một task: đổi `[ ]` thành `[x]` ở cả bảng trên và tiêu đề card.
 
@@ -380,7 +380,7 @@ Khi xong một task: đổi `[ ]` thành `[x]` ở cả bảng trên và tiêu �
 
 **Điều kiện hoàn thành giai đoạn:** chạy được các kịch bản MVP hoàn chỉnh và phục hồi được khi có sự cố.
 
-### [ ] T9.1 — Test xuyên suốt và tải đồng thời
+### [x] T9.1 — Test xuyên suốt và tải đồng thời
 - **Phụ thuộc:** T8.5.
 - **Phạm vi:** test HTTP kịch bản MVP: đăng ký đối tác → duyệt → nhân viên → menu → đợt → đóng hộp → mở bán → đặt → trả
   tiền → nhận → đối soát → chi trả; nhánh hủy, no-show, khiếu nại, tiền muộn, hộp lỗi. Tải ≥ 100 người dùng đồng thời

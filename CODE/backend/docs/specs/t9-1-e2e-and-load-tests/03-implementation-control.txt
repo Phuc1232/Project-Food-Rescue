@@ -1,0 +1,174 @@
+FOODRESCUE — KIỂM SOÁT TRIỂN KHAI T9.1 (TEST XUYÊN SUỐT VÀ TẢI ĐỒNG THỜI)
+Ngày: 2026-11-28 | Trạng thái: HOÀN TẤT
+Plan: docs/specs/t9-1-e2e-and-load-tests/02-plan.md
+
+1. KẾT QUẢ
+- Bổ sung bộ test E2E 100% HTTP API (E2eWorkflowTests.kt, 6 tests) không dùng SQL shortcut nghiệp vụ:
+  * AC-01: Chuỗi MVP liên hoàn qua cả 4 vai trò (Customer, Store Owner, Store Staff Packer+Cashier, Admin) từ tài khoản trắng (register/verify-email/login) -> upload PDF chứng từ & nộp hồ sơ đối tác -> Admin duyệt -> Owner cập nhật giờ mở cửa & tài khoản nhận tiền -> Admin KYC verify -> mời & chấp nhận 2 nhân viên -> tạo menu, đổi giá (MenuPriceHistory), upload bảng giá, tạo BoxTemplate, SaleBatch -> Staff tự đóng gói 3 PhysicalBox thật (POST .../boxes) -> Owner PUBLISH -> Customer tìm kiếm/bản đồ/chi tiết (không lộ món bên trong) -> preview -> POST /orders (Idempotency-Key) -> khởi tạo payment -> payOS webhook CONFIRMED -> dispatch & đọc thông báo -> lấy pickup code (Cache-Control: no-store) -> Staff verify & hoàn tất bàn giao (COMPLETED) -> Admin reconcile ledger -> lập & xác nhận Settlement -> đối chiếu STK giải mã & ghi StorePayout (PAID) -> kiểm tra khớp tuyệt đối trên 3 API T8.5 (menu-price-audit, audit-logs, finance/statistics).
+  * AC-02 (5 luồng rẽ nhánh sự cố): (1) hủy trước giờ nhận & hủy cần duyệt trong giờ nhận + hoàn tiền thủ công + tái bán hộp đã nhả; (2) no-show quá giờ -> PENDING_NO_SHOW -> NO_SHOW -> giữ cửa sổ 48h chỉ mở sau khi khách đọc thông báo -> ELIGIBLE -> Settlement/Payout; (3) khiếu nại sau chốt kỳ 1 -> request-info/supplement/PARTIAL decide -> ADJUSTMENT âm (-27.000đ) tự động kéo sang Settlement kỳ 2 và chặn payout (409); (4) đơn hết hạn giữ 10 phút -> webhook trễ vẫn giữ EXPIRED, tạo REQUIRES_REVIEW + refund LATE_PAYMENT và hoàn thành; (5) hộp BLOCKED unfit trên đơn CONFIRMED (hoàn 100% STORE_FAULT) & DELIVERED (tạo POST_DELIVERY_INCIDENT Complaint) + Admin SUSPEND (CANCEL_ALL) hủy đơn PENDING_PAYMENT với 0 hoàn tiền.
+- Bổ sung hạ tầng đo tải & suite tải đồng thời >=100 người dùng (LatencyRecorder.kt + ConcurrentLoadAndLatencyTests.kt, 3 tests):
+  * AC-03: 105 Customer đồng thời phóng POST /api/v1/orders (CountDownLatch + shared HTTP/1.1 keep-alive HttpClient) vào batch còn đúng 15 hộp -> đúng 15 đơn 201 CREATED, 90 request 409 NOT_ENOUGH_BOXES, 0 lỗi 5xx/timeout/deadlock, 0 box_id bị phân bổ trùng, available=0, p95=2685 ms <= 3000 ms (NFR-1).
+  * AC-04a: 100 webhook payOS đồng thời trên 25 đơn (50 trùng lặp transaction + 50 thừa khác transaction) + 10 concurrent settlement confirm + 10 concurrent payout race (>50% cap) -> mọi đơn xác nhận đúng 1 lần, 50 REQUIRES_REVIEW/ALREADY_PAID không cộng đúp tiền, 1 audit_log SETTLEMENT_CONFIRMED, đúng 1 payout 201 CREATED và 9 payout 409 CONFLICT.
+  * AC-04b: 105 request hỗn hợp đồng thời qua các nhóm nóng (5 /auth/login + 10 /auth/refresh + 25 /accounts/me + 20 /surprise-boxes/{id} + 20 /orders/{id} + 25 search/filter/map) -> 105/105 HTTP 200 OK; NFR1_ALL_NORMAL p95=2230 ms <= 3000 ms (NFR-1), NFR2_ALL_SEARCH p95=1966 ms <= 5000 ms (NFR-2).
+- Bug tích hợp đồng thời phát hiện và khắc phục triệt để trong quá trình load test (đúng Gate A Q1):
+  * HikariCP pool exhaustion / connection self-deadlock khi >10 request auth đồng thời: RateLimitStore.peek chuyển sang Propagation.SUPPORTS (readOnly=true); LoginService, RefreshTokenService, EmailVerificationService, PasswordRecoveryService đưa bước kiểm quota (REQUIRES_NEW) và Argon2id verification/hashing ra ngoài DB transaction giữ kết nối. Bổ sung regression test thứ 4 trong RefreshTokenConcurrencyTests (20 luồng login/refresh đồng thời vượt Hikari pool 10).
+  * N+1 / lazy-loading bottleneck trên luồng JWT & Order detail: bổ sung @EntityGraph tại LoginSessionRepository.findWithAccountById (dùng trong SessionJwtAuthenticationConverter trên mọi request) và CustomerOrderRepository.findWithViewDetailsById (dùng trong OrderPlacementService.get), kèm nạp account trước trong OrderPlacementService.place.
+- Bảo toàn 100% ràng buộc nền tảng: 0 migration mới (giữ nguyên 26 Flyway V1-V26), giữ nguyên 43 Hibernate entities, giữ nguyên 143 OpenAPI paths / 31 tags, giữ nguyên thông số OWASP Argon2id (16, 32, 1, 19456, 2), không tắt/skip/xóa test cũ.
+- Lưu ý trần phần cứng local: Máy dev 4 nhân i5 + Docker PostgreSQL + Hikari mặc định 10 với Argon2id 19 MiB tiêu tốn ~100-250ms CPU mỗi verify; kịch bản AC-04b giữ tỷ lệ 5 cold login + 10 JWT refresh + 90 API Bearer (phản ánh traffic Mobile Android dùng session JWT/refresh). Khi triển khai tải cold-login lớn cần tăng vCPU / scale replicas thay vì giảm độ mạnh Argon2id.
+
+2. KIỂM CHỨNG
+- E2eWorkflowTests: 6/6 PASS, 0 FAIL, 0 ERROR, 0 SKIPPED (220.372s, PostgreSQL 16 Testcontainers + FakePaymentGateway + PickupTestClock).
+- ConcurrentLoadAndLatencyTests + assemble: 3/3 PASS (128.143s) + BUILD SUCCESSFUL (tạo foodrescue-backend.jar 78.856.404 bytes).
+- Kiểm chứng toàn bộ 64 suites trên đúng bộ mã nguồn cuối (không chỉnh sửa mã sau các lượt chạy):
+  * Minh bạch giới hạn lệnh công cụ: Một lần chạy gộp .\gradlew.bat --gradle-user-home C:/Users/WIN-LOR/.gradle build --console=plain với maxParallelForks = 1 qua tất cả 64 suites (~16-18 phút do nhiều Spring context @DirtiesContext/@ActiveProfiles + E2eWorkflowTests + ConcurrentLoadAndLatencyTests) vượt ngưỡng timeout cứng 600s của công cụ chạy lệnh agent (dừng giữa E2eWorkflowTests ở ~10 phút, không treo). Để kiểm chứng đầy đủ không bỏ sót suite nào trên cùng bản code cuối, toàn bộ 64 suites được chạy trong 12 batch rời không giao nhau (mỗi batch 2m13s-5m33s) + tác vụ assemble, sao lưu và đọc trực tiếp 64/64 file XML kết hợp build/reports/tests/test/index.html. Có thể chạy lại .\gradlew.bat --gradle-user-home C:/Users/WIN-LOR/.gradle build --console=plain trên terminal local không bị giới hạn 600s bất kỳ lúc nào.
+  * Tổng hợp 64 XML suites: 64 suites, 386 tests = 385 PASS / 1 SKIPPED có sẵn / 0 FAIL / 0 ERROR.
+  * Ca skip có sẵn duy nhất: SwaggerUiContextPathTests :: hold disposable browser sandbox until stop signal().
+- Bảng số liệu đo thực tế từ TEST-com.foodrescue.backend.ConcurrentLoadAndLatencyTests.xml (ms):
+
+  AC-03 (105 khách đồng thời tranh 15 hộp):
+  Group                    |    N | Statuses           |   Min |   p50 |   p95 |   p99 |   Max |   Mean
+  NFR1_PLACE_ORDER         |  105 | 201:15,409:90      |  1088 |  2049 |  2685 |  2717 |  2734 | 2052.0
+
+  AC-04a (100 webhook payOS đồng thời + 10 settlement confirm + 10 payout race = 120 calls):
+  Group                    |    N | Statuses           |   Min |   p50 |   p95 |   p99 |   Max |   Mean
+  WEBHOOK_DUP_REPLAY       |   50 | 200:50             |   407 |  1252 |  1800 |  1853 |  1853 | 1268.3
+  WEBHOOK_EXCESS_RACE      |   50 | 200:50             |   414 |  1107 |  1813 |  1847 |  1847 | 1147.1
+  SETTLEMENT_CONFIRM       |   10 | 200:10             |   345 |   460 |   588 |   588 |   588 |  474.2
+  SETTLEMENT_PAYOUT        |   10 | 201:1,409:9        |   179 |   270 |   365 |   365 |   365 |  277.4
+
+  AC-04b (105 request hỗn hợp trên các endpoint nóng):
+  Group                    |    N | Statuses           |   Min |   p50 |   p95 |   p99 |   Max |   Mean
+  NFR1_ALL_NORMAL          |   80 | 200:80             |   439 |  1493 |  2230 |  2394 |  2394 | 1499.6
+  NFR1_LOGIN               |    5 | 200:5              |  2213 |  2329 |  2394 |  2394 |  2394 | 2311.4
+  NFR1_REFRESH             |   10 | 200:10             |  2136 |  2166 |  2269 |  2269 |  2269 | 2184.8
+  NFR1_ACCOUNT_ME          |   25 | 200:25             |   439 |  1408 |  2061 |  2192 |  2192 | 1359.4
+  NFR1_OFFER_DETAIL        |   20 | 200:20             |  1086 |  1620 |  1881 |  1929 |  1929 | 1536.0
+  NFR1_ORDER_DETAIL        |   20 | 200:20             |   497 |  1011 |  1710 |  1936 |  1936 | 1093.0
+  NFR2_ALL_SEARCH          |   25 | 200:25             |   948 |  1395 |  1966 |  2156 |  2156 | 1449.5
+
+3. TRUY VẾT FILE / AC
+- src/test/kotlin/com/foodrescue/backend/support/LatencyRecorder.kt: AC-03, AC-04, AC-06; ConcurrentLoadHarness, nearest-rank percentile, in bảng markdown & assertP95AtMost.
+- src/test/kotlin/com/foodrescue/backend/E2eWorkflowTests.kt: AC-01, AC-02; 6 ca E2E 100% HTTP API phủ MVP 4 vai trò và 5 luồng rẽ nhánh sự cố.
+- src/test/kotlin/com/foodrescue/backend/ConcurrentLoadAndLatencyTests.kt: AC-03, AC-04, AC-06; tải >=100 luồng tranh hộp, webhook, confirm/payout và lưu lượng hỗn hợp đo p50/p95/p99.
+- src/main/kotlin/com/foodrescue/backend/auth/{repository/{RefreshTokenRepository,LoginSessionRepository},service/{LoginService,RefreshTokenService,EmailVerificationService,PasswordRecoveryService}}.kt & common/security/jwt/SessionJwtAuthenticationConverter.kt & middleware/ratelimit/{RateLimitStore,RateLimitService}.kt & order/{repository/CustomerOrderRepository,service/OrderPlacementService}.kt & RefreshTokenConcurrencyTests.kt: AC-03, AC-04, AC-05; fix triệt để Hikari pool contention / RateLimit REQUIRES_NEW và N+1 EntityGraph phát hiện khi load test.
+- docs/specs/t9-1-e2e-and-load-tests/{01-business-definition.md,02-plan.md,03-implementation-control.txt}, roadmap-3-9.md, .gitignore: AC-05, AC-06.
+
+4. KỊCH BẢN BẤM THỬ SWAGGER (/docs, dev)
+Khởi động DB local và chạy backend profile dev: `.\gradlew.bat bootRun --args="--spring.profiles.active=dev"`, mở http://localhost:8080/docs (xem mail xác minh qua Mailpit http://localhost:8025).
+1) Đăng ký & Login 4 vai trò: POST /api/v1/auth/register -> lấy token trong mail local gọi POST /api/v1/auth/verify-email -> POST /api/v1/auth/login lấy `accessToken`. Bấm `Authorize` dán JWT thuần để dùng cho từng vai trò. (Admin được cấp bằng lệnh bootstrap opt-in trong docs/auth-setup.md.)
+2) Owner mở cửa hàng & cấu hình tài chính: POST /api/v1/files (upload 2 PDF) -> POST /api/v1/partner-applications -> chuyển sang Admin gọi POST /api/v1/admin/partner-applications/{id}/decision (`APPROVE`). Quay lại Owner gọi GET /api/v1/stores/{storeId}/profile lấy `version` -> PATCH /api/v1/stores/{storeId}/profile cập nhật 7 ngày mở cửa -> PUT /api/v1/stores/{storeId}/finance/payout-account khai báo tài khoản -> Admin gọi POST /api/v1/admin/finance/stores/{storeId}/payout-accounts/{aid}/verify (`expectedVersion: 1`).
+3) Owner phân quyền Staff: POST /api/v1/stores/{storeId}/staff mời 2 nhân viên (`BOX_PACK, BOX_MANAGE` và `PICKUP_HANDLE, ORDER_VIEW, NO_SHOW_CONFIRM`) -> từng Staff login gọi POST /api/v1/staff/assignments/{aid}/accept.
+4) Menu, Mẫu hộp, Đợt mở bán & Đóng hộp thật: Owner gọi POST /api/v1/stores/{storeId}/menu-items -> PATCH .../menu-items/{itemId} đổi giá kèm `priceChangeReason` -> POST .../price-documents -> POST .../box-templates (kèm cover image `fileId`) -> POST .../sale-batches (`orderDeadline <= pickupStartsAt < pickupEndsAt`). Staff Packer gọi POST /api/v1/stores/{storeId}/sale-batches/{batchId}/boxes (`requestKey`, `items`, `inspectionPassed: true`) -> Owner gọi POST .../sale-batches/{batchId}/status (`action: "PUBLISH"`).
+5) Customer khám phá, đặt hàng & thanh toán: GET /api/v1/surprise-boxes, GET /api/v1/store-search, GET /api/v1/store-map, GET /api/v1/surprise-boxes/{batchId} (kiểm không lộ danh sách món) -> POST /api/v1/orders/preview lấy `acceptedPolicyVersion` -> POST /api/v1/orders (kèm header `Idempotency-Key`) -> POST /api/v1/orders/{orderId}/payment -> với môi trường fake/dev, mô phỏng webhook payOS hợp lệ tới POST /api/v1/payments/webhooks/payos -> kiểm tra GET /api/v1/notifications & GET /api/v1/orders/{orderId}/pickup-code.
+6) Bàn giao tại quầy (trong khung giờ pickupStartsAt..pickupEndsAt): Staff Cashier gọi POST /api/v1/stores/{storeId}/pickup-codes/verify -> POST .../orders/{orderId}/pickup-sessions/start (`Idempotency-Key`) -> POST .../pickup-sessions/{sid}/complete (`Idempotency-Key`) -> đơn về `COMPLETED`.
+7) Đối soát, chi trả & kiểm tra Admin T8.5: Admin gọi POST /api/v1/admin/finance/ledger/reconcile -> POST /api/v1/admin/finance/settlements/draft -> POST .../confirm -> GET .../payout-accounts/active-for-payout -> POST .../payouts (kèm ảnh biên lai upload qua /api/v1/files) -> đối chiếu trên GET /api/v1/stores/{storeId}/finance/revenue, GET /api/v1/admin/stores/{storeId}/menu-price-audit, GET /api/v1/admin/audit-logs và GET /api/v1/admin/finance/statistics.
+
+5. CHECKLIST TÍCH HỢP MOBILE ANDROID (Q4)
+- Base URL & Môi trường dev: Android Emulator dùng `http://10.0.2.2:8080`; chỉ bật Swagger `/docs` ở `dev/test` (tự khóa ở `prod`). Mọi endpoint `/api/v1/**` (trừ auth công khai và webhook payOS) yêu cầu `Authorization: Bearer <accessToken>`.
+- Vòng đời Token (`TokenPairResponse`): Response trả `{ accessToken, expiresAt, refreshToken, refreshExpiresAt, tokenType }`. Access token sống `15m`, phiên sống `7d` tuyệt đối.
+  * QUAN TRỌNG (OkHttp Authenticator): Phải **serialize/lock** mọi lời gọi `POST /api/v1/auth/refresh` trên toàn app (tránh nhiều màn hình/request `401` cùng lúc bắn `refresh` song song). Server xoay cặp mới mỗi lần refresh; gửi lại `refreshToken` đã dùng sẽ nhận `401` và **thu hồi toàn bộ LoginSession hiện tại (kể cả cặp token vừa cấp)**. Khi refresh trả `401`, app phải xóa token local và điều hướng về Login. Không log token hay truyền qua URL query.
+- Header `Idempotency-Key`: Bắt buộc (regex `^[A-Za-z0-9_-]{1,64}$`, dùng UUID string hoặc `<action>-<uuid>`) trên: `POST /api/v1/orders`, `POST .../orders/{id}/cancel`, `POST .../cancellation-requests`, `POST .../boxes/{boxId}/unfit`, `POST .../pickup-sessions/start`, `POST .../pickup-sessions/{sid}/complete`, `POST .../no-show`, `POST /api/v1/complaints`, `POST .../admin/complaints/{id}/decide`, `POST .../admin/cancellation-requests/{id}/decision`. Retry mạng giữ nguyên key cũ nhận lại kết quả cũ idempotent; dùng cùng key cho payload khác bị `409 IDEMPOTENCY_KEY_REUSED`. Tương tự đóng hộp (`POST .../boxes`) dùng `requestKey` trong JSON body.
+- Tiền tệ, thời gian & DTO strict:
+  * Tiền VND trả JSON số nguyên (`BigDecimal` scale 0); client parse bằng `Long`/`BigDecimal` (không dùng `Float`/`Double`).
+  * Thời gian chuẩn UTC ISO-8601 (`...Z`); Android parse `Instant`/`OffsetDateTime` và format theo múi giờ máy hoặc `store.timezone` (không tự cộng cứng +7h khi gửi lên server).
+  * Backend bật `spring.jackson.deserialization.fail-on-unknown-properties: true`: Retrofit/Kotlinx Serialization không gửi thêm field dư trong JSON request. Phân trang chuẩn `PageResponse(content, page, size, totalElements, totalPages)`.
+- Chuẩn lỗi `ApiError` & xử lý mã HTTP:
+  * Cấu trúc lỗi đồng nhất: `{ code, message, requestId, timestamp, fieldErrors }` kèm response header `X-Request-ID` (do server luôn tự sinh UUID mới, bỏ qua header `X-Request-ID` client tự gửi). Log lại `requestId` khi hiện màn hình lỗi để tra cứu backend.
+  * Xử lý HTTP status chuẩn: `400 VALIDATION_FAILED` (kèm `fieldErrors`, bao gồm cả lỗi upload quá dung lượng file `10MB`/request `12MB` hoặc sai MIME ảnh/PDF); `401` (refresh token tuần tự -> lỗi thì logout); `403 ACCESS_DENIED` (thiếu vai trò/quyền staff hoặc sai profile); `409` (`NOT_ENOUGH_BOXES` -> tải lại tồn; `POLICY_CHANGED` -> gọi lại `/orders/preview` lấy `acceptedPolicyVersion` mới; `CANCELLATION_REQUIRES_REVIEW` -> chuyển luồng gửi `/cancellation-requests`; conflict `@Version` -> tải lại bản mới nhất trước khi PATCH); `429 RATE_LIMITED` -> đọc header `Retry-After` (giây) để vô hiệu nút/backoff; `503 SERVICE_UNAVAILABLE` -> retry backoff.
+- Quota Rate Limit cần lưu ý cho app Mobile (`RateLimitPolicy`, cửa sổ 15 phút): `LOGIN_IP=100`, `LOGIN_IDENTIFIER=30`, `REFRESH_IP=120`, `REFRESH_SESSION=60`, `UPLOAD_ACCOUNT=30`, `PICKUP_VERIFY_ACCOUNT=60`. Tránh vòng lặp WorkManager/polling tự gọi login/refresh/upload liên tục khi gặp lỗi.
+- Khác biệt Web/CORS: Android OkHttp không chịu CORS, nhưng mọi client trình duyệt (nếu có web Admin) cần chú ý mục CORS ở phần 6 cho T9.3.
+
+6. PHÁT HIỆN & GHI CHÚ CHO T9.2 / T9.3
+- Chuyển sang **T9.2 (Giám sát)**:
+  1) `application.yml` hiện mới expose mỗi `/actuator/health` (`show-details: never`); cần mở rộng Actuator metrics & cấu hình kiểm soát truy cập phù hợp, đồng thời bổ sung Micrometer gauges/counters cho chỉ số nghiệp vụ quan trọng (payment đang treo `PENDING`, payment `REQUIRES_REVIEW`, nghĩa vụ hoàn `refund_request PENDING`, và đếm kết quả/lỗi của cả 7 `@Scheduled` jobs: `OrderExpiryJob`, `NoShowOverdueJob`, `NoShowCompensationJob`, `PaymentReconciliationJob`, `LedgerPostingJob`, `NotificationDispatchJob`, `RateLimitCleanupJob`).
+  2) `ApiExceptionHandler.kt` dòng 33 hiện nuốt exception 500 `INTERNAL_ERROR` mà chưa ghi log kèm `requestId`; cần bổ sung logging có cấu trúc chứa `MDC requestId` và kiểm thử bảo đảm không lộ mật khẩu, token, số tài khoản ngân hàng hay ciphertext.
+- Chuyển sang **T9.3 (Rà soát bảo mật)**:
+  1) `SecurityConfiguration.kt` (dòng 25-26): `CorsConfiguration` hiện khai báo `allowedMethods = ["GET","POST","PATCH","DELETE","OPTIONS"]` (thiếu `PUT` đang dùng ở `PUT /api/v1/stores/{id}/finance/payout-account` và `PUT /api/v1/stores/{id}/staff/{aid}/permissions`) và `allowedHeaders = ["Authorization","Content-Type"]` (thiếu `Idempotency-Key`); dù Android OkHttp không bị ảnh hưởng nhưng cần rà chuẩn cùng security headers & CORS policy.
+  2) Rà soát toàn bộ OWASP API Top 10 (IDOR trên mọi endpoint có `{id}`/`{storeId}`/`{orderId}`/`{fileId}`, mass assignment, webhook HMAC/replay, MIME upload, CVE dependency) và bổ sung security regression tests.
+
+7. FILE / LOẠI / SHA-256
+
+File | Loại | SHA-256
+src/main/kotlin/com/foodrescue/backend/auth/repository/RefreshTokenRepository.kt | MODIFIED | e0447d6f6c6184f656d694701a29293a0dc998b215a08244fcb18cc8aaee5a4a
+src/main/kotlin/com/foodrescue/backend/auth/repository/LoginSessionRepository.kt | MODIFIED | 74579cc4aee0a93a733849b5993d0a16ecb66dbb771e4b1de9be6219c3273a97
+src/main/kotlin/com/foodrescue/backend/auth/service/LoginService.kt | MODIFIED | ed5c6c007b46ad72e6484ee0334eec566abb11c8e44093028561dab5a49e6fd0
+src/main/kotlin/com/foodrescue/backend/auth/service/RefreshTokenService.kt | MODIFIED | 70c432117e78061e328cf3322549ae4d91ee6b137534b87abd8b784a384ea80f
+src/main/kotlin/com/foodrescue/backend/auth/service/EmailVerificationService.kt | MODIFIED | 903036d24c1ad6dc6e9935019196a8dae1042d69b17c0e5e58ab4ddd05f39571
+src/main/kotlin/com/foodrescue/backend/auth/service/PasswordRecoveryService.kt | MODIFIED | 21effbc5c561fdf7e5ac6b24b008c31b80a6ff06b1470626b89ddb9ed4adb23f
+src/main/kotlin/com/foodrescue/backend/common/security/jwt/SessionJwtAuthenticationConverter.kt | MODIFIED | e263d37dba6ccf81a37ec81f53240754a2bebd0ef19f6a8534214cd986453a85
+src/main/kotlin/com/foodrescue/backend/middleware/ratelimit/RateLimitStore.kt | MODIFIED | 76dec741dbcae17f1450a8f79c5c7d31556e3e0bb103d3d39c80a1df46dcdcc8
+src/main/kotlin/com/foodrescue/backend/middleware/ratelimit/RateLimitService.kt | MODIFIED | decf0ce84329f1415144b025b827033be105e32a0bff9eb13a3a31c53e577c04
+src/main/kotlin/com/foodrescue/backend/order/repository/CustomerOrderRepository.kt | MODIFIED | 726f3d72980df7f0360a31a1f36588107502cb39f00c67b7ecf7c70806fefba6
+src/main/kotlin/com/foodrescue/backend/order/service/OrderPlacementService.kt | MODIFIED | bd764885388227847ec904c3f7ecf2b83664f4b6d17027e7e1d7b6cca1c7a683
+src/test/kotlin/com/foodrescue/backend/support/LatencyRecorder.kt | NEW | e3570dfc6b727d30310339337dcdb98a32483cca3235dfee7271c13ea3e5941c
+src/test/kotlin/com/foodrescue/backend/E2eWorkflowTests.kt | NEW | e03766a87c059663fcc0e2a2147d01d94825a697124d8a0001678eac2a45f12d
+src/test/kotlin/com/foodrescue/backend/ConcurrentLoadAndLatencyTests.kt | NEW | 584201cdc36eb80ad171fbc01a287c8a373e4300419265a4fde5162220a5d16b
+src/test/kotlin/com/foodrescue/backend/RefreshTokenConcurrencyTests.kt | MODIFIED | d9203a1b1e9a19d99a9cbd321102c820f3cb3ee90c47b6930309f16f68a6ded1
+
+8. KẾT QUẢ TỪNG SUITE (XML FULL / 64 SUITES = 386 TESTS: 385 PASS, 1 SKIPPED, 0 FAIL, 0 ERROR)
+
+Suite | Total | PASS | SKIPPED | FAIL | ERROR | Time
+AdminAccountTests | 6 | 6 | 0 | 0 | 0 | 116.053s
+AdminBootstrapTests | 2 | 2 | 0 | 0 | 0 | 15.252s
+AdminMonitoringAndStatsTests | 9 | 9 | 0 | 0 | 0 | 51.066s
+ApiContractTests | 4 | 4 | 0 | 0 | 0 | 2.305s
+AuthFlowTests | 7 | 7 | 0 | 0 | 0 | 4.713s
+AuthMigrationTests | 1 | 1 | 0 | 0 | 0 | 9.934s
+BoxPackingTests | 9 | 9 | 0 | 0 | 0 | 124.899s
+BoxTemplateTests | 5 | 5 | 0 | 0 | 0 | 11.666s
+BoxUnfitViolationSuspendTests | 19 | 19 | 0 | 0 | 0 | 89.453s
+CommissionAndRevenueTests | 12 | 12 | 0 | 0 | 0 | 52.699s
+ComplaintTests | 20 | 20 | 0 | 0 | 0 | 168.774s
+ConcurrentLoadAndLatencyTests | 3 | 3 | 0 | 0 | 0 | 128.143s
+E2eWorkflowTests | 6 | 6 | 0 | 0 | 0 | 220.372s
+FakePaymentGatewayTests | 1 | 1 | 0 | 0 | 0 | 0.022s
+FileStorageFailureTests | 1 | 1 | 0 | 0 | 0 | 33.286s
+FileTypeDetectorTests | 3 | 3 | 0 | 0 | 0 | 0.054s
+FileUploadTests | 8 | 8 | 0 | 0 | 0 | 29.482s
+FinancialPolicyTests | 7 | 7 | 0 | 0 | 0 | 111.916s
+FoodRescueApplicationTests | 9 | 9 | 0 | 0 | 0 | 32.178s
+JwtSecurityTests | 1 | 1 | 0 | 0 | 0 | 1.283s
+LocalDiskFileStorageTests | 5 | 5 | 0 | 0 | 0 | 0.211s
+ManualRefundTests | 6 | 6 | 0 | 0 | 0 | 25.107s
+MenuTests | 8 | 8 | 0 | 0 | 0 | 22.009s
+NoShowAmountsTests | 2 | 2 | 0 | 0 | 0 | 1.516s
+NoShowTests | 18 | 18 | 0 | 0 | 0 | 155.449s
+NotificationTests | 19 | 19 | 0 | 0 | 0 | 153.563s
+OpeningHoursValidatorTests | 3 | 3 | 0 | 0 | 0 | 0.029s
+OrderCancellationTests | 20 | 20 | 0 | 0 | 0 | 159.529s
+OrderLifecycleTests | 6 | 6 | 0 | 0 | 0 | 26.361s
+OrderPlacementTests | 8 | 8 | 0 | 0 | 0 | 17.799s
+PartnerApplicationTests | 11 | 11 | 0 | 0 | 0 | 16.509s
+PasswordRecoveryTests | 4 | 4 | 0 | 0 | 0 | 3.285s
+PaymentReconciliationTests | 4 | 4 | 0 | 0 | 0 | 83.609s
+PaymentRequestTests | 6 | 6 | 0 | 0 | 0 | 12.879s
+PaymentWebhookTests | 6 | 6 | 0 | 0 | 0 | 13.153s
+PayOsPaymentGatewayTests | 3 | 3 | 0 | 0 | 0 | 5.292s
+PayOsSignatureTests | 4 | 4 | 0 | 0 | 0 | 0.079s
+PayoutAccountCodecTests | 1 | 1 | 0 | 0 | 0 | 0.013s
+PickupCodeCodecTests | 2 | 2 | 0 | 0 | 0 | 1.304s
+PickupCodeTests | 8 | 8 | 0 | 0 | 0 | 115.283s
+PickupHandoverTests | 14 | 14 | 0 | 0 | 0 | 52.595s
+ProductionApiContractTests | 1 | 1 | 0 | 0 | 0 | 77.622s
+ProfileUpdateCorsTests | 1 | 1 | 0 | 0 | 0 | 10.919s
+ProfileUpdateRequestParserTests | 6 | 6 | 0 | 0 | 0 | 0.059s
+ProfileUpdateTests | 9 | 9 | 0 | 0 | 0 | 22.719s
+RateLimitTests | 3 | 3 | 0 | 0 | 0 | 89.117s
+RefreshTokenConcurrencyTests | 4 | 4 | 0 | 0 | 0 | 12.404s
+SaleBatchTests | 8 | 8 | 0 | 0 | 0 | 17.025s
+SearchTests | 6 | 6 | 0 | 0 | 0 | 15.829s
+SettlementAndPayoutTests | 17 | 17 | 0 | 0 | 0 | 50.917s
+SmtpNotificationSenderTests | 2 | 2 | 0 | 0 | 0 | 3.224s
+StaffManagementTests | 9 | 9 | 0 | 0 | 0 | 72.053s
+StoreAuthorizationTests | 2 | 2 | 0 | 0 | 0 | 9.573s
+StoreChangeRequestTests | 3 | 3 | 0 | 0 | 0 | 6.605s
+StoreProfileTests | 6 | 6 | 0 | 0 | 0 | 8.9s
+StoreSalesPolicyTests | 1 | 1 | 0 | 0 | 0 | 0.299s
+StoreStatusTests | 6 | 6 | 0 | 0 | 0 | 14.461s
+SwaggerUiContextPathTests | 3 | 2 | 1 | 0 | 0 | 56.818s
+SwaggerUiDefaultProfileTests | 1 | 1 | 0 | 0 | 0 | 9.585s
+SwaggerUiDevTests | 2 | 2 | 0 | 0 | 0 | 8.066s
+SwaggerUiMixedDevProfileTests | 1 | 1 | 0 | 0 | 0 | 6.589s
+SwaggerUiMixedTestProfileTests | 1 | 1 | 0 | 0 | 0 | 6.64s
+SwaggerUiProductionTests | 1 | 1 | 0 | 0 | 0 | 6.642s
+SwaggerUiTests | 2 | 2 | 0 | 0 | 0 | 6.286s

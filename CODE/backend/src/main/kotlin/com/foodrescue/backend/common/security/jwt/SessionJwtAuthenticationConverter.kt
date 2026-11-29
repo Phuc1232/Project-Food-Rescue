@@ -18,7 +18,7 @@ class SessionJwtAuthenticationConverter(private val sessions: LoginSessionReposi
     @Transactional(readOnly=true)
     override fun convert(jwt: Jwt): AbstractAuthenticationToken {
         val id=UUID.fromString(jwt.subject); val sid=UUID.fromString(jwt.getClaimAsString("sid"))
-        val s=sessions.findById(sid).orElseThrow { BadCredentialsException("Invalid session") }
+        val s=sessions.findWithAccountById(sid) ?: throw BadCredentialsException("Invalid session")
         if(s.account.id!=id || s.revokedAt!=null || !s.expiresAt.isAfter(clock.instant()) ||
             s.account.status!=AccountStatus.ACTIVE || s.account.emailVerifiedAt==null) throw BadCredentialsException("Invalid session")
         return UsernamePasswordAuthenticationToken(AccountPrincipal(id,sid),null,

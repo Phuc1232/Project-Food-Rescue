@@ -3,6 +3,7 @@ package com.foodrescue.backend.order.repository
 
 import com.foodrescue.backend.order.entity.CustomerOrder
 import jakarta.persistence.LockModeType
+import org.springframework.data.jpa.repository.EntityGraph
 import org.springframework.data.jpa.repository.JpaRepository
 import org.springframework.data.jpa.repository.Lock
 import org.springframework.data.jpa.repository.Query
@@ -10,6 +11,9 @@ import org.springframework.data.repository.query.Param
 import java.util.UUID
 
 interface CustomerOrderRepository : JpaRepository<CustomerOrder, UUID> {
+    @EntityGraph(attributePaths = ["store", "policy"])
+    fun findWithViewDetailsById(id: UUID): CustomerOrder?
+
     /** Must be called inside the same transaction as the dependent validation and writes. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select entity from CustomerOrder entity where entity.id = :id")
