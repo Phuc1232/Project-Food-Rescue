@@ -26,10 +26,10 @@ class AuthFlowTests: AuthTestFixtures() {
         register(verify=false); val first=mail.messages.last().token
         mail.fail=true
         assertEquals(202,call("/api/v1/auth/resend-verification","POST",mapOf("email" to "user@example.test")).statusCode())
-        assertEquals(400,call("/api/v1/auth/verify-email","POST",mapOf("token" to first)).statusCode())
+        assertEquals(400,call("/api/v1/auth/verify-email","POST",mapOf("email" to "user@example.test","code" to first)).statusCode())
         mail.fail=false
         assertEquals(202,call("/api/v1/auth/resend-verification","POST",mapOf("email" to "user@example.test")).statusCode())
-        assertEquals(204,call("/api/v1/auth/verify-email","POST",mapOf("token" to mail.messages.last().token)).statusCode())
+        assertEquals(204,call("/api/v1/auth/verify-email","POST",mapOf("email" to "user@example.test","code" to mail.messages.last().token)).statusCode())
     }
     @Test fun `concurrent duplicate registrations persist one account and role`() {
         val pool=java.util.concurrent.Executors.newFixedThreadPool(2)
@@ -43,10 +43,10 @@ class AuthFlowTests: AuthTestFixtures() {
     @Test fun `expired and locked verification cannot activate account`() {
         register(verify=false); val token=mail.messages.last().token
         jdbc.update("update account_action_token set created_at=now()-interval '2 days',expires_at=now()-interval '1 day'")
-        assertEquals(400,call("/api/v1/auth/verify-email","POST",mapOf("token" to token)).statusCode())
+        assertEquals(400,call("/api/v1/auth/verify-email","POST",mapOf("email" to "user@example.test","code" to token)).statusCode())
         call("/api/v1/auth/resend-verification","POST",mapOf("email" to "user@example.test"))
         val replacement=mail.messages.last().token; jdbc.update("update account set status='LOCKED'")
-        assertEquals(400,call("/api/v1/auth/verify-email","POST",mapOf("token" to replacement)).statusCode())
+        assertEquals(400,call("/api/v1/auth/verify-email","POST",mapOf("email" to "user@example.test","code" to replacement)).statusCode())
         assertEquals("LOCKED",jdbc.queryForObject("select status from account",String::class.java))
     }
     @Test fun `audit persistence failure rolls back account role and mail`() {

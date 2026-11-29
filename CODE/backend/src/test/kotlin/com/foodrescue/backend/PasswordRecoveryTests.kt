@@ -13,7 +13,7 @@ class PasswordRecoveryTests: AuthTestFixtures() {
             assertEquals(202,response.statusCode()); assertEquals("",response.body())
         }
         val raw=mail.token("user@example.test",TokenPurpose.RESET_PASSWORD)
-        val body=mapOf("token" to raw,"newPassword" to "Replacement-password-123")
+        val body=mapOf("email" to "user@example.test","code" to raw,"newPassword" to "Replacement-password-123")
         assertEquals(204,call("/api/v1/auth/reset-password","POST",body).statusCode())
         assertEquals(400,call("/api/v1/auth/reset-password","POST",body).statusCode())
         assertEquals(401,call("/api/v1/accounts/me",token=first["accessToken"].asString()).statusCode())
@@ -27,11 +27,11 @@ class PasswordRecoveryTests: AuthTestFixtures() {
         val old=mail.messages.last().token
         assertEquals(401,call("/api/v1/auth/change-password","POST",mapOf("currentPassword" to "wrong","newPassword" to "Replacement-password-123"),access).statusCode())
         assertEquals(204,call("/api/v1/auth/change-password","POST",mapOf("currentPassword" to password,"newPassword" to "Replacement-password-123"),access).statusCode())
-        assertEquals(400,call("/api/v1/auth/reset-password","POST",mapOf("token" to old,"newPassword" to password)).statusCode())
+        assertEquals(400,call("/api/v1/auth/reset-password","POST",mapOf("email" to "user@example.test","code" to old,"newPassword" to password)).statusCode())
     }
     @Test fun `concurrent password reset succeeds once`() {
         register(); call("/api/v1/auth/forgot-password","POST",mapOf("email" to "user@example.test"))
-        val body=mapOf("token" to mail.messages.last().token,"newPassword" to "Replacement-password-123")
+        val body=mapOf("email" to "user@example.test","code" to mail.messages.last().token,"newPassword" to "Replacement-password-123")
         val pool=java.util.concurrent.Executors.newFixedThreadPool(2)
         try {
             val tasks=(1..2).map { pool.submit<Int> { call("/api/v1/auth/reset-password","POST",body).statusCode() } }
@@ -43,10 +43,10 @@ class PasswordRecoveryTests: AuthTestFixtures() {
         register(); call("/api/v1/auth/forgot-password","POST",mapOf("email" to "user@example.test"))
         val first=mail.messages.last().token
         call("/api/v1/auth/forgot-password","POST",mapOf("email" to "user@example.test"))
-        assertEquals(400,call("/api/v1/auth/reset-password","POST",mapOf("token" to first,"newPassword" to "Replacement-password-123")).statusCode())
+        assertEquals(400,call("/api/v1/auth/reset-password","POST",mapOf("email" to "user@example.test","code" to first,"newPassword" to "Replacement-password-123")).statusCode())
         val second=mail.messages.last().token
         jdbc.update("update account_action_token set created_at=now()-interval '2 hours',expires_at=now()-interval '1 hour' where purpose='RESET_PASSWORD'")
-        assertEquals(400,call("/api/v1/auth/reset-password","POST",mapOf("token" to second,"newPassword" to "Replacement-password-123")).statusCode())
+        assertEquals(400,call("/api/v1/auth/reset-password","POST",mapOf("email" to "user@example.test","code" to second,"newPassword" to "Replacement-password-123")).statusCode())
         login()
     }
 }

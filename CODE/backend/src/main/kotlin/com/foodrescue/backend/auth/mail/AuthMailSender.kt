@@ -2,4 +2,5 @@
 package com.foodrescue.backend.auth.mail
 
 import com.foodrescue.backend.auth.TokenPurpose
-interface AuthMailSender { fun send(email: String,purpose: TokenPurpose,token: String) }
+/** [code] is the 6-digit one-time code (FE-BE integration) the user types into the Android app. */
+interface AuthMailSender { fun send(email: String,purpose: TokenPurpose,code: String) }

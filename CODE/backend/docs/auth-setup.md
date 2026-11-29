@@ -11,11 +11,11 @@ Các biến cần thiết có trong `.env.example`. Spring Boot được cấu h
    openssl pkey -in private.pem -pubout -out public.pem
    ```
    Đặt JWT_PRIVATE_KEY_LOCATION/JWT_PUBLIC_KEY_LOCATION dạng `file:C:/...`, JWT_KEY_ID và RATE_LIMIT_KEY_SECRET ngẫu nhiên >=32 byte. Bảo vệ ACL private key. Không commit key.
-3. Dùng SMTP local không relay ra ngoài, ví dụ Mailpit ở port 1025; xem thư trên giao diện mail local. Đặt AUTH_ACTION_BASE_URL là URL frontend có trang verify-email/reset-password; token trong URL fragment, frontend đọc và POST token lên API. Backend không có UI này.
+3. Dùng SMTP local không relay ra ngoài, ví dụ Mailpit ở port 1025; xem thư trên giao diện mail local. Thư xác minh email, đặt lại mật khẩu và kích hoạt tài khoản nhân viên chứa **mã 6 số (OTP)**; app Android cho người dùng nhập mã và gửi `{email, code}` lên API. Sai 5 lần thì mã bị hủy, phải gửi lại mã (`resend-verification` / `forgot-password`). Thời hạn: xác minh `AUTH_VERIFY_TTL` (mặc định 15m), đặt lại `AUTH_RESET_TTL` (15m), kích hoạt nhân viên 72h. AUTH_ACTION_BASE_URL không còn dùng trong nội dung thư (giữ để tương thích cấu hình).
 4. Sao chép `.env.example` thành `.env` ở thư mục gốc backend, điền các giá trị thật (đặc biệt DB_PASSWORD, key locations, JWT_KEY_ID và RATE_LIMIT_KEY_SECRET). `.env` đã được gitignore; không commit file hoặc private key. Chạy `docker compose up -d db`, rồi `.\gradlew.bat bootRun --args="--spring.profiles.active=dev"`.
 5. Xem `/docs`, `/openapi.yaml`; hai đường dẫn chỉ mở dev/test. Health tối giản: `/actuator/health/liveness` và `/actuator/health/readiness`.
 
-Luồng: POST register → lấy token từ thư → POST verify-email → POST login → Authorization: Bearer accessToken cho /api/v1/accounts/me. Client phải serialize refresh. Mỗi refresh trả một cặp token mới; token cũ dùng lại sẽ thu hồi cả phiên, kể cả access/refresh vừa cấp. Mất response refresh có thể cần login lại. Token không được ghi log, analytics hoặc lưu vào URL query.
+Luồng: POST register → lấy mã 6 số từ thư → POST verify-email `{email, code}` → POST login → Authorization: Bearer accessToken cho /api/v1/accounts/me. Client phải serialize refresh. Mỗi refresh trả một cặp token mới; token cũ dùng lại sẽ thu hồi cả phiên, kể cả access/refresh vừa cấp. Mất response refresh có thể cần login lại. Token không được ghi log, analytics hoặc lưu vào URL query.
 
 ## Production
 
@@ -53,7 +53,7 @@ Refresh-token history phải giữ ít nhất đến hết session expiry để 
 Mở `http://localhost:8080/docs` (thay port nếu cấu hình PORT); hệ thống chuyển tới `/docs/`. Nếu dùng servlet context path, thêm prefix tương ứng, ví dụ `/foodrescue/docs`. Giao diện và OpenAPI cùng backend, asset được đóng gói trong JAR; không cần CDN/validator online ở runtime.
 
 1. Trong nhóm Registration, chọn register → Try it out, điền email thử và mật khẩu của bạn → Execute. Các examples chỉ là dữ liệu minh họa, không phải tài khoản có sẵn.
-2. Lấy token xác minh trong SMTP local, gọi verify-email. Backend không có trang frontend xác minh email.
+2. Lấy mã 6 số trong SMTP local (Mailpit), gọi verify-email với `{email, code}`. Đặt lại mật khẩu: forgot-password rồi reset-password `{email, code, newPassword}`; nhân viên mới được owner tạo dùng mã trong thư kích hoạt với cùng API reset-password.
 3. Trong Authentication, Execute login. Copy `accessToken` ở response, nhấn Authorize, dán JWT thuần (không thêm chữ `Bearer`) rồi Authorize → Close.
 4. Trong Account, Execute `/api/v1/accounts/me`; UI tự thêm header Bearer cho endpoint bảo vệ. Thiếu/sai/hết hạn token trả 401 như client khác.
 5. Muốn refresh: nhập refreshToken hiện tại vào endpoint refresh, chỉ Execute một lần, lưu refreshToken mới; thay accessToken mới trong Authorize. Không gửi hai refresh đồng thời hoặc retry token cũ; reuse thu hồi cả phiên.

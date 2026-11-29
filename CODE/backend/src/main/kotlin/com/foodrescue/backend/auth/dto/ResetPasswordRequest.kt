@@ -1,4 +1,9 @@
-// AC-06,12,13,14,17,24: ResetPasswordRequest responsibility.
+// AC-06,12,13,14,17,24: ResetPasswordRequest responsibility (FE-BE integration: email + 6-digit code).
 package com.foodrescue.backend.auth.dto
 
-class ResetPasswordRequest(@field:jakarta.validation.constraints.NotBlank @field:jakarta.validation.constraints.Size(max=512) val token: String, @field:jakarta.validation.constraints.Size(max=512) val newPassword: String)
+import jakarta.validation.constraints.*
+class ResetPasswordRequest(
+    @field:NotBlank @field:Size(max=255) val email: String,
+    @field:NotBlank @field:Pattern(regexp="\\d{6}") val code: String,
+    @field:Size(max=512) val newPassword: String
+)

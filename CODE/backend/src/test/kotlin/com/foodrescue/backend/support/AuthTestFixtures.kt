@@ -122,7 +122,7 @@ abstract class AuthTestFixtures {
     fun storedFileCount(): Long = Files.walk(TestAuthKeys.fileRoot).use { s -> s.filter { Files.isRegularFile(it) }.count() }
     fun register(email: String="user@example.test",verify: Boolean=true) {
         assertEquals(201,call("/api/v1/auth/register","POST",mapOf("email" to email,"password" to password,"displayName" to "User")).statusCode())
-        if(verify) assertEquals(204,call("/api/v1/auth/verify-email","POST",mapOf("token" to mail.token(email,TokenPurpose.VERIFY_EMAIL))).statusCode())
+        if(verify) assertEquals(204,call("/api/v1/auth/verify-email","POST",mapOf("email" to email,"code" to mail.token(email,TokenPurpose.VERIFY_EMAIL))).statusCode())
     }
     fun login(email: String="user@example.test",passwordValue: String=password): JsonNode {
         val r=call("/api/v1/auth/login","POST",mapOf("email" to email,"password" to passwordValue)); assertEquals(200,r.statusCode(),r.body()); return json(r)

@@ -10,7 +10,7 @@ import org.springframework.http.HttpStatus
 @RequestMapping("/api/v1/auth")
 class EmailVerificationController(private val service: EmailVerificationService) {
     @PostMapping("/verify-email") @ResponseStatus(HttpStatus.NO_CONTENT)
-    fun verify(@Valid @RequestBody request: ActionTokenRequest)=service.verify(request.token)
+    fun verify(@Valid @RequestBody request: ActionTokenRequest)=service.verify(request.email,request.code)
     @PostMapping("/resend-verification") @ResponseStatus(HttpStatus.ACCEPTED)
     fun resend(@Valid @RequestBody request: EmailRequest)=service.resend(request.email)
 }

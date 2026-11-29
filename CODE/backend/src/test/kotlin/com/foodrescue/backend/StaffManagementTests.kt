@@ -18,7 +18,7 @@ class StaffManagementTests : StoreTestFixtures() {
         call(staff(storeId), "POST", mapOf("email" to email, "displayName" to name, "permissions" to permissions), token)
     private fun meStores(token: String) = items(json(call("/api/v1/accounts/me", token = token))["stores"])
     private fun setPassword(email: String): String {
-        val r = call("/api/v1/auth/reset-password", "POST", mapOf("token" to mail.token(email, TokenPurpose.SET_PASSWORD), "newPassword" to password))
+        val r = call("/api/v1/auth/reset-password", "POST", mapOf("email" to email, "code" to mail.token(email, TokenPurpose.SET_PASSWORD), "newPassword" to password))
         assertEquals(204, r.statusCode(), r.body()); return login(email)["accessToken"].asString()
     }
     private fun owned(): Triple<String, String, String> {
@@ -40,7 +40,7 @@ class StaffManagementTests : StoreTestFixtures() {
         assertEquals(listOf("BOX_PACK", "PICKUP_HANDLE"), items(stores[0]["permissions"]).map { it.asString() })
         assertEquals(1, count("select count(*) from audit_log where action='STAFF_ACCOUNT_CREATED' and store_id is not null"))
         // the link works once
-        assertEquals(400, call("/api/v1/auth/reset-password", "POST", mapOf("token" to mail.token("new.staff@example.test", TokenPurpose.SET_PASSWORD), "newPassword" to password)).statusCode())
+        assertEquals(400, call("/api/v1/auth/reset-password", "POST", mapOf("email" to "new.staff@example.test", "code" to mail.token("new.staff@example.test", TokenPurpose.SET_PASSWORD), "newPassword" to password)).statusCode())
     }
 
     @Test fun `AC-03 existing account must accept the invitation`() {

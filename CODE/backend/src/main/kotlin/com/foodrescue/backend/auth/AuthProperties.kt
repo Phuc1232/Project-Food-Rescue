@@ -11,8 +11,8 @@ class AuthProperties {
     private lateinit var environment: org.springframework.core.env.Environment
     var sessionTtl: Duration = Duration.ofDays(7)
     var resetTtl: Duration = Duration.ofMinutes(15)
-    var verifyTtl: Duration = Duration.ofHours(24)
-    /** T3.4: lifetime of the staff account setup link. */
+    var verifyTtl: Duration = Duration.ofMinutes(15)
+    /** T3.4: lifetime of the staff account setup code. */
     var setupTtl: Duration = Duration.ofHours(72)
     var actionBaseUrl: String = "http://localhost:3000"
     @jakarta.annotation.PostConstruct

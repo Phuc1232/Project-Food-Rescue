@@ -13,7 +13,7 @@ class PasswordController(private val recovery: PasswordRecoveryService,private v
     @PostMapping("/forgot-password") @ResponseStatus(HttpStatus.ACCEPTED)
     fun forgot(@Valid @RequestBody request: EmailRequest)=recovery.forgot(request.email)
     @PostMapping("/reset-password") @ResponseStatus(HttpStatus.NO_CONTENT)
-    fun reset(@Valid @RequestBody request: ResetPasswordRequest)=recovery.reset(request.token,request.newPassword)
+    fun reset(@Valid @RequestBody request: ResetPasswordRequest)=recovery.reset(request.email,request.code,request.newPassword)
     @PostMapping("/change-password") @ResponseStatus(HttpStatus.NO_CONTENT)
     fun change(@Valid @RequestBody request: ChangePasswordRequest)=change.change(current.get(),request)
 }

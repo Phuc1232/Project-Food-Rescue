@@ -1,4 +1,8 @@
-// AC-06,13,20,24: ActionTokenRequest responsibility.
+// AC-06,13,20,24: ActionTokenRequest responsibility (FE-BE integration: email + 6-digit code).
 package com.foodrescue.backend.auth.dto
 
-class ActionTokenRequest(@field:jakarta.validation.constraints.NotBlank @field:jakarta.validation.constraints.Size(max=512) val token: String)
+import jakarta.validation.constraints.*
+class ActionTokenRequest(
+    @field:NotBlank @field:Size(max=255) val email: String,
+    @field:NotBlank @field:Pattern(regexp="\\d{6}") val code: String
+)

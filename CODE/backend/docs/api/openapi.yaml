@@ -197,7 +197,7 @@
         "tags": [
           "Registration"
         ],
-        "summary": "Verify email once"
+        "summary": "Verify email with the 6-digit code"
       }
     },
     "/api/v1/auth/resend-verification": {
@@ -616,7 +616,7 @@
         "tags": [
           "Password"
         ],
-        "summary": "Reset password with a one-time token"
+        "summary": "Reset or set password with the 6-digit code"
       }
     },
     "/api/v1/auth/sessions": {
@@ -13025,12 +13025,20 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "token"
+          "email",
+          "code"
         ],
         "properties": {
-          "token": {
+          "email": {
             "type": "string",
-            "example": "paste-the-email-action-token-here"
+            "maxLength": 255,
+            "example": "developer@example.test"
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^\\d{6}$",
+            "description": "6-digit one-time code from the e-mail; 5 wrong codes burn it",
+            "example": "123456"
           }
         }
       },
@@ -13038,13 +13046,21 @@
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "token",
+          "email",
+          "code",
           "newPassword"
         ],
         "properties": {
-          "token": {
+          "email": {
             "type": "string",
-            "example": "paste-the-email-action-token-here"
+            "maxLength": 255,
+            "example": "developer@example.test"
+          },
+          "code": {
+            "type": "string",
+            "pattern": "^\\d{6}$",
+            "description": "6-digit code from the reset e-mail or the staff account setup e-mail (SET_PASSWORD); 5 wrong codes burn it",
+            "example": "123456"
           },
           "newPassword": {
             "type": "string",

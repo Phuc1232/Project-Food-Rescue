@@ -20,7 +20,7 @@ Local DB trong `compose.yml` publish port 5430, trong khi `.env.example` ghi 543
 
 ## 2. Đăng nhập và refresh
 
-1. `POST /api/v1/auth/register`, xác minh email, rồi `POST /api/v1/auth/login`.
+1. `POST /api/v1/auth/register`, nhập mã 6 số trong thư vào `POST /api/v1/auth/verify-email` `{email, code}`, rồi `POST /api/v1/auth/login`. Quên mật khẩu: `forgot-password` → `reset-password` `{email, code, newPassword}` (mật khẩu 12–128 ký tự). Sai mã 5 lần thì mã bị hủy.
 2. Lưu an toàn cặp `{accessToken, expiresAt, refreshToken, refreshExpiresAt, tokenType}`; không ghi token vào log/URL hay backup không được bảo vệ.
 3. Mỗi request cần auth dùng `Authorization: Bearer <accessToken>`. Phần lớn API tìm kiếm cũng yêu cầu đăng nhập.
 4. Khi 401, chỉ một tiến trình refresh tại một thời điểm trên toàn app (single-flight). Request khác chờ cùng kết quả; trước khi refresh, kiểm tra token đã được request khác thay chưa. Sau refresh lưu cặp mới atomically, gửi lại request tối đa một lần.
@@ -43,7 +43,7 @@ Local DB trong `compose.yml` publish port 5430, trong khi `.env.example` ghi 543
 
 Khi chờ kết quả, polling có giới hạn/backoff, dừng khi rời màn hình hoặc đơn đạt trạng thái kết thúc; tránh WorkManager chạy liên tục. Mất mạng hiển thị trạng thái đang xác minh, cho xem lại đơn; không tự chuyển sang CONFIRMED.
 
-`PAYOS_RETURN_URL`, `PAYOS_CANCEL_URL`, `AUTH_ACTION_BASE_URL` hiện là URL cấu hình server. Trước cloud cần chốt HTTPS landing URL và Android App Links/package/signing certificate tương ứng. Hosting `assetlinks.json`, màn hình callback và lựa chọn Custom Tabs thuộc phần tích hợp Android/hosting; tài liệu này không khẳng định đã có deep link. Xác minh email/reset token không được log hoặc đưa vào analytics.
+`PAYOS_RETURN_URL`, `PAYOS_CANCEL_URL` hiện là URL cấu hình server (xác minh email/đặt lại mật khẩu dùng mã 6 số nên không cần deep link). Trước cloud cần chốt HTTPS landing URL và Android App Links/package/signing certificate tương ứng. Hosting `assetlinks.json`, màn hình callback và lựa chọn Custom Tabs thuộc phần tích hợp Android/hosting; tài liệu này không khẳng định đã có deep link. Mã xác minh/đặt lại mật khẩu không được log hoặc đưa vào analytics.
 
 Thông báo hiện tại là inbox/email: lấy `/api/v1/notifications` và đánh dấu đọc theo OpenAPI. Chưa có FCM; không giả định push background đã được triển khai. Đọc thông báo no-show có ý nghĩa nghiệp vụ mở cửa sổ phản ánh.
 
