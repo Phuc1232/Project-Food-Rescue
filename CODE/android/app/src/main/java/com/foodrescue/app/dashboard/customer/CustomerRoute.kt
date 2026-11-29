@@ -64,6 +64,7 @@ internal fun CustomerRoute(
     invitations: StaffInvitationsViewModel? = null,
     /** Called after an invitation was accepted so the session can pick up the new staff role. */
     onInvitationAccepted: suspend () -> Unit = {},
+    onChangePassword: (() -> Unit)? = null,
 ) {
     var navigation by rememberSaveable(stateSaver = NavigationSaver) { mutableStateOf(CustomerNavigation()) }
     var modal by rememberSaveable { mutableStateOf<String?>(null) }
@@ -255,7 +256,8 @@ internal fun CustomerRoute(
                     else -> CustomerProfileScreen(profile, { open("profile") }, { navigation = navigation.selectTab(2) }, { open("complaints") }, {
                         onLogout()
                     }, onPartner, isPartner, onStaff, notificationBadge = notifications?.state?.badge,
-                        onNotifications = if (notifications?.state?.available == true) ({ open("notifications") }) else null) {
+                        onNotifications = if (notifications?.state?.available == true) ({ open("notifications") }) else null,
+                        onChangePassword = onChangePassword, extra = {
                         if (invitations != null) {
                             LaunchedEffect(invitations) { invitations.refresh() }
                             val invited = invitations.state
@@ -266,7 +268,7 @@ internal fun CustomerRoute(
                                     confirmButton = { TextButton(invitations::consumeNotice) { Text("Đã hiểu") } })
                             }
                         }
-                    }
+                    })
                 }
             }
         }

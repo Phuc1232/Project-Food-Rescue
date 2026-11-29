@@ -22,7 +22,8 @@ import com.foodrescue.app.feature.surprisebox.domain.*
 @Composable
 internal fun StoreSupervisionDetailScreen(state: StoreSupervisionState, onBack: () -> Unit,
     onSection: (SupervisionSection) -> Unit, onDecide: (StoreRestrictionAction, String?) -> Unit,
-    onBox: (String) -> Unit, onMenu: (String) -> Unit, onRefresh: () -> Unit, modifier: Modifier = Modifier) {
+    onBox: (String) -> Unit, onMenu: (String) -> Unit, onRefresh: () -> Unit, modifier: Modifier = Modifier,
+    onAuditFilter: (AuditFilter) -> Unit = {}, onAuditReload: () -> Unit = {}) {
     val detail = state.detail
     var assetId by rememberSaveable(state.selectedKey) { mutableStateOf<String?>(null) }
     Scaffold(modifier, containerColor = MaterialTheme.colorScheme.background, topBar = {
@@ -72,7 +73,15 @@ internal fun StoreSupervisionDetailScreen(state: StoreSupervisionState, onBack: 
                         SupervisionSection.MENU -> {
                             item { Text("${detail.menu.items.size} món · Giá niêm yết hiện tại", style = MaterialTheme.typography.titleSmall) }
                             if (detail.menu.items.isEmpty()) item { Text("Cửa hàng chưa cập nhật menu.") }
-                            items(detail.menu.items, key = { "menu:${it.id}" }) { item -> MenuItemCard(item, { onMenu(item.id) }) }
+                            val mismatched = detail.priceAudits.values.count { it.mismatch }
+                            if (mismatched > 0) item { StoreErrorMessage("$mismatched món có giá trong hộp đã đóng gói khác giá niêm yết hiện tại. Mở món để đối chiếu.") }
+                            items(detail.menu.items, key = { "menu:${it.id}" }) { item ->
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    MenuItemCard(item, { onMenu(item.id) })
+                                    if (detail.priceAudits[item.id]?.mismatch == true) Text("Lệch giá với hộp đã đóng gói",
+                                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
+                                }
+                            }
                             item { StoreSectionTitle("Bảng giá và tài liệu tham chiếu") }
                             if (detail.menu.documents.isEmpty()) item { Text("Chưa có tài liệu tham chiếu.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             items(detail.menu.documents, key = { "document:${it.id}" }) { asset ->
@@ -94,7 +103,19 @@ internal fun StoreSupervisionDetailScreen(state: StoreSupervisionState, onBack: 
                                     FoodRescueIcon.BAG, { onBox(box.id) })
                             }
                         }
-                        SupervisionSection.HISTORY -> {
+                        SupervisionSection.HISTORY -> if (state.supportsAudit) {
+                            item { AuditFilters(state.auditFilter, onAuditFilter) }
+                            if (state.auditLoading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                            state.auditError?.let { item { StoreErrorMessage(it); TextButton(onAuditReload) { Text("Thử lại") } } }
+                            val entries = state.audit.orEmpty()
+                            if (!state.auditLoading && state.audit != null && entries.isEmpty()) item { Text("Không có hoạt động phù hợp bộ lọc.") }
+                            items(entries, key = { "audit:${it.id}" }) { entry -> FoodRescueCard {
+                                Text(reviewDate(entry.atMillis), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+                                Text(auditActionLabel(entry.action), style = MaterialTheme.typography.titleSmall)
+                                Text("${entry.actorName} · ${auditRoleLabel(entry.actorRole)} · ${AuditObject.entries.firstOrNull { it.entityType == entry.entityType }?.label ?: entry.entityType}",
+                                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            } }
+                        } else {
                             item { Text("Lịch sử vận hành", style = MaterialTheme.typography.titleMedium)
                                 Text("Menu hiển thị lần cập nhật gần nhất của từng món. Phiếu đóng gói và quyết định xử lý giữ nguyên lịch sử.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
                             if (detail.activity.isEmpty()) item { Text("Chưa có hoạt động được ghi nhận.") }
@@ -141,4 +162,33 @@ internal val BoxCondition.supervisionLabel get() = when (this) {
     BoxCondition.REJECTED -> "Không đạt"
     BoxCondition.EXPIRED -> "Hết hạn"
     BoxCondition.DELIVERED -> "Đã bàn giao"
+}
+
+@Composable
+private fun AuditFilters(filter: AuditFilter, onChange: (AuditFilter) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Lịch sử hoạt động", style = MaterialTheme.typography.titleMedium)
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AuditPeriod.entries.forEach { FilterChip(filter.period == it, { onChange(filter.copy(period = it)) }, label = { Text(it.label) }) }
+        }
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AuditObject.entries.forEach { FilterChip(filter.target == it, { onChange(filter.copy(target = it)) }, label = { Text(it.label) }) }
+        }
+        OutlinedTextField(filter.actor, { onChange(filter.copy(actor = it)) }, Modifier.fillMaxWidth(), singleLine = true,
+            label = { Text("Người thực hiện (tên hoặc email)") })
+    }
+}
+
+private val AUDIT_ACTIONS = mapOf(
+    "MENU_ITEM_CREATED" to "Thêm món", "MENU_ITEM_UPDATED" to "Cập nhật món", "MENU_PRICE_CHANGED" to "Đổi giá niêm yết",
+    "PRICE_DOCUMENT_UPLOADED" to "Gửi tài liệu giá", "BOX_PACKED" to "Đóng gói hộp", "BOX_UNFIT" to "Hộp không đạt",
+    "ADMIN_BOX_BLOCK" to "Quản trị viên ngừng bán hộp", "ADMIN_BATCH_BLOCK" to "Quản trị viên chặn đợt bán",
+    "SALE_BATCH_BLOCKED" to "Đợt bán bị chặn", "PICKUP_COMPLETED" to "Bàn giao hoàn tất", "NO_SHOW_CONFIRMED" to "Xác nhận khách không đến",
+    "STORE_SUSPENDED" to "Cửa hàng bị tạm khóa", "STORE_REACTIVATED" to "Cửa hàng được mở lại",
+    "STORE_CHANGE_APPROVED" to "Duyệt đổi thông tin", "STORE_CHANGE_REJECTED" to "Từ chối đổi thông tin",
+    "PAYOUT_ACCOUNT_VERIFIED" to "Xác minh tài khoản nhận tiền", "COMPLAINT_CLOSED" to "Đóng khiếu nại",
+)
+private fun auditActionLabel(action: String) = AUDIT_ACTIONS[action] ?: action.lowercase().replace('_', ' ').replaceFirstChar { it.uppercase() }
+private fun auditRoleLabel(role: String) = when (role) {
+    "ADMIN" -> "Quản trị viên"; "OWNER" -> "Chủ cửa hàng"; "STAFF" -> "Nhân viên"; "CUSTOMER" -> "Khách hàng"; "SYSTEM" -> "Hệ thống"; else -> role
 }

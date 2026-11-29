@@ -28,7 +28,7 @@ import com.foodrescue.app.feature.notification.domain.NotificationTarget
 
 @Composable
 internal fun OwnerRoute(email: String, vm: StoreManagementViewModel, onCustomer: () -> Unit, onLogout: () -> Unit,
-    locationSource: LocationSource,
+    locationSource: LocationSource, onChangePassword: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     menuContent: @Composable (String, () -> Unit) -> Unit = { _, _ -> },
     boxesContent: @Composable (String, () -> Unit, () -> Unit) -> Unit = { _, _, _ -> },
@@ -164,7 +164,8 @@ internal fun OwnerRoute(email: String, vm: StoreManagementViewModel, onCustomer:
                             OwnerTab.OVERVIEW -> OwnerOverviewScreen(store, summary, { page = OwnerPage.PROFILE },
                                 { tab = OwnerTab.BOXES }, { tab = OwnerTab.ORDERS }, payout, banks = state.banks)
                             OwnerTab.STORE -> OwnerStoreHubScreen(store, email, { page = OwnerPage.PROFILE }, { page = OwnerPage.REVIEW },
-                                payout, { page = OwnerPage.STAFF }, onCustomer, onLogout, onMenu = { page = OwnerPage.MENU })
+                                payout, { page = OwnerPage.STAFF }, onCustomer, onLogout, onMenu = { page = OwnerPage.MENU },
+                                onChangePassword = onChangePassword)
                             OwnerTab.BOXES -> boxesContent(store.profile.name, { tab = OwnerTab.OVERVIEW }, { page = OwnerPage.MENU })
                             OwnerTab.ORDERS -> ordersContent(store.profile.name)
                             OwnerTab.REVENUE -> revenueContent(store.profile.name, payout)

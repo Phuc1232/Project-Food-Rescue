@@ -24,8 +24,14 @@ internal interface ComplaintReviewRepository {
     suspend fun load(): List<ComplaintReviewCase>
     suspend fun review(expected: ComplaintReviewCase, action: ComplaintReviewAction,
         note: String, refundAmount: Long): ComplaintReviewCase
+    /** UC-65 step 7: close a decided complaint once every refund it ordered is fulfilled (server only). */
+    suspend fun close(expected: ComplaintReviewCase): ComplaintReviewCase = throw UnsupportedOperationException()
 }
 internal class StaleComplaintReview : IllegalStateException()
+/** The decision ordered refunds that are not completed yet: the case stays open. */
+internal class ComplaintRefundPending : IllegalStateException()
+/** Server facts allow closing: decided, not closed yet. */
+internal val ComplaintReviewCase.canClose: Boolean get() = complaint.server?.status == "DECIDED"
 internal class ChangedComplaintOrder : IllegalStateException()
 internal const val MIN_REVIEW_RESPONSE = 20
 internal const val MAX_REVIEW_RESPONSE = 2000

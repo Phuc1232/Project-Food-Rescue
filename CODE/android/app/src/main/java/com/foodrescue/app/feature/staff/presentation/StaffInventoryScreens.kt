@@ -145,7 +145,8 @@ internal fun PackedBoxDetailScreen(box: PackedBox, now: Long, onBack: () -> Unit
 }
 
 @Composable
-internal fun StaffAccountScreen(state: StaffPackingUiState, onCustomer: () -> Unit, onLogout: () -> Unit, modifier: Modifier = Modifier) {
+internal fun StaffAccountScreen(state: StaffPackingUiState, onCustomer: () -> Unit, onLogout: () -> Unit, modifier: Modifier = Modifier,
+    onChangePassword: (() -> Unit)? = null) {
     val access = state.workspace.access ?: return
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         Text("Tài khoản", style = MaterialTheme.typography.headlineMedium)
@@ -158,6 +159,7 @@ internal fun StaffAccountScreen(state: StaffPackingUiState, onCustomer: () -> Un
         }
         FoodRescueCard { Text("Quyền được phân công", style = MaterialTheme.typography.titleMedium); EmployeePermissionSummary(access.permissions) }
         OutlinedButton(onCustomer, Modifier.fillMaxWidth().heightIn(min = 52.dp)) { Text("Khám phá với tư cách khách hàng") }
+        if (onChangePassword != null) TextButton(onChangePassword, Modifier.fillMaxWidth()) { Text("Đổi mật khẩu") }
         TextButton(onLogout, Modifier.fillMaxWidth()) { Text("Đăng xuất", color = MaterialTheme.colorScheme.error) }
     }
 }

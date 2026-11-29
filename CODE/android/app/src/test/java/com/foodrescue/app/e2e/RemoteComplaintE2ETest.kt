@@ -44,6 +44,8 @@ class RemoteComplaintE2ETest {
         val decided = reviews.review(reviews.load().single { it.complaint.id == sent.id }, ComplaintReviewAction.REFUND_REQUESTED,
             "Đã kiểm tra bằng chứng, hoàn một phần do chất lượng thực phẩm.", 12000)
         assertEquals("PARTIAL", decided.complaint.server!!.outcome); assertEquals(12000L, decided.complaint.server!!.approvedRefundAmount)
+        // UC-65 step 7: the case cannot be closed while its refund is not fulfilled.
+        assertTrue(runCatching { reviews.close(reviews.load().single { it.complaint.id == sent.id }) }.exceptionOrNull() is ComplaintRefundPending)
         val refunds = RemoteAdminRefundRepository(admin.http.create(), E2e.PdfUploader(admin.http.create()))
         val approved = refunds.decide(refunds.load().single { it.orderId == order }, true, "Duyệt hoàn tiền theo kết quả khiếu nại")
         refunds.confirmTransfer(approved, RefundTransfer("E2E-COMPLAINT-${UUID.randomUUID()}", System.currentTimeMillis() - 1000,
@@ -52,5 +54,9 @@ class RemoteComplaintE2ETest {
         assertEquals(ComplaintStatus.RESOLVED, result.status)
         assertEquals(12000L, result.server!!.approvedRefundAmount); assertEquals(12000L, result.server!!.refundedAmount)
         assertTrue(result.response!!.contains("hoàn một phần"))
+        // The server closes the case itself once the last refund is fulfilled; a manual close is then stale.
+        val closed = reviews.load().single { it.complaint.id == sent.id }
+        assertEquals("CLOSED", closed.complaint.server!!.status); assertFalse(closed.canClose)
+        assertTrue(runCatching { reviews.close(closed) }.exceptionOrNull() is StaleComplaintReview)
     }
 }

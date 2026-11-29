@@ -22,7 +22,7 @@ import com.foodrescue.app.feature.notification.presentation.component.Notificati
 @Composable
 internal fun StaffRoute(vm: StaffPackingViewModel, handover: StaffHandoverViewModel, condition: StaffBoxConditionViewModel,
     noShow: StaffNoShowViewModel, onCustomer: () -> Unit, onLogout: () -> Unit, modifier: Modifier = Modifier,
-    notifications: NotificationsViewModel? = null) {
+    notifications: NotificationsViewModel? = null, onChangePassword: (() -> Unit)? = null) {
     val state = vm.state
     var showNotes by rememberSaveable { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current
@@ -56,7 +56,7 @@ internal fun StaffRoute(vm: StaffPackingViewModel, handover: StaffHandoverViewMo
             when (state.page) {
                 StaffPage.MENU -> StaffMenuScreen(state, vm::search, contentModifier)
                 StaffPage.BOXES -> StaffBoxesScreen(state, vm::search, vm::openBox, vm::filterBoxes, contentModifier)
-                StaffPage.ACCOUNT -> StaffAccountScreen(state, onCustomer, onLogout, contentModifier)
+                StaffPage.ACCOUNT -> StaffAccountScreen(state, onCustomer, onLogout, contentModifier, onChangePassword)
                 StaffPage.HANDOVER -> StaffHandoverRoute(handover, contentModifier, noShow::open)
                 else -> StaffDashboardScreen(state, vm::begin, vm::resume, vm::openBox, { vm.navigate(StaffPage.HANDOVER) }, contentModifier)
             }

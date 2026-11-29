@@ -62,7 +62,7 @@ internal val SettlementAction.label: String get() = when (this) {
 }
 internal val SettlementIssue.message: String get() = when (this) {
     SettlementIssue.STORE -> "Cửa hàng chưa được duyệt."
-    SettlementIssue.BANK -> "Cần tài khoản ngân hàng đầy đủ trước khi chi trả."
+    SettlementIssue.BANK -> "Cần tài khoản nhận tiền đã được xác minh trước khi chi trả."
     SettlementIssue.ORDER_CHANGED -> "Có đơn đang khiếu nại, hoàn tiền hoặc đã thay đổi. Hủy kỳ chưa chi để lập lại số tiền chính xác."
     SettlementIssue.ADJUSTMENT -> "Còn khoản hoàn của kỳ đã chi cần bù trừ. Xác nhận kỳ có khoản điều chỉnh trước khi chi trả."
     SettlementIssue.AMOUNT -> "Doanh thu chưa đủ bù trừ khoản hoàn từ kỳ trước."

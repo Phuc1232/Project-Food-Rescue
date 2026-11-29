@@ -11,11 +11,13 @@ import com.foodrescue.app.core.util.money
 import com.foodrescue.app.feature.menu.domain.MenuItem
 import com.foodrescue.app.feature.menu.presentation.component.*
 import com.foodrescue.app.feature.store.domain.StoreSupervisionDetail
+import com.foodrescue.app.feature.store.domain.validRestrictionNote
 import com.foodrescue.app.feature.store.presentation.component.*
 import com.foodrescue.app.feature.surprisebox.domain.*
 
 @Composable
-internal fun SupervisedMenuItemScreen(item: MenuItem, onBack: () -> Unit, modifier: Modifier = Modifier) {
+internal fun SupervisedMenuItemScreen(item: MenuItem, onBack: () -> Unit, modifier: Modifier = Modifier,
+    audit: com.foodrescue.app.feature.store.domain.MenuPriceAudit? = null) {
     var preview by rememberSaveable(item.id) { mutableStateOf(false) }
     FoodRescuePage("Đối chiếu menu", onBack, modifier) {
         Text(item.name, style = MaterialTheme.typography.headlineMedium)
@@ -31,14 +33,48 @@ internal fun SupervisedMenuItemScreen(item: MenuItem, onBack: () -> Unit, modifi
             StoreValue("Mô tả", item.description)
             StoreValue("Cập nhật gần nhất", reviewDate(item.updatedAtMillis))
         }
+        if (audit != null) {
+            FoodRescueCard {
+                StoreSectionTitle("Lịch sử giá niêm yết")
+                if (audit.history.isEmpty()) Text("Chưa đổi giá kể từ khi tạo món.", style = MaterialTheme.typography.bodyMedium)
+                audit.history.forEach { change ->
+                    Text("${money(change.previous)} → ${money(change.next)}", style = MaterialTheme.typography.titleSmall)
+                    Text("${reviewDate(change.atMillis)} · ${change.by}", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (change.reason.isNotBlank()) Text("Lý do: ${change.reason}", style = MaterialTheme.typography.bodySmall)
+                    HorizontalDivider()
+                }
+            }
+            FoodRescueCard {
+                StoreSectionTitle("Giá đã lưu trong hộp đã đóng gói")
+                if (audit.packed.isEmpty()) Text("Món chưa được đóng vào hộp nào.", style = MaterialTheme.typography.bodyMedium)
+                audit.packed.forEach { price ->
+                    Text("${money(price.unitPrice)} · ${price.boxCount} hộp · ${price.quantity} phần", style = MaterialTheme.typography.titleSmall)
+                    Text("Đóng gói gần nhất ${reviewDate(price.lastPackedAtMillis)}", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (price.differsFromListed) Text("Khác giá niêm yết hiện tại ${if (price.delta > 0) "+" else ""}${money(price.delta)}",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    HorizontalDivider()
+                }
+            }
+        }
     }
     if (preview) item.photo?.let { MenuAssetPreview(it, { preview = false }) }
 }
 
 @Composable
 internal fun SupervisedPackedBoxScreen(box: PackedBox, detail: StoreSupervisionDetail, onBack: () -> Unit,
-    modifier: Modifier = Modifier) {
+    modifier: Modifier = Modifier, busy: Boolean = false, error: String? = null, onBlock: ((String) -> Unit)? = null) {
+    var reason by rememberSaveable(box.id) { mutableStateOf("") }
+    var confirm by rememberSaveable(box.id) { mutableStateOf(false) }
+    val blockable = box.conditionAt(detail.loadedAt).let { it == BoxCondition.READY || it == BoxCondition.RECHECK_REQUIRED }
+    if (confirm && onBlock != null) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("Ngừng bán hộp ${box.code}?") },
+        text = { Text("Hộp sẽ không được bán hoặc bàn giao nữa. Đơn đang giữ hay đã thanh toán hộp này sẽ được hệ thống hủy và hoàn tiền nếu không còn hộp thay thế.") },
+        confirmButton = { TextButton({ confirm = false; onBlock(reason) }) { Text("Ngừng bán") } },
+        dismissButton = { TextButton({ confirm = false }) { Text("Quay lại") } })
     FoodRescuePage(box.code, onBack, modifier) {
+        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        StoreErrorMessage(error)
         Text(box.templateName, style = MaterialTheme.typography.headlineSmall)
         Text(box.conditionAt(detail.loadedAt).supervisionLabel, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
         FoodRescueCard {
@@ -69,6 +105,12 @@ internal fun SupervisedPackedBoxScreen(box: PackedBox, detail: StoreSupervisionD
             StoreValue("Thông tin dị ứng", box.allergens)
             box.handover?.let { StoreValue("Đã bàn giao cho đơn", it.reference); StoreValue("Thời điểm bàn giao", reviewDate(it.atMillis)) }
             box.noShow?.let { StoreValue("Đơn khách không đến nhận", it.reference) }
+        }
+        if (onBlock != null && blockable) FoodRescueCard {
+            StoreSectionTitle("Ngừng bán hộp vi phạm")
+            OutlinedTextField(reason, { reason = it.take(500) }, Modifier.fillMaxWidth(), enabled = !busy, minLines = 2,
+                label = { Text("Căn cứ ngừng bán (10–500 ký tự)") })
+            OutlinedButton({ confirm = true }, Modifier.fillMaxWidth(), enabled = !busy && validRestrictionNote(reason)) { Text("Ngừng bán hộp này") }
         }
         if (box.inspections.isNotEmpty()) FoodRescueCard {
             StoreSectionTitle("Lịch sử kiểm tra")

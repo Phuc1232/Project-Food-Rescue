@@ -31,7 +31,7 @@ internal fun CustomerProfileScreen(profile: CustomerProfile, onEdit: () -> Unit,
     onLogout: () -> Unit, onPartner: () -> Unit = {}, isPartner: Boolean = false, onStaff: (() -> Unit)? = null,
     notificationBadge: String? = null, onNotifications: (() -> Unit)? = null,
     /** Extra account cards (e.g. staff invitations) shown under the profile card. */
-    extra: @Composable ColumnScope.() -> Unit = {}) {
+    extra: @Composable ColumnScope.() -> Unit = {}, onChangePassword: (() -> Unit)? = null) {
     var confirm by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
         Text("Tài khoản", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
@@ -48,6 +48,7 @@ internal fun CustomerProfileScreen(profile: CustomerProfile, onEdit: () -> Unit,
             Text(profile.email, style = MaterialTheme.typography.bodyMedium)
             Text(profile.phone.ifBlank { "Chưa thêm số điện thoại" }, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedButton(onClick = onEdit, modifier = Modifier.fillMaxWidth()) { Text("Chỉnh sửa thông tin") }
+            if (onChangePassword != null) TextButton(onClick = onChangePassword, modifier = Modifier.fillMaxWidth()) { Text("Đổi mật khẩu") }
         }
         extra()
         if (onNotifications != null) FoodRescueCard {

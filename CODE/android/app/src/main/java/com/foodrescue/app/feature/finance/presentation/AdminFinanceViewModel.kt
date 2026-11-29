@@ -83,6 +83,17 @@ internal class AdminFinanceViewModel(private val saved: SavedStateHandle,
         if (!form.valid) { state = state.copy(draft = form.copy(attempted = true)); return }
         draft(checkNotNull(form.storeId), checkNotNull(form.window), "Đã lập bảng đối soát")
     }
+    /** UC-42/UC-82: verify the store's current payout account version so payouts can be recorded. */
+    fun verifyAccount(note: String) {
+        val item = state.selected ?: return
+        if (state.busy || item.unverifiedAccount == null) return
+        run {
+            val updated = repository.verifyPayoutAccount(item, note); currentCoroutineContext().ensureActive()
+            val others = state.snapshot?.settlements.orEmpty().filterNot { it.key == updated.key }
+            state = state.copy(notice = "Đã xác minh tài khoản nhận tiền. Có thể ghi nhận chi trả.",
+                snapshot = (state.snapshot ?: AdminFinanceSnapshot()).copy(settlements = others + updated))
+        }
+    }
     /** Re-snapshot a DRAFT after the ledger changed (complaint closed, refund done…), then review it again. */
     fun rebuild() {
         val item = state.selected ?: return

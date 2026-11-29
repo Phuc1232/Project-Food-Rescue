@@ -21,6 +21,29 @@ internal class StoreSupervisionViewModel(private val saved: SavedStateHandle,
         section = SupervisionSection.entries.find { it.name == saved.get<String>("supervision.section") } ?: SupervisionSection.OVERVIEW))
         private set
     private var work: Job? = null
+    private var auditWork: Job? = null
+    init { state = state.copy(supportsAudit = repository.supportsAuditLog) }
+
+    /** UC-76: reloads the audit log of the open store for the current filter (only when the history tab is shown). */
+    fun loadAudit() {
+        val key = state.selectedKey ?: return
+        if (!state.supportsAudit) return
+        auditWork?.cancel()
+        state = state.copy(auditLoading = true, auditError = null)
+        val filter = state.auditFilter
+        auditWork = viewModelScope.launch {
+            try {
+                val entries = repository.history(key, filter, System.currentTimeMillis())
+                ensureActive(); state = state.copy(audit = entries, auditLoading = false)
+            } catch (cancelled: CancellationException) { throw cancelled
+            } catch (_: Exception) { state = state.copy(auditLoading = false, auditError = "Chưa tải được lịch sử hoạt động.") }
+        }
+    }
+    fun auditFilter(value: AuditFilter) {
+        val actorOnly = value.copy(actor = state.auditFilter.actor) == state.auditFilter
+        state = state.copy(auditFilter = value.copy(actor = value.actor.take(80)))
+        if (!actorOnly) loadAudit()
+    }
 
     fun refresh() {
         if (state.busy || state.draft != null) return
@@ -39,10 +62,15 @@ internal class StoreSupervisionViewModel(private val saved: SavedStateHandle,
     }
     fun search(value: String) { state = state.copy(query = value.take(150)); saved["supervision.query"] = state.query }
     fun filter(value: SupervisionFilter) { state = state.copy(filter = value); saved["supervision.filter"] = value.name }
-    fun section(value: SupervisionSection) { state = state.copy(section = value); saved["supervision.section"] = value.name }
+    fun section(value: SupervisionSection) {
+        state = state.copy(section = value); saved["supervision.section"] = value.name
+        if (value == SupervisionSection.HISTORY && state.audit == null) loadAudit()
+    }
     fun open(key: String) {
         if (state.busy) return
-        state = state.copy(selectedKey = key, detail = null, boxId = null, menuId = null, section = SupervisionSection.OVERVIEW)
+        auditWork?.cancel()
+        state = state.copy(selectedKey = key, detail = null, boxId = null, menuId = null, section = SupervisionSection.OVERVIEW,
+            audit = null, auditFilter = AuditFilter(), auditError = null, auditLoading = false)
         saved["supervision.selected"] = key; saved["supervision.section"] = state.section.name
         refresh()
     }
@@ -91,6 +119,26 @@ internal class StoreSupervisionViewModel(private val saved: SavedStateHandle,
                     error = "Dữ liệu đã thay đổi. Tải lại và kiểm tra trước khi ra quyết định mới.")
             } catch (_: Exception) {
                 state = state.copy(confirming = false, error = "Chưa lưu được quyết định. Lý do của bạn vẫn được giữ lại.")
+            } finally { state = state.copy(busy = false) }
+        }
+    }
+    /** UC-78: stop selling the open box; the same box + reason reuses one idempotency key. */
+    fun blockBox(reason: String) {
+        val key = state.selectedKey ?: return
+        val boxId = state.boxId ?: return
+        if (state.busy || !validRestrictionNote(reason)) return
+        state = state.copy(busy = true, error = null)
+        work = viewModelScope.launch {
+            try {
+                val detail = repository.blockBox(key, boxId, reason.trim(),
+                    java.util.UUID.nameUUIDFromBytes("box-block:$boxId:${reason.trim()}".toByteArray()).toString())
+                ensureActive()
+                state = state.copy(detail = detail, notice = "Đã ngừng bán hộp. Đơn liên quan được xử lý hủy/hoàn theo quy định.")
+            } catch (cancelled: CancellationException) { throw cancelled
+            } catch (_: StaleStoreSupervision) {
+                state = state.copy(error = "Hộp đã thay đổi trạng thái (đã bàn giao hoặc đã bị chặn). Tải lại để kiểm tra.")
+            } catch (_: Exception) {
+                state = state.copy(error = "Chưa ngừng bán được hộp. Vui lòng thử lại.")
             } finally { state = state.copy(busy = false) }
         }
     }

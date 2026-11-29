@@ -98,6 +98,27 @@ internal class AdminComplaintsViewModel(private val saved: SavedStateHandle,
             } finally { if (owner == generation) state = state.copy(busy = false) }
         }
     }
+    /** UC-65 step 7: closes the selected decided complaint (refunds must be fulfilled first). */
+    fun close() {
+        val row = state.selected ?: return
+        if (state.busy || !row.canClose) return
+        val owner = generation
+        state = state.copy(busy = true, error = null)
+        work = viewModelScope.launch {
+            try {
+                val result = repository.close(row)
+                if (owner == generation) state = state.copy(cases = state.cases.map { if (it.key == result.key) result else it },
+                    now = clock(), notice = "Đã đóng hồ sơ khiếu nại")
+            } catch (cancelled: CancellationException) { throw cancelled
+            } catch (_: ComplaintRefundPending) {
+                if (owner == generation) state = state.copy(error = "Còn khoản hoàn tiền chưa hoàn tất. Xác nhận chuyển khoản hoàn ở mục Tài chính trước khi đóng hồ sơ.")
+            } catch (_: StaleComplaintReview) {
+                if (owner == generation) state = state.copy(error = "Khiếu nại đã thay đổi trạng thái. Tải lại để kiểm tra.")
+            } catch (_: Exception) {
+                if (owner == generation) state = state.copy(error = "Chưa đóng được hồ sơ. Vui lòng thử lại.")
+            } finally { if (owner == generation) state = state.copy(busy = false) }
+        }
+    }
     fun consumeNotice() { state = state.copy(notice = null) }
     fun clear() {
         generation++; work?.cancel(); work = null; expected = null
