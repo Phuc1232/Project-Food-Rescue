@@ -24,7 +24,11 @@ import com.foodrescue.app.feature.store.presentation.component.*
 internal fun StoreProfileFormScreen(state: StoreManagementState, email: String, registering: Boolean,
     onEdit: (StoreField, String) -> Unit, onAccept: (Boolean) -> Unit, onNext: () -> Unit,
     onBack: () -> Unit, onSave: () -> Unit, onSaveDraft: () -> Unit, modifier: Modifier = Modifier,
-    onChooseLocation: () -> Unit = {}) {
+    onChooseLocation: () -> Unit = {}, onAttachDocument: (String, String) -> Unit = { _, _ -> }) {
+    var pendingType by remember { mutableStateOf<String?>(null) }
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        val type = pendingType; if (uri != null && type != null) onAttachDocument(type, uri.toString()); pendingType = null
+    }
     val review = registering && state.step == 2
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
@@ -60,6 +64,15 @@ internal fun StoreProfileFormScreen(state: StoreManagementState, email: String, 
         }
         if (review) {
             FoodRescueCard { StoreSectionTitle(state.draft.name); StoreProfileValues(state.draft, email) }
+            if (state.requiresDocuments) FoodRescueCard {
+                StoreSectionTitle("Giấy tờ đính kèm")
+                Text("Ảnh (JPEG/PNG/WebP) hoặc PDF, tối đa 10 MB mỗi tệp.", style = MaterialTheme.typography.bodySmall)
+                requiredStoreDocuments.forEach { (type, label) ->
+                    StoreValue(label, if (type in state.documents) "Đã chọn tệp" else "Chưa chọn")
+                    OutlinedButton(onClick = { pendingType = type; runCatching { picker.launch(arrayOf("image/*", "application/pdf")) } },
+                        enabled = !state.busy, modifier = Modifier.fillMaxWidth()) { Text(if (type in state.documents) "Chọn lại" else "Chọn tệp") }
+                }
+            }
             Row(Modifier.fillMaxWidth().toggleable(state.accepted, enabled = !state.busy, role = Role.Checkbox, onValueChange = onAccept)
                 .padding(vertical = 8.dp), verticalAlignment = Alignment.Top) {
                 Checkbox(state.accepted, null)

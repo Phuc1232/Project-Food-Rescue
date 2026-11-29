@@ -15,8 +15,9 @@ internal class StoreManagementViewModel(
     private val savedState: SavedStateHandle,
     private val repository: OwnerStoreRepository,
     banks: List<PayoutBank> = emptyList(),
+    requiresDocuments: Boolean = false,
 ) : ViewModel() {
-    var state by mutableStateOf(StoreManagementState(banks = banks))
+    var state by mutableStateOf(StoreManagementState(banks = banks, requiresDocuments = requiresDocuments))
         private set
 
     fun load(force: Boolean = false) {
@@ -115,7 +116,13 @@ internal class StoreManagementViewModel(
         state = state.copy(errors = errors, acceptanceError = !state.accepted)
         if (errors.isNotEmpty()) { setStep(if (StoreField.NAME in errors || StoreField.CATEGORY in errors) 0 else 1); return }
         if (!state.accepted) return
-        perform(StoreSaved.APPLICATION) { repository.submit(state.draft) }
+        if (state.requiresDocuments && !state.documents.keys.containsAll(requiredStoreDocuments.keys)) {
+            state = state.copy(error = "Vui lòng đính kèm đủ giấy tờ: " + requiredStoreDocuments.filterKeys { it !in state.documents }.values.joinToString(", ") + "."); return
+        }
+        perform(StoreSaved.APPLICATION) { repository.submit(state.draft, state.documents) }
+    }
+    fun attachDocument(type: String, uri: String) {
+        if (!state.busy && type in requiredStoreDocuments) state = state.copy(documents = state.documents + (type to uri), error = null)
     }
     fun saveProfile() {
         val errors = state.draft.validationErrors()

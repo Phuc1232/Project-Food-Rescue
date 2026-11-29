@@ -59,13 +59,14 @@ internal object StoreOpsMapping {
     }
 
     /** The server has no fixed batch size: a batch sells its eligible packed boxes. Allow packing headroom. */
-    fun SaleBatchDto.toSaleBatch(counts: BoxCountsDto, category: BoxCategory = BoxCategory.MIXED): SaleBatch {
+    fun SaleBatchDto.toSaleBatch(counts: BoxCountsDto, category: BoxCategory = BoxCategory.MIXED, forPacking: Boolean = true): SaleBatch {
         val sold = counts.allocated + counts.delivered
         val ended = control(status) == BatchControl.ENDED
+        val control = if (!forPacking && status == "DRAFT") BatchControl.DRAFT else control(status)
         val quantity = maxOf(1, counts.held + sold, if (ended) 0 else counts.packed + PACKING_HEADROOM)
         return SaleBatch(id, BoxTemplate(templateId, templateName, category, "", safetyWarnings, minimumValue, sellingPrice),
             quantity, 0, parseInstantMillis(orderDeadline), parseInstantMillis(pickupStartsAt), parseInstantMillis(pickupEndsAt),
-            control(status), held = counts.held, sold = sold, packed = counts.packed, eligible = counts.eligible,
+            control, held = counts.held, sold = sold, packed = counts.packed, eligible = counts.eligible,
             handedOver = counts.delivered, rejected = counts.blocked, recheck = counts.awaitingInspection)
     }
 
@@ -114,9 +115,12 @@ internal object StoreOpsMapping {
 }
 
 /** Loads batches (+ counts) and box details of a store. */
-internal suspend fun StoreOpsApi.storeBatches(store: String): List<SaleBatch> = coroutineScope {
+internal suspend fun StoreOpsApi.storeBatches(store: String, forPacking: Boolean = true,
+    categories: Map<String, BoxCategory> = emptyMap()): List<SaleBatch> = coroutineScope {
     with(StoreOpsMapping) {
-        apiCall { batches(store) }.map { batch -> async { batch.toSaleBatch(apiCall { counts(store, batch.id) }) } }.awaitAll()
+        apiCall { batches(store) }.map { batch -> async {
+            batch.toSaleBatch(apiCall { counts(store, batch.id) }, categories[batch.templateId] ?: BoxCategory.MIXED, forPacking)
+        } }.awaitAll()
     }
 }
 

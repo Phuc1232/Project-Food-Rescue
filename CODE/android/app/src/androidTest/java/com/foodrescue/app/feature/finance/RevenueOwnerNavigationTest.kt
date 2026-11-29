@@ -41,7 +41,7 @@ class RevenueOwnerNavigationTest {
     private class MemoryStore(var value: OwnerStore) : OwnerStoreRepository {
         override suspend fun load() = value
         override suspend fun saveDraft(profile: OwnerStoreProfile): OwnerStore = error("Unexpected draft write")
-        override suspend fun submit(profile: OwnerStoreProfile): OwnerStore = error("Unexpected application")
+        override suspend fun submit(profile: OwnerStoreProfile, documents: Map<String, String>): OwnerStore = error("Unexpected application")
         override suspend fun updateProfile(profile: OwnerStoreProfile): OwnerStore = error("Unexpected profile write")
         override suspend fun updatePayout(payout: StorePayoutAccount): OwnerStore {
             value = value.updatePayout(payout, LocalPayoutBanks.all)

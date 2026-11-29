@@ -17,7 +17,12 @@ internal data class StoreManagementState(
     val error: String? = null,
     val saved: StoreSaved? = null,
     val banks: List<PayoutBank> = emptyList(),
+    /** Remote mode: the partner application needs business registration and food safety documents. */
+    val requiresDocuments: Boolean = false,
+    val documents: Map<String, String> = emptyMap(),
 )
+
+internal val requiredStoreDocuments = linkedMapOf("BUSINESS_REGISTRATION" to "Giấy đăng ký kinh doanh", "FOOD_SAFETY" to "Giấy chứng nhận an toàn thực phẩm")
 
 internal val StoreField.label: String get() = when (this) {
     StoreField.NAME -> "Tên cửa hàng"

@@ -37,7 +37,7 @@ class MenuPersistenceTest {
         var status = StoreReviewStatus.APPROVED
         override suspend fun load() = OwnerStore(status = status)
         override suspend fun saveDraft(profile: OwnerStoreProfile): OwnerStore = error("Unused")
-        override suspend fun submit(profile: OwnerStoreProfile): OwnerStore = error("Unused")
+        override suspend fun submit(profile: OwnerStoreProfile, documents: Map<String, String>): OwnerStore = error("Unused")
         override suspend fun updateProfile(profile: OwnerStoreProfile): OwnerStore = error("Unused")
         override suspend fun updatePayout(payout: StorePayoutAccount): OwnerStore = error("Unused")
     }

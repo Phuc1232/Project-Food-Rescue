@@ -106,7 +106,7 @@ internal fun OwnerRoute(email: String, vm: StoreManagementViewModel, onCustomer:
             page == OwnerPage.LOCATION -> StoreLocationPickerRoute(state.draft.location, state.draft.fullAddress, locationSource,
                 back, { vm.selectLocation(it); page = locationReturn })
             registering -> StoreProfileFormScreen(state, email, true, vm::edit, vm::accept, vm::nextStep, back, vm::submit, vm::saveDraft,
-                onChooseLocation = chooseLocation)
+                onChooseLocation = chooseLocation, onAttachDocument = vm::attachDocument)
             !approved || page == OwnerPage.REVIEW -> StoreReviewScreen(store, email, back, { vm.beginProfileEdit(); page = OwnerPage.REGISTER })
             page == OwnerPage.PROFILE -> OwnerStoreProfileScreen(store, email, back, { vm.beginProfileEdit(); page = OwnerPage.EDIT_PROFILE })
             page == OwnerPage.EDIT_PROFILE -> StoreProfileFormScreen(state, email, false, vm::edit, vm::accept, vm::nextStep, back, vm::saveProfile, vm::saveDraft,

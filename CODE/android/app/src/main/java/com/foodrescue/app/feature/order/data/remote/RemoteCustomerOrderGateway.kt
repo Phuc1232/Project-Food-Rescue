@@ -56,7 +56,7 @@ internal class RemoteCustomerOrderGateway(
     private suspend fun <T> optional(block: suspend () -> T): T? = try { apiCall { block() } }
         catch (failure: Exception) { if (failure.apiErrorOrNull() is ApiError.NotFound) null else throw failure }
 
-    private fun map(view: OrderViewDto, payment: PaymentRequestDto?, money: OrderMoneyDto?, pickup: PickupCodeDto?): BoxReservation {
+    internal fun map(view: OrderViewDto, payment: PaymentRequestDto?, money: OrderMoneyDto?, pickup: PickupCodeDto?): BoxReservation {
         val start = parseInstantMillis(view.pickupStartsAt)
         val end = maxOf(parseInstantMillis(view.pickupEndsAt), start + 1)
         var created = parseInstantMillis(view.acceptedAt).coerceAtMost(start - 2)

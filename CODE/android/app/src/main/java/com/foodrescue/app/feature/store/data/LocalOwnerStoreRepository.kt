@@ -23,7 +23,7 @@ internal class LocalOwnerStoreRepository(
         check(status == StoreReviewStatus.DRAFT || status == StoreReviewStatus.CHANGES_REQUIRED)
         copy(profile = profile)
     }
-    override suspend fun submit(profile: OwnerStoreProfile): OwnerStore = change {
+    override suspend fun submit(profile: OwnerStoreProfile, documents: Map<String, String>): OwnerStore = change {
         val submitted = submit(profile, System.currentTimeMillis())
         if (autoApproveSubmittedApplications) submitted.copy(status = StoreReviewStatus.APPROVED) else submitted
     }

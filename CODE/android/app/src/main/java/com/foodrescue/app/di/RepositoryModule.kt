@@ -59,6 +59,9 @@ object RepositoryModule {
     /** Server session of the signed-in account (set by AppNavHost in remote mode); store adapters read it. */
     @Volatile internal var remoteSession: com.foodrescue.app.feature.auth.domain.AccountSession? = null
     private val storeOps by lazy { NetworkModule.api<com.foodrescue.app.feature.staff.data.remote.StoreOpsApi>() }
+    private val ownerApi by lazy { NetworkModule.api<com.foodrescue.app.feature.store.data.remote.OwnerApi>() }
+    private val ownerContext by lazy { com.foodrescue.app.feature.store.data.remote.OwnerContext(ownerApi) { remoteSession } }
+    private fun uploader(context: Context) = com.foodrescue.app.core.network.FileUploader(context, NetworkModule.api())
     private val staffContext by lazy { com.foodrescue.app.feature.staff.data.remote.RemoteStoreContext(storeOps) { remoteSession } }
 
     internal val authViewModelFactory = viewModelFactory {
@@ -160,11 +163,13 @@ object RepositoryModule {
         AndroidLocationSource(context.applicationContext)
 
     internal fun isStoreOwner(context: Context, email: String): Boolean =
-        LocalOwnerStoreRepository(context, email).hasApplication()
+        if (NetworkModule.useRemoteApi) remoteSession?.ownedStore != null else LocalOwnerStoreRepository(context, email).hasApplication()
 
     internal fun storeViewModelFactory(email: String) = viewModelFactory {
         initializer {
             val context = checkNotNull(this[APPLICATION_KEY])
+            if (NetworkModule.useRemoteApi) return@initializer StoreManagementViewModel(createSavedStateHandle(), com.foodrescue.app.feature.store.data.remote.RemoteOwnerStoreRepository(ownerApi, ownerContext, uploader(context),
+                LocalOwnerStoreRepository(context, email)), LocalPayoutBanks.all, requiresDocuments = true)
             StoreManagementViewModel(createSavedStateHandle(), LocalOwnerStoreRepository(context, email,
                 autoApproveSubmittedApplications = AUTO_APPROVE_STORE_APPLICATIONS), LocalPayoutBanks.all)
         }
@@ -174,6 +179,8 @@ object RepositoryModule {
         initializer {
             val context = checkNotNull(this[APPLICATION_KEY])
             val assets = LocalMenuAssetStore(context, email)
+            if (NetworkModule.useRemoteApi) return@initializer MenuViewModel(createSavedStateHandle(),
+                com.foodrescue.app.feature.store.data.remote.RemoteMenuRepository(ownerApi, storeOps, ownerContext, uploader(context)), assets)
             MenuViewModel(createSavedStateHandle(),
                 LocalMenuRepository(context, email, LocalOwnerStoreRepository(context, email), assets), assets)
         }
@@ -183,6 +190,8 @@ object RepositoryModule {
         initializer {
             val context = checkNotNull(this[APPLICATION_KEY])
             val owner = LocalOwnerStoreRepository(context, email)
+            if (NetworkModule.useRemoteApi) return@initializer OwnerBoxesViewModel(createSavedStateHandle(), com.foodrescue.app.feature.store.data.remote.RemoteOwnerBoxRepository(ownerApi, storeOps, ownerContext),
+                com.foodrescue.app.feature.store.data.remote.RemoteMenuRepository(ownerApi, storeOps, ownerContext, uploader(context)))
             OwnerBoxesViewModel(createSavedStateHandle(), LocalOwnerBoxRepository(context, email, owner, LocalOrderLedger(context),
                 LocalPublicStoreRepository(context).register(LocalOrderLedger.accountKey(email))),
                 LocalMenuRepository(context, email, owner, LocalMenuAssetStore(context, email)))
@@ -191,6 +200,7 @@ object RepositoryModule {
     internal fun ownerOrdersViewModelFactory(email: String) = viewModelFactory {
         initializer {
             val context = checkNotNull(this[APPLICATION_KEY])
+            if (NetworkModule.useRemoteApi) return@initializer OwnerOrdersViewModel(createSavedStateHandle(), com.foodrescue.app.feature.store.data.remote.RemoteOwnerOrderRepository(ownerApi, ownerContext, remoteOrders))
             val storeId = LocalPublicStoreRepository(context).register(LocalOrderLedger.accountKey(email))
             OwnerOrdersViewModel(createSavedStateHandle(), LocalOwnerOrderRepository(LocalOrderLedger(context),
                 storeId, LocalOwnerStoreRepository(context, email)))
@@ -200,6 +210,7 @@ object RepositoryModule {
     internal fun employeesViewModelFactory(email: String) = viewModelFactory {
         initializer {
             val context = checkNotNull(this[APPLICATION_KEY])
+            if (NetworkModule.useRemoteApi) return@initializer EmployeeViewModel(createSavedStateHandle(), com.foodrescue.app.feature.store.data.remote.RemoteEmployeeRepository(ownerApi, ownerContext))
             val storeId = LocalPublicStoreRepository(context).register(LocalOrderLedger.accountKey(email))
             EmployeeViewModel(createSavedStateHandle(), LocalEmployeeRepository(email, storeId,
                 LocalOwnerStoreRepository(context, email), LocalEmployeeDirectory(context)))
@@ -208,6 +219,7 @@ object RepositoryModule {
     internal fun revenueViewModelFactory(email: String) = viewModelFactory {
         initializer {
             val context = checkNotNull(this[APPLICATION_KEY])
+            if (NetworkModule.useRemoteApi) return@initializer RevenueViewModel(createSavedStateHandle(), com.foodrescue.app.feature.store.data.remote.RemoteRevenueRepository(ownerApi, ownerContext))
             val storeId = LocalPublicStoreRepository(context).register(LocalOrderLedger.accountKey(email))
             RevenueViewModel(createSavedStateHandle(), LocalRevenueRepository(storeId,
                 LocalOwnerStoreRepository(context, email), LocalOrderLedger(context), LocalSettlementStore(context),
