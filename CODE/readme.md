@@ -4,8 +4,6 @@ FoodRescue gồm ứng dụng Android Kotlin/Jetpack Compose và API Spring Boot
 
 ## Chạy backend
 
-Các lệnh bên dưới bắt đầu từ thư mục `CODE` của bản clone. Cấu hình JDK 21 và khởi động Docker trước khi chạy backend. Nếu cần các tài khoản khách, nhân viên, chủ cửa hàng và Admin để thử trên điện thoại, làm theo [hướng dẫn dữ liệu demo](backend/dev/seed/README.md).
-
 Yêu cầu JDK 21 và Docker. Trong `backend/`, sao chép `.env.example` thành `.env`, điền cấu hình xác thực theo [hướng dẫn](backend/docs/auth-setup.md), các key ring pickup/payout và mật khẩu database. Không đưa khóa thật vào Git.
 
 ```powershell
@@ -27,27 +25,13 @@ Mở `android/` trong Android Studio, cài SDK theo `android/app/build.gradle.kt
 ```powershell
 cd android
 .\gradlew.bat assembleDebug testDebugUnitTest
+# Điện thoại thật: thay bằng địa chỉ LAN của máy chạy backend
+.\gradlew.bat assembleDebug -PAPI_BASE_URL=http://192.168.1.10:8080/
 # Chế độ demo cục bộ
 .\gradlew.bat assembleDebug -PUSE_REMOTE_API=false
 ```
 
 Emulator mặc định gọi `http://10.0.2.2:8080/`. Cấu trúc mã gồm `app` (điều hướng/phiên), `core` (HTTP, lưu trữ, giao diện), `feature` (nghiệp vụ), `dashboard` (Customer, Owner, Staff, Admin) và `di` (cung cấp repository/viewmodel).
-
-### Điện thoại thật qua ADB
-
-Chế độ này dùng để phát triển trên máy của từng người. Để phát hành APK dùng qua Internet, triển khai backend ở một địa chỉ HTTPS mà các thiết bị truy cập được, rồi đặt `API_BASE_URL` thành URL đó khi build bản release.
-
-Chạy backend trên máy tính ở cổng 8080. Bật USB debugging trên điện thoại và kết nối bằng ADB. Trong `CODE/android`, dùng serial của điện thoại ở dòng có trạng thái `device` để chuyển tiếp cổng và cài APK debug.
-
-```powershell
-adb devices -l
-$serial = '<serial-điện-thoại>'
-adb -s $serial reverse tcp:8080 tcp:8080
-.\gradlew.bat :app:assembleDebug '-PAPI_BASE_URL=http://127.0.0.1:8080/'
-adb -s $serial install -r app/build/outputs/apk/debug/app-debug.apk
-```
-
-Mở FoodRescue trên điện thoại. Nếu kết nối lại thiết bị, kiểm tra chuyển tiếp bằng `adb -s $serial reverse --list`. Để dùng Wi-Fi LAN trực tiếp, đặt `API_BASE_URL` thành địa chỉ máy chạy backend và thêm host đó vào danh sách HTTP của `android/app/src/debug/res/xml/network_security_config.xml` trong bản làm việc của bạn.
 
 ## Kiểm thử
 
@@ -56,15 +40,6 @@ cd backend
 .\gradlew.bat test
 cd ../android
 .\gradlew.bat testDebugUnitTest
-```
-
-Để chạy bộ kiểm thử giao diện trên thiết bị đã chọn ở trên, dùng cùng thư mục `CODE/android` và cùng giá trị `$serial`. Hai APK phải được build từ cùng bản mã nguồn.
-
-```powershell
-.\gradlew.bat :app:assembleDebug :app:assembleDebugAndroidTest '-PAPI_BASE_URL=http://127.0.0.1:8080/'
-adb -s $serial install -r app/build/outputs/apk/debug/app-debug.apk
-adb -s $serial install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-adb -s $serial shell am instrument -w com.example.foodrescue.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
 Backend có unit/contract/workflow tests, các bài tích hợp dùng PostgreSQL Testcontainers và cần Docker. Android có unit tests và các bài `Remote*E2ETest` chạy khi đặt `FOODRESCUE_E2E_BASE_URL` và `FOODRESCUE_E2E_SETUP`; xem [E2eSupport](android/app/src/test/java/com/foodrescue/app/e2e/E2eSupport.kt) để chuẩn bị dữ liệu. Chạy unit test thông thường không thay thế nghiệm thu backend live hay kiểm tra UI trên thiết bị.
