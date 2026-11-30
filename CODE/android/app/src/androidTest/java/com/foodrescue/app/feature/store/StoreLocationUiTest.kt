@@ -17,6 +17,33 @@ import org.junit.Test
 class StoreLocationUiTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun choosingOneOfTwoAddressesCentersThePinOnThatResult() {
+        val ward = "Phường Bến Thành"
+        val street = "12 Lê Lợi"
+        val point = GeoPoint(10.7727654, 106.6981234)
+        val label = "$street, $ward, TP. Hồ Chí Minh"
+        val source = object : com.foodrescue.app.core.common.LocationSource {
+            override fun isEnabled() = false
+            override suspend fun currentPoint(): GeoPoint? = null
+            override suspend fun findAddress(query: String) = listOf(
+                com.foodrescue.app.core.common.AddressMatch(point, label, "12", "Lê Lợi"),
+                com.foodrescue.app.core.common.AddressMatch(GeoPoint(10.7722, 106.6966), "$label (lối phụ)", "12", "Lê Lợi"))
+        }
+        var confirmed: GeoPoint? = null
+        compose.setContent { FoodRescueTheme {
+            StoreLocationPickerRoute(null, "$street, $ward", source, {}, { confirmed = it }, street, ward)
+        } }
+        compose.onNodeWithText(label).performScrollTo().performClick()
+        compose.waitUntil(40_000) {
+            compose.onAllNodes(hasText("Xác nhận vị trí") and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText("Xác nhận vị trí").performClick()
+        compose.runOnIdle {
+            assertEquals(point.latitude, confirmed!!.latitude, 0.00001)
+            assertEquals(point.longitude, confirmed!!.longitude, 0.00001)
+        }
+    }
+
     @Test fun confirmRequiresReadyStationaryMapButNotGpsPermission() {
         var load by mutableStateOf(MapLoadState.LOADING)
         var moving by mutableStateOf(false)
@@ -37,6 +64,36 @@ class StoreLocationUiTest {
         compose.runOnIdle { locating = false }
         compose.onNodeWithText("Xác nhận vị trí").assertIsEnabled().performClick()
         assertEquals(1, confirmed)
+    }
+
+    @Test fun conflictingReverseAddressShowsBothWardsAndRequiresExplicitConfirmation() {
+        val point = GeoPoint(10.774, 106.694)
+        val entered = "12 Lê Lợi, Phường Bến Thành, Quận 1"
+        val estimate = "8 Lê Lợi, Phường Sài Gòn, Quận 1"
+        var editRequested = false
+        var confirmed: GeoPoint? = null
+        val source = object : com.foodrescue.app.core.common.LocationSource {
+            override fun isEnabled() = false
+            override suspend fun currentPoint(): GeoPoint? = null
+            override suspend fun addressAt(point: GeoPoint) =
+                com.foodrescue.app.core.common.AddressMatch(point, estimate, "8", "Lê Lợi")
+        }
+        compose.setContent { FoodRescueTheme {
+            StoreLocationPickerRoute(point, entered, source, {}, { confirmed = it }, "12 Lê Lợi",
+                "Phường Bến Thành", "Quận 1", onEditAddress = { editRequested = true })
+        } }
+        compose.waitUntil(40_000) { compose.onAllNodesWithText(estimate).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(entered).assertExists()
+        compose.onNodeWithText("Bản đồ ghi Phường Sài Gòn. Hồ sơ ghi Phường Bến Thành.").assertExists()
+        compose.onNodeWithText("Sửa địa chỉ").performScrollTo().performClick()
+        assertTrue(editRequested)
+        compose.onNodeWithText("Xác nhận vị trí").performScrollTo().performClick()
+        assertNull(confirmed)
+        compose.onNodeWithText("Ghim đúng cửa hàng").performClick()
+        compose.runOnIdle {
+            assertEquals(point.latitude, confirmed!!.latitude, .00001)
+            assertEquals(point.longitude, confirmed!!.longitude, .00001)
+        }
     }
 
     @Test fun addressChangesInvalidatePinAndSavedFormRestoresThenDiscardsIt() {

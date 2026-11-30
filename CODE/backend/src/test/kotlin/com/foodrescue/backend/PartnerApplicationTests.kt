@@ -101,6 +101,7 @@ class PartnerApplicationTests : AuthTestFixtures() {
             valid + mapOf("storeName" to " ") to "storeName",
             valid + mapOf("address" to "") to "address",
             valid + mapOf("latitude" to 91) to "latitude",
+            valid + mapOf("address" to "12 Lê Lợi, Phường Bến Thành, Quận 3, TP. Hồ Chí Minh") to "legacyDistrict",
             valid + mapOf("longitude" to 106.123456789) to "longitude",
             valid + mapOf("timezone" to "Mars/Olympus") to "timezone",
             valid + mapOf("timezone" to "+07:00") to "timezone",

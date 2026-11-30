@@ -9,5 +9,5 @@ import java.util.UUID
 data class OfferSummary(
     val batchId: UUID, val storeId: UUID, val storeName: String, val boxName: String, val categoryCode: String, val categoryName: String,
     val sellingPrice: BigDecimal, val minimumValue: BigDecimal, val available: Long, val orderDeadline: Instant, val pickupStartsAt: Instant,
-    val pickupEndsAt: Instant, val distanceKm: Double?, val hasCover: Boolean
+    val pickupEndsAt: Instant, val distanceKm: Double?, val hasCover: Boolean, val districtCode: String? = null
 )

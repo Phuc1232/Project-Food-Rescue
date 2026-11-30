@@ -1,0 +1,170 @@
+# TP.HCM | 2025-07-01 (1685/NQ-UBTVQH15). Source: provinces.open-api.vn/api/v2/p/79 and w/{code}/to-legacies/.
+# ward code|ward name|legacy search areas
+25747|Phường Thủ Dầu Một|Thủ Dầu Một
+25750|Phường Phú Lợi|Thủ Dầu Một
+25760|Phường Bình Dương|Tân Uyên;Thủ Dầu Một
+25768|Phường Phú An|Bến Cát;Thủ Dầu Một
+25771|Phường Chánh Hiệp|Thủ Dầu Một
+25777|Xã Dầu Tiếng|Dầu Tiếng
+25780|Xã Minh Thạnh|Dầu Tiếng
+25792|Xã Long Hòa|Dầu Tiếng
+25807|Xã Thanh An|Dầu Tiếng
+25813|Phường Bến Cát|Bàu Bàng;Bến Cát
+25819|Xã Trừ Văn Thố|Bàu Bàng
+25822|Xã Bàu Bàng|Bàu Bàng
+25837|Phường Chánh Phú Hòa|Bàu Bàng;Bến Cát
+25840|Phường Long Nguyên|Bàu Bàng;Bến Cát
+25843|Phường Tây Nam|Bến Cát;Dầu Tiếng
+25846|Phường Thới Hòa|Bến Cát
+25849|Phường Hòa Lợi|Bến Cát
+25858|Xã Phú Giáo|Phú Giáo
+25864|Xã Phước Thành|Phú Giáo
+25867|Xã An Long|Phú Giáo
+25882|Xã Phước Hòa|Phú Giáo
+25888|Phường Tân Uyên|Bắc Tân Uyên;Tân Uyên
+25891|Phường Tân Khánh|Tân Uyên
+25906|Xã Bắc Tân Uyên|Bắc Tân Uyên
+25909|Xã Thường Tân|Bắc Tân Uyên
+25912|Phường Vĩnh Tân|Bắc Tân Uyên;Tân Uyên
+25915|Phường Bình Cơ|Bắc Tân Uyên;Tân Uyên
+25920|Phường Tân Hiệp|Tân Uyên
+25942|Phường Dĩ An|Dĩ An
+25945|Phường Tân Đông Hiệp|Dĩ An;Tân Uyên
+25951|Phường Đông Hòa|Dĩ An
+25966|Phường Lái Thiêu|Thuận An
+25969|Phường Thuận Giao|Thuận An
+25975|Phường An Phú|Thuận An
+25978|Phường Thuận An|Thuận An
+25987|Phường Bình Hòa|Thuận An
+26506|Phường Vũng Tàu|Vũng Tàu
+26526|Phường Tam Thắng|Vũng Tàu
+26536|Phường Rạch Dừa|Vũng Tàu
+26542|Phường Phước Thắng|Vũng Tàu
+26545|Xã Long Sơn|Vũng Tàu
+26560|Phường Bà Rịa|Bà Rịa
+26566|Phường Long Hương|Bà Rịa
+26572|Phường Tam Long|Bà Rịa
+26575|Xã Ngãi Giao|Châu Đức
+26584|Xã Xuân Sơn|Châu Đức
+26590|Xã Bình Giã|Châu Đức
+26596|Xã Châu Đức|Châu Đức
+26608|Xã Kim Long|Châu Đức
+26617|Xã Nghĩa Thành|Châu Đức
+26620|Xã Hồ Tràm|Xuyên Mộc
+26632|Xã Xuyên Mộc|Xuyên Mộc
+26638|Xã Bàu Lâm|Xuyên Mộc
+26641|Xã Hòa Hội|Xuyên Mộc
+26647|Xã Hòa Hiệp|Xuyên Mộc
+26656|Xã Bình Châu|Xuyên Mộc
+26659|Xã Long Điền|Long Đất
+26662|Xã Long Hải|Long Đất
+26680|Xã Đất Đỏ|Long Đất
+26686|Xã Phước Hải|Long Đất
+26704|Phường Phú Mỹ|Phú Mỹ
+26710|Phường Tân Hải|Phú Mỹ
+26713|Phường Tân Phước|Phú Mỹ
+26725|Phường Tân Thành|Phú Mỹ
+26728|Xã Châu Pha|Phú Mỹ
+26732|Đặc khu Côn Đảo|Côn Đảo
+26737|Phường Tân Định|Quận 1
+26740|Phường Sài Gòn|Quận 1
+26743|Phường Bến Thành|Quận 1
+26758|Phường Cầu Ông Lãnh|Quận 1
+26767|Phường An Phú Đông|Quận 12
+26773|Phường Thới An|Quận 12
+26782|Phường Tân Thới Hiệp|Quận 12
+26785|Phường Trung Mỹ Tây|Quận 12
+26791|Phường Đông Hưng Thuận|Quận 12
+26800|Phường Linh Xuân|Thủ Đức
+26803|Phường Tam Bình|Thủ Đức
+26809|Phường Hiệp Bình|Thủ Đức
+26824|Phường Thủ Đức|Thủ Đức
+26833|Phường Long Bình|Thủ Đức
+26842|Phường Tăng Nhơn Phú|Thủ Đức
+26848|Phường Phước Long|Thủ Đức
+26857|Phường Long Phước|Thủ Đức
+26860|Phường Long Trường|Thủ Đức
+26876|Phường An Nhơn|Gò Vấp
+26878|Phường An Hội Đông|Gò Vấp
+26882|Phường An Hội Tây|Gò Vấp
+26884|Phường Gò Vấp|Gò Vấp
+26890|Phường Hạnh Thông|Gò Vấp
+26898|Phường Thông Tây Hội|Gò Vấp
+26905|Phường Bình Lợi Trung|Bình Thạnh
+26911|Phường Bình Quới|Bình Thạnh
+26929|Phường Bình Thạnh|Bình Thạnh
+26944|Phường Gia Định|Bình Thạnh
+26956|Phường Thạnh Mỹ Tây|Bình Thạnh
+26968|Phường Tân Sơn Nhất|Tân Bình
+26977|Phường Tân Sơn Hòa|Tân Bình
+26983|Phường Bảy Hiền|Tân Bình
+26995|Phường Tân Hòa|Tân Bình
+27004|Phường Tân Bình|Tân Bình
+27007|Phường Tân Sơn|Tân Bình
+27013|Phường Tây Thạnh|Tân Phú
+27019|Phường Tân Sơn Nhì|Tân Phú
+27022|Phường Phú Thọ Hòa|Tân Phú
+27028|Phường Phú Thạnh|Tân Phú
+27031|Phường Tân Phú|Tân Phú
+27043|Phường Đức Nhuận|Phú Nhuận
+27058|Phường Cầu Kiệu|Phú Nhuận
+27073|Phường Phú Nhuận|Phú Nhuận
+27094|Phường An Khánh|Thủ Đức
+27097|Phường Bình Trưng|Thủ Đức
+27112|Phường Cát Lái|Thủ Đức
+27139|Phường Xuân Hòa|Quận 3
+27142|Phường Nhiêu Lộc|Quận 3
+27154|Phường Bàn Cờ|Quận 3
+27163|Phường Hòa Hưng|Quận 10
+27169|Phường Diên Hồng|Quận 10
+27190|Phường Vườn Lài|Quận 10
+27211|Phường Hòa Bình|Quận 11
+27226|Phường Phú Thọ|Quận 11
+27232|Phường Bình Thới|Quận 11
+27238|Phường Minh Phụng|Quận 11
+27259|Phường Xóm Chiếu|Quận 4
+27265|Phường Khánh Hội|Quận 4
+27286|Phường Vĩnh Hội|Quận 4
+27301|Phường Chợ Quán|Quận 5
+27316|Phường An Đông|Quận 5
+27343|Phường Chợ Lớn|Quận 5
+27349|Phường Phú Lâm|Quận 6
+27364|Phường Bình Phú|Quận 6;Quận 8
+27367|Phường Bình Tây|Quận 6
+27373|Phường Bình Tiên|Quận 6
+27418|Phường Chánh Hưng|Quận 8
+27424|Phường Bình Đông|Bình Chánh;Quận 8
+27427|Phường Phú Định|Quận 8
+27439|Phường Bình Hưng Hòa|Bình Tân;Tân Phú
+27442|Phường Bình Tân|Bình Tân
+27448|Phường Bình Trị Đông|Bình Tân
+27457|Phường Tân Tạo|Bình Chánh;Bình Tân
+27460|Phường An Lạc|Bình Tân
+27475|Phường Tân Hưng|Quận 7
+27478|Phường Tân Thuận|Quận 7
+27484|Phường Phú Thuận|Quận 7
+27487|Phường Tân Mỹ|Quận 7
+27496|Xã Tân An Hội|Củ Chi
+27508|Xã An Nhơn Tây|Củ Chi
+27511|Xã Nhuận Đức|Củ Chi
+27526|Xã Thái Mỹ|Củ Chi
+27541|Xã Phú Hòa Đông|Củ Chi
+27544|Xã Bình Mỹ|Củ Chi
+27553|Xã Củ Chi|Củ Chi
+27559|Xã Hóc Môn|Hóc Môn
+27568|Xã Đông Thạnh|Hóc Môn
+27577|Xã Xuân Thới Sơn|Hóc Môn
+27592|Xã Bà Điểm|Hóc Môn
+27595|Xã Tân Nhựt|Bình Chánh;Bình Tân;Quận 8
+27601|Xã Vĩnh Lộc|Bình Chánh
+27604|Xã Tân Vĩnh Lộc|Bình Chánh;Bình Tân
+27610|Xã Bình Lợi|Bình Chánh
+27619|Xã Bình Hưng|Bình Chánh;Quận 8
+27628|Xã Hưng Long|Bình Chánh
+27637|Xã Bình Chánh|Bình Chánh
+27655|Xã Nhà Bè|Nhà Bè
+27658|Xã Hiệp Phước|Nhà Bè
+27664|Xã Cần Giờ|Cần Giờ
+27667|Xã Bình Khánh|Cần Giờ
+27673|Xã An Thới Đông|Cần Giờ
+27676|Xã Thạnh An|Cần Giờ

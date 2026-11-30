@@ -228,7 +228,7 @@ object RepositoryModule {
         initializer {
             val context = checkNotNull(this[APPLICATION_KEY])
             if (NetworkModule.useRemoteApi) return@initializer StoreManagementViewModel(createSavedStateHandle(), com.foodrescue.app.feature.store.data.remote.RemoteOwnerStoreRepository(ownerApi, ownerContext, uploader(context),
-                LocalOwnerStoreRepository(context, email)), LocalPayoutBanks.all, requiresDocuments = true)
+                LocalOwnerStoreRepository(context, email), com.foodrescue.app.feature.store.data.partnerDocumentDraft(context, email)), LocalPayoutBanks.all, requiresDocuments = true)
             StoreManagementViewModel(createSavedStateHandle(), LocalOwnerStoreRepository(context, email,
                 autoApproveSubmittedApplications = AUTO_APPROVE_STORE_APPLICATIONS), LocalPayoutBanks.all)
         }

@@ -1,6 +1,7 @@
 package com.foodrescue.app.feature.store.domain
 
 internal interface OwnerStoreRepository {
+    val documentDraft: ApplicationDocumentDraft? get() = null
     suspend fun load(): OwnerStore
     suspend fun saveDraft(profile: OwnerStoreProfile): OwnerStore
     /** [documents]: required application documents by type (BUSINESS_REGISTRATION, FOOD_SAFETY) → chosen file URI. */

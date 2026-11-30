@@ -18,5 +18,6 @@ internal interface CatalogRepository {
 }
 
 internal data class CatalogSearch(val query: String = "", val point: com.foodrescue.app.core.common.GeoPoint? = null,
-    val filters: DiscoveryFilters = DiscoveryFilters(), val radiusKm: Double = 5.0)
-internal data class StoreMapBounds(val minLat: Double, val maxLat: Double, val minLng: Double, val maxLng: Double)
+    val filters: DiscoveryFilters = DiscoveryFilters(), val radiusKm: Double = DISCOVERY_RADIUS_KM.toDouble(), val districtCode: String? = null)
+internal const val DISCOVERY_RADIUS_KM = 5
+internal data class StoreMapBounds(val minLat: Double, val maxLat: Double, val minLng: Double, val maxLng: Double, val districtCode: String? = null)

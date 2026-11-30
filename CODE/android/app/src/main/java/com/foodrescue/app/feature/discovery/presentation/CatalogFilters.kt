@@ -55,7 +55,7 @@ internal fun FilterSheet(state: DiscoveryUiState, onApply: (DiscoveryFilters) ->
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Button(onClick = { onApply(draft) }, modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp).navigationBarsPadding().heightIn(min = 54.dp), shape = RoundedCornerShape(14.dp)) {
-            Text("Xem ${filterCatalog(state.query, state.district, draft, state.catalog).size} hộp")
+            Text("Xem ${filterCatalog(state.query, state.selectedDistrict, draft, state.nearbyCatalog).size} hộp")
         }
     }
 }

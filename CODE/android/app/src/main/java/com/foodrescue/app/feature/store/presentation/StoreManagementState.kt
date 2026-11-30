@@ -19,6 +19,8 @@ internal data class StoreManagementState(
     val banks: List<PayoutBank> = emptyList(),
     /** Remote mode: the partner application needs business registration and food safety documents. */
     val requiresDocuments: Boolean = false,
+    val uploaded: Set<String> = emptySet(),
+    val documentErrors: Set<String> = emptySet(),
     val documents: Map<String, String> = emptyMap(),
 )
 
@@ -30,6 +32,7 @@ internal val StoreField.label: String get() = when (this) {
     StoreField.CONTACT -> "Người đại diện"
     StoreField.PHONE -> "Số điện thoại"
     StoreField.ADDRESS -> "Số nhà, tên đường"
+    StoreField.DISTRICT -> "Quận / huyện"
     StoreField.AREA -> "Phường / xã"
     StoreField.DESCRIPTION -> "Giới thiệu cửa hàng"
     StoreField.OPEN -> "Giờ mở cửa"
@@ -42,9 +45,10 @@ internal val StoreField.errorText: String get() = when (this) {
     StoreField.NAME -> "Nhập tên cửa hàng từ 2 đến 100 ký tự."
     StoreField.CATEGORY -> "Chọn loại hình kinh doanh."
     StoreField.CONTACT -> "Nhập tên người đại diện từ 2 đến 100 ký tự."
-    StoreField.PHONE -> "Nhập số điện thoại 10 số bắt đầu bằng 0 hoặc dạng +84."
+    StoreField.PHONE -> "Nhập số di động bắt đầu bằng 03, 05, 07, 08, 09 hoặc dùng mã +84."
     StoreField.ADDRESS -> "Nhập địa chỉ từ 5 đến 180 ký tự."
-    StoreField.AREA -> "Nhập phường / xã từ 2 đến 100 ký tự."
+    StoreField.DISTRICT -> "Chọn khu vực của cửa hàng."
+    StoreField.AREA -> "Chọn phường / xã thuộc khu vực cửa hàng."
     StoreField.DESCRIPTION -> "Giới thiệu tối đa 500 ký tự."
     StoreField.OPEN -> "Nhập giờ theo dạng HH:mm, ví dụ 07:00."
     StoreField.CLOSE -> "Nhập giờ hợp lệ và khác giờ mở cửa."

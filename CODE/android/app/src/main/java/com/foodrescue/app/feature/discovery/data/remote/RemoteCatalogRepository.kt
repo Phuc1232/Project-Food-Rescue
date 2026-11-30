@@ -1,5 +1,6 @@
 package com.foodrescue.app.feature.discovery.data.remote
 
+import com.foodrescue.app.core.common.StoreDistricts
 import com.foodrescue.app.core.common.PickupLocation
 import com.foodrescue.app.core.network.apiCall
 import com.foodrescue.app.core.network.parseInstantMillis
@@ -44,8 +45,8 @@ internal class RemoteCatalogRepository(
         refresh(force = true)
     }
     override suspend fun mapStores(bounds: com.foodrescue.app.feature.discovery.domain.StoreMapBounds): List<PublicStore> =
-        apiCall { api.map(bounds.minLat, bounds.maxLat, bounds.minLng, bounds.maxLng) }.map { pin ->
-            StoreCardDto(pin.id, pin.name, "", pin.latitude, pin.longitude, openOffers = if (pin.hasOpenOffers) 1 else 0).toPublicStore()
+        apiCall { api.map(bounds.minLat, bounds.maxLat, bounds.minLng, bounds.maxLng, bounds.districtCode) }.map { pin ->
+            StoreCardDto(pin.id, pin.name, "", pin.latitude, pin.longitude, openOffers = if (pin.hasOpenOffers) 1 else 0, districtCode = pin.districtCode).toPublicStore()
         }
 
 
@@ -73,11 +74,11 @@ internal class RemoteCatalogRepository(
                 BoxCategory.MIXED -> listOf("MIXED")
                 null -> listOf(null)
             }
-            val offers = async { codes.flatMap { code -> allPages { page -> apiCall { api.offers(page = page,
+            val offers = async { codes.flatMap { code -> allPages { page -> apiCall { api.offers(page = page, districtCode = search.districtCode,
                 q = search.query.ifBlank { null }, lat = point?.latitude, lng = point?.longitude, radiusKm = point?.let { search.radiusKm },
                 categoryCode = code, minPrice = search.filters.price?.min, maxPrice = search.filters.price?.max,
                 sort = if (search.filters.sort == com.foodrescue.app.feature.discovery.domain.CatalogSort.PRICE) "price" else if (point != null) "distance" else "pickupStartsAt") } } }.distinctBy { it.batchId } }
-            val cards = async { allPages { page -> apiCall { api.stores(page = page, q = search.query.ifBlank { null }, lat = point?.latitude, lng = point?.longitude, radiusKm = point?.let { search.radiusKm }) } } }
+            val cards = async { allPages { page -> apiCall { api.stores(page = page, districtCode = search.districtCode, q = search.query.ifBlank { null }, lat = point?.latitude, lng = point?.longitude, radiusKm = point?.let { search.radiusKm }) } } }
             val policy = async { runCatching { apiCall { api.currentPolicy() } }.getOrNull() }
             val storeCards = cards.await().associateBy { it.id }
             val offerDtos = offers.await()
@@ -123,7 +124,7 @@ internal class RemoteCatalogRepository(
         val d = storeDetails[storeId] ?: return this
         val (opens, closes) = todayHours(d.openingHours, d.timezone)
         return copy(name = d.name, description = d.description.orEmpty().trim(), opensAt = opens, closesAt = closes,
-            area = d.address, location = PickupLocation(d.latitude, d.longitude, d.address.ifBlank { d.name }))
+            area = area.ifBlank { StoreDistricts.fromAddress(d.address).orEmpty() }, location = PickupLocation(d.latitude, d.longitude, d.address.ifBlank { d.name }))
     }
 
     private suspend fun <T> allPages(load: suspend (Int) -> com.foodrescue.app.core.network.PageDto<T>): List<T> {
@@ -142,7 +143,8 @@ internal class RemoteCatalogRepository(
             price = sellingPrice.toIntExact(), minimumValue = minimumValue.toIntExact(),
             remaining = available.coerceIn(0, Int.MAX_VALUE.toLong()).toInt(),
             pickup = hours(start) + "–" + hours(end), description = categoryName,
-            allergens = "", district = CITY,
+            allergens = "", district = StoreDistricts.label(districtCode ?: store?.districtCode)
+                ?: store?.address?.let(StoreDistricts::fromAddress).orEmpty(),
             distanceMeters = distanceKm?.let { (it * 1000).roundToInt() } ?: -1,
             pickupStartHour = hourOf(start), initials = initials(storeName),
             location = store?.let { PickupLocation(it.latitude, it.longitude, it.address.ifBlank { it.name }) },
@@ -156,7 +158,7 @@ internal class RemoteCatalogRepository(
     private fun StoreCardDto.toPublicStore(): PublicStore {
         val key = stableIntId(id).also { synchronized(storeIds) { storeIds[it] = id } }
         return PublicStore(key, name, if (openOffers > 0) "$openOffers hộp đang bán" else "Chưa có hộp mở bán",
-            "", "", address, "", "", PickupLocation(latitude, longitude, address.ifBlank { name })).withDetail(id)
+            "", "", StoreDistricts.label(districtCode) ?: StoreDistricts.fromAddress(address).orEmpty(), "", "", PickupLocation(latitude, longitude, address.ifBlank { name })).withDetail(id)
     }
 
     companion object {

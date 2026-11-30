@@ -20,6 +20,8 @@ import com.foodrescue.app.feature.surprisebox.domain.*
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -69,10 +71,16 @@ internal class RemoteOwnerStoreRepository(
     private val api: OwnerApi, private val context: OwnerContext, private val uploader: FileUploading,
     /** Keeps fields the server does not store (category, contact name, area, e-mail) and unsent drafts on the device. */
     private val drafts: OwnerStoreRepository,
+    override val documentDraft: ApplicationDocumentDraft = ApplicationDocumentDraft(),
 ) : OwnerStoreRepository {
     override suspend fun load(): OwnerStore = coroutineScope {
         val local = drafts.load()
         val application = optional { api.myApplication() } ?: return@coroutineScope local.copy(status = StoreReviewStatus.DRAFT)
+        if (application.current.status in setOf("SUBMITTED", "APPROVED") && documentDraft.entries.isNotEmpty()) documentDraft.clear()
+        fromApplication(local, application)
+    }
+
+    private suspend fun fromApplication(local: OwnerStore, application: MyApplicationDto): OwnerStore {
         val sub = application.current.submission
         val status = when (application.current.status) {
             "APPROVED" -> StoreReviewStatus.APPROVED
@@ -86,13 +94,13 @@ internal class RemoteOwnerStoreRepository(
         val name = profile?.name ?: sub.storeName
         val address = profile?.address ?: sub.address
         val (opens, closes) = OwnerMapping.firstHours(profile?.openingHours ?: sub.openingHours) ?: (local.profile.opensAt to local.profile.closesAt)
-        val parts = address.split(',').map(String::trim).filter(String::isNotBlank)
+        val fields = StoreAddressFields.from(address)
         val merged = local.profile.copy(name = name, phone = sub.contactPhone.ifBlank { local.profile.phone },
-            address = parts.firstOrNull() ?: address, area = local.profile.area.ifBlank { parts.getOrNull(1) ?: "TP. Hồ Chí Minh" },
+            address = fields.street, area = fields.ward, district = fields.district,
             description = profile?.description ?: sub.businessDescription.orEmpty(), opensAt = opens, closesAt = closes,
             location = GeoPoint(profile?.latitude ?: sub.latitude, profile?.longitude ?: sub.longitude, 0f),
             contactName = local.profile.contactName.ifBlank { name })
-        OwnerStore(merged, status, parseInstantMillisOrNull(application.current.submittedAt),
+        return OwnerStore(merged, status, parseInstantMillisOrNull(application.current.submittedAt),
             application.current.reviewReason.orEmpty(),
             payout?.let { StorePayoutAccount(it.bankCode, it.accountHolderName, it.accountNumberMasked, verified = it.verifiedAt != null) },
             profile?.version ?: application.current.revision.toLong(),
@@ -104,17 +112,40 @@ internal class RemoteOwnerStoreRepository(
             }, applicationStatus = application.current.status)
     }
 
-    override suspend fun saveDraft(profile: OwnerStoreProfile): OwnerStore { drafts.saveDraft(profile); return load() }
+    override suspend fun saveDraft(profile: OwnerStoreProfile): OwnerStore = drafts.saveDraft(profile)
 
     override suspend fun submit(profile: OwnerStoreProfile, documents: Map<String, String>): OwnerStore {
         val location = checkNotNull(profile.location) { "Location required" }
-        val files = documents.map { (type, uri) -> DocumentRefDto(type, uploader.upload(uri, type.lowercase()).id) }
-        apiCall { api.apply(PartnerApplicationDto(profile.name.trim(), profile.fullAddress, location.latitude, location.longitude,
-            contactPhone = profile.phone.trim(), businessDescription = profile.description.trim().ifBlank { null },
-            openingHours = OwnerMapping.hours(profile.opensAt, profile.closesAt), documents = files)) }
-        drafts.saveDraft(profile)
-        return load()
+        val local = drafts.saveDraft(profile)
+        val files = documents.map { (type, uri) ->
+            val cached = documentDraft.entries[type]?.takeIf { it.uri == uri }?.fileId
+            val id = cached ?: try {
+                uploader.upload(uri, type.lowercase()).id.also { documentDraft.uploaded(type, uri, it) }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled
+            } catch (error: Exception) { throw ApplicationUploadFailure(type, error) }
+            DocumentRefDto(type, id)
+        }
+        val request = PartnerApplicationDto(profile.name.trim(), profile.fullAddress,
+            coordinate(location.latitude), coordinate(location.longitude), contactPhone = profile.phone.trim(),
+            businessDescription = profile.description.trim().ifBlank { null },
+            openingHours = OwnerMapping.hours(profile.opensAt, profile.closesAt), documents = files)
+        val application = try {
+            apiCall { api.apply(request) }
+        } catch (failure: ApiException) {
+            val fields = (failure.error as? ApiError.Validation)?.fields.orEmpty()
+            for (field in fields) {
+                val index = Regex("""documents\[(\d+)]\.fileId""").matchEntire(field.field)
+                    ?.groupValues?.get(1)?.toIntOrNull() ?: continue
+                val type = files.getOrNull(index)?.type ?: continue
+                documentDraft.select(type, documents.getValue(type))
+            }
+            throw failure
+        }
+        documentDraft.clear()
+        return fromApplication(local, application)
     }
+
+    private fun coordinate(value: Double) = BigDecimal.valueOf(value).setScale(7, RoundingMode.HALF_UP).toDouble()
 
     override suspend fun updateProfile(profile: OwnerStoreProfile): OwnerStore {
         val store = context.requireStore()
@@ -122,7 +153,7 @@ internal class RemoteOwnerStoreRepository(
         val location = profile.location
         val changes = ChangeRequestDto(
             name = profile.name.trim().takeIf { it != current.name },
-            address = profile.fullAddress.takeIf { it != current.address },
+            address = profile.fullAddress.takeIf { StoreAddressFields.from(it) != StoreAddressFields.from(current.address) },
             latitude = location?.latitude?.takeIf { it != current.latitude }, longitude = location?.longitude?.takeIf { it != current.longitude },
             note = "Cập nhật từ ứng dụng")
         // Name, address and map position need admin approval (T3.3): sent as one change request.

@@ -1,5 +1,6 @@
 package com.foodrescue.app.feature.store.presentation
 
+import com.foodrescue.app.core.common.AddressMatch
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -15,7 +16,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
@@ -29,18 +29,71 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun StoreLocationPickerRoute(initialPoint: GeoPoint?, address: String, source: LocationSource,
-    onBack: () -> Unit, onConfirm: (GeoPoint) -> Unit) {
+    onBack: () -> Unit, onConfirm: (GeoPoint) -> Unit, street: String = "", ward: String = "",
+    district: String = "", onEditAddress: () -> Unit = onBack) {
+    val savedPin = initialPoint?.takeIf { it.latitude in -85.0..85.0 }
+    var seed by rememberSaveable(address) { mutableStateOf(savedPin?.let { listOf(it.latitude, it.longitude) }) }
+    var exact by rememberSaveable(address) { mutableStateOf(savedPin != null) }
+    var notice by rememberSaveable(address) { mutableStateOf<String?>(null) }
+    var matches by remember(address) { mutableStateOf<StoreAddressResults?>(null) }
+    var seedMatch by remember(address) { mutableStateOf<AddressMatch?>(null) }
+    fun choose(match: AddressMatch?) {
+        val point = match?.point
+        seedMatch = match
+        val precise = match != null && matches?.areaOnly != true && matchesHouse(street, ward, match, district)
+        exact = precise
+        notice = when {
+            match == null -> "Chưa tìm được địa chỉ. Chạm hoặc kéo bản đồ để chọn cửa hàng."
+            matches?.areaOnly == true -> "Mới xác định được khu vực ${ward.ifBlank { district }}. Hãy chạm đúng vị trí cửa hàng."
+            precise -> null
+            else -> "Vị trí gần đúng. Chạm hoặc kéo bản đồ đến đúng cửa hàng."
+        }
+        seed = listOf(point?.latitude ?: 10.777, point?.longitude ?: 106.699)
+    }
+    LaunchedEffect(address) {
+        if (seed != null) return@LaunchedEffect
+        val candidates = findStoreAddresses(source, street, ward, district)
+        if (seed != null) return@LaunchedEffect
+        matches = candidates
+        if (candidates.matches.size <= 1) choose(candidates.matches.firstOrNull())
+    }
+    val center = seed
+    if (center == null) {
+        FoodRescuePage("Vị trí cửa hàng", onBack) {
+            Text(address)
+            if (matches == null) {
+                CircularProgressIndicator()
+                Text("Đang tìm địa chỉ…")
+            } else {
+                Text("Chọn địa chỉ phù hợp")
+                matches?.matches.orEmpty().forEach { match ->
+                    OutlinedButton(onClick = { choose(match) }, modifier = Modifier.fillMaxWidth()) { Text(match.label) }
+                }
+            }
+            TextButton(onClick = { choose(null) }) { Text("Tự ghim trên bản đồ") }
+        }
+        return
+    }
+    StorePinRoute(GeoPoint(center[0], center[1]), address, source, exact, notice, onBack, onConfirm,
+        street, ward, district, seedMatch, onEditAddress)
+}
+
+@Composable
+private fun StorePinRoute(initialPoint: GeoPoint, address: String, source: LocationSource,
+    exact: Boolean, notice: String?, onBack: () -> Unit, onConfirm: (GeoPoint) -> Unit, street: String,
+    ward: String, district: String, seedMatch: AddressMatch?, onEditAddress: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var viewport by rememberSaveable { mutableStateOf(listOf(initialPoint?.latitude ?: 10.777,
-        initialPoint?.longitude ?: 106.699, if (initialPoint == null) 14.0 else 17.0, 0.0)) }
+    var viewport by rememberSaveable { mutableStateOf(listOf(initialPoint.latitude,
+        initialPoint.longitude, if (exact) 17.0 else 15.0, 0.0)) }
+    var pinSelected by rememberSaveable { mutableStateOf(exact) }
     var gpsPoint by remember { mutableStateOf<GeoPoint?>(null) }
     var locateRequest by remember { mutableIntStateOf(0) }
     var retry by remember { mutableIntStateOf(0) }
     var load by remember { mutableStateOf(MapLoadState.LOADING) }
     var moving by remember { mutableStateOf(false) }
     var locating by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf<String?>(null) }
+    var message by rememberSaveable { mutableStateOf(notice) }
     var settings by remember { mutableStateOf<String?>(null) }
     fun locate() {
         if (locating) return
@@ -57,6 +110,7 @@ internal fun StoreLocationPickerRoute(initialPoint: GeoPoint?, address: String, 
                     if (point == null || point.latitude !in -85.0..85.0) {
                         message = "Chưa lấy được vị trí. Thử lại hoặc tự ghim trên bản đồ."
                     } else {
+                        pinSelected = true
                         gpsPoint = point
                         locateRequest++
                         if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED)
@@ -78,8 +132,28 @@ internal fun StoreLocationPickerRoute(initialPoint: GeoPoint?, address: String, 
         }
     }
     LaunchedEffect(retry) { delay(20_000); if (load == MapLoadState.LOADING) load = MapLoadState.ERROR }
-    val validPoint = viewport[0] in -85.0..85.0
-    StoreLocationPickerScreen(address, load, moving || !validPoint, locating,
+    val validPoint = viewport[0] in -85.0..85.0 && viewport[1] in -180.0..180.0
+    val point = if (validPoint) GeoPoint(viewport[0], viewport[1]) else null
+    var estimate by remember(point) { mutableStateOf<AddressMatch?>(null) }
+    var checked by remember(point) { mutableStateOf(false) }
+    var manualConfirm by remember(point) { mutableStateOf(false) }
+    LaunchedEffect(source, point, moving, load, pinSelected) {
+        if (moving || point == null || load != MapLoadState.READY || !pinSelected || checked) return@LaunchedEffect
+        delay(300)
+        estimate = source.addressAt(point) ?: seedMatch?.takeIf {
+            kotlin.math.abs(it.point.latitude - point.latitude) < 0.000001 &&
+                kotlin.math.abs(it.point.longitude - point.longitude) < 0.000001
+        }
+        checked = true
+    }
+    val mismatch = estimate?.takeUnless { it.sameWard(ward) }?.reportedWard()
+    val ready = load == MapLoadState.READY && !moving && !locating && validPoint && pinSelected && checked
+    if (manualConfirm && ready && point != null) AlertDialog(onDismissRequest = { manualConfirm = false },
+        title = { Text("Xác nhận ghim thủ công?") },
+        text = { Text("Bản đồ chưa xác minh được địa chỉ này. Bạn xác nhận ghim đang ở đúng cửa hàng?") },
+        dismissButton = { TextButton({ manualConfirm = false }) { Text("Chỉnh ghim") } },
+        confirmButton = { TextButton({ manualConfirm = false; onConfirm(point) }) { Text("Ghim đúng cửa hàng") } })
+    StoreLocationPickerScreen(address, load, moving || !validPoint || !pinSelected || !checked, locating,
         if (!validPoint) "Di chuyển ghim về vùng bản đồ được hỗ trợ." else message, onBack,
         onLocate = {
             if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED) locate()
@@ -91,29 +165,43 @@ internal fun StoreLocationPickerRoute(initialPoint: GeoPoint?, address: String, 
             })
         }; Unit } },
         onRetry = { load = MapLoadState.LOADING; moving = false; retry++ },
-        onConfirm = { if (load == MapLoadState.READY && !moving && !locating && validPoint) onConfirm(GeoPoint(viewport[0], viewport[1])) },
+        onConfirm = {
+            if (ready && point != null) {
+                if (estimate?.let { matchesHouse(street, ward, it, district) } == true) onConfirm(point)
+                else manualConfirm = true
+            }
+        },
+        estimateLabel = when {
+            moving || !pinSelected -> "Chọn điểm trên bản đồ"
+            !checked -> "Đang tra địa chỉ…"
+            else -> estimate?.label ?: "Chưa xác định được địa chỉ tại ghim"
+        },
+        wardWarning = mismatch?.takeIf { pinSelected && !moving }?.let { "Bản đồ ghi $it. Hồ sơ ghi $ward." },
+        onAdjust = { pinSelected = false; message = "Chạm hoặc kéo bản đồ đến đúng cửa hàng." },
+        onEditAddress = onEditAddress,
         mapContent = { modifier -> NativeLocationMap(emptyList(), null, 0, retry, 0, 0, viewport,
             {}, { viewport = it }, { load = it }, modifier, customerPoint = gpsPoint,
-            locateRequest = locateRequest, mode = LocationMapMode.PICK, onMoving = { moving = it }) })
+            locateRequest = locateRequest, mode = LocationMapMode.PICK, onMoving = { moving = it }, onPick = { pinSelected = true; message = null }) })
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun StoreLocationPickerScreen(address: String, load: MapLoadState, moving: Boolean, locating: Boolean,
     message: String?, onBack: () -> Unit, onLocate: () -> Unit, onSettings: (() -> Unit)?, onRetry: () -> Unit,
-    onConfirm: () -> Unit, mapContent: @Composable (Modifier) -> Unit, modifier: Modifier = Modifier) {
+    onConfirm: () -> Unit, mapContent: @Composable (Modifier) -> Unit, modifier: Modifier = Modifier,
+    estimateLabel: String? = null, wardWarning: String? = null, onAdjust: () -> Unit = {}, onEditAddress: () -> Unit = {}) {
     BoxWithConstraints(modifier.fillMaxSize()) {
         val landscape = maxWidth > maxHeight
         val detailsWidth = maxWidth * .42f
         val details: @Composable () -> Unit = {
             PickerDetails(address, message, onSettings, onConfirm,
-                load == MapLoadState.READY && !moving && !locating)
+                load == MapLoadState.READY && !moving && !locating, estimateLabel, wardWarning, onAdjust, onEditAddress)
         }
         Scaffold(topBar = { TopAppBar(title = { Text("Vị trí cửa hàng") }, navigationIcon = {
             IconButton(onClick = onBack) { FoodRescueGlyph(FoodRescueIcon.BACK, description = "Quay lại hồ sơ") }
         }) }, bottomBar = {
             if (!landscape) Surface(shadowElevation = 6.dp) {
-                Box(Modifier.navigationBarsPadding()) { details() }
+                Box(Modifier.navigationBarsPadding().heightIn(max = maxHeight * .49f).verticalScroll(rememberScrollState())) { details() }
             }
         }) { padding ->
         Row(Modifier.fillMaxSize().padding(padding)) {
@@ -145,9 +233,22 @@ internal fun StoreLocationPickerScreen(address: String, load: MapLoadState, movi
 }
 
 @Composable
-private fun PickerDetails(address: String, message: String?, onSettings: (() -> Unit)?, onConfirm: () -> Unit, enabled: Boolean) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(address, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+private fun PickerDetails(address: String, message: String?, onSettings: (() -> Unit)?, onConfirm: () -> Unit,
+    enabled: Boolean, estimateLabel: String?, wardWarning: String?, onAdjust: () -> Unit, onEditAddress: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("Địa chỉ đã nhập", style = MaterialTheme.typography.labelMedium)
+        Text(address, style = MaterialTheme.typography.bodyMedium)
+        estimateLabel?.let {
+            Text("Địa chỉ ước tính tại ghim", style = MaterialTheme.typography.labelMedium)
+            Text(it, style = MaterialTheme.typography.bodyMedium)
+        }
+        if (wardWarning != null) {
+            Text(wardWarning, color = MaterialTheme.colorScheme.error)
+            Row {
+                TextButton(onAdjust) { Text("Chỉnh ghim") }
+                TextButton(onEditAddress) { Text("Sửa địa chỉ") }
+            }
+        }
         Text(message ?: "Kéo hoặc chạm bản đồ để ghim đúng cửa hàng.", style = MaterialTheme.typography.bodySmall)
         onSettings?.let { TextButton(onClick = it) { Text("Mở cài đặt vị trí") } }
         FoodRescueButton("Xác nhận vị trí", onConfirm, Modifier.fillMaxWidth(), enabled = enabled)

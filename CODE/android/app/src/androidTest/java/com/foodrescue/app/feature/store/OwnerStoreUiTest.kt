@@ -57,11 +57,19 @@ class OwnerStoreUiTest {
         compose.onNodeWithText("Tiếp tục").performClick()
         compose.onNodeWithText(StoreField.NAME.errorText).performScrollTo().assertIsDisplayed()
         fill("Tên cửa hàng", profile.name)
+        compose.runOnIdle { assertEquals(profile.name, vm.state.draft.name) }
         compose.onNodeWithText("Tiếp tục").performClick()
+        compose.waitUntil(5_000) { vm.state.step == 1 }
         fill("Người đại diện", profile.contactName)
         fill("Số điện thoại", profile.phone)
         fill("Số nhà, tên đường", profile.address)
-        fill("Phường / xã", profile.area)
+        compose.onNodeWithText("Chọn quận / huyện").performScrollTo().performClick()
+        compose.onNodeWithText("Quận 1").performScrollTo().performClick()
+        compose.waitUntil(5_000) { vm.state.draft.district == "Quận 1" }
+        compose.onNodeWithText("Chọn phường / xã").performScrollTo().performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Phường Bến Thành").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("Phường Bến Thành").performScrollTo().performClick()
+        compose.waitUntil(5_000) { vm.state.draft.area == "Phường Bến Thành" }
         compose.onNodeWithText("Chọn vị trí trên bản đồ").performScrollTo().performClick()
         compose.onNodeWithText("Tiếp tục").performClick()
         compose.onNodeWithText("Gửi hồ sơ").performClick()
@@ -71,6 +79,7 @@ class OwnerStoreUiTest {
         compose.waitUntil(5_000) { vm.state.saved == StoreSaved.APPLICATION }
         assertEquals(StoreReviewStatus.PENDING, repository.value.status)
         assertEquals(profile.name, repository.value.profile.name)
+        assertEquals("Quận 1", repository.value.profile.district)
     }
 
     @Test fun pendingAccountCannotOpenOwnerNavigation() {
@@ -80,6 +89,42 @@ class OwnerStoreUiTest {
         compose.onNodeWithText("Hộp bán").assertDoesNotExist()
         compose.onNodeWithText("Chỉnh sửa thông tin").assertDoesNotExist()
         capture("pending")
+    }
+
+    @Test fun reviewKeepsDraftWithoutPinAndRoutesMissingLocationBackToForm() {
+        val repository = MemoryStore(OwnerStore(profile.copy(location = null)))
+        val vm = StoreManagementViewModel(SavedStateHandle(), repository)
+        compose.setContent { FoodRescueTheme { OwnerRoute("partner@example.com", vm, {}, {}, locationSource) } }
+        compose.onNodeWithText("Tiếp tục").performClick()
+        compose.onNodeWithText("Tiếp tục").performClick()
+        compose.onNodeWithText("Chưa có ghim. Hãy chọn vị trí trước khi gửi hồ sơ.").assertExists()
+        compose.onNodeWithText("Gửi hồ sơ").performClick()
+        compose.onNodeWithText(StoreField.LOCATION.errorText).performScrollTo().assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(1, vm.state.step)
+            assertEquals(profile.address, vm.state.draft.address)
+            assertEquals(StoreReviewStatus.DRAFT, repository.value.status)
+        }
+        compose.onNodeWithText("Tiếp tục").performClick()
+        compose.onNodeWithText("Lưu nháp và quay lại").performClick()
+        compose.runOnIdle { assertEquals(profile.copy(location = null), repository.value.profile) }
+    }
+
+    @Test fun reviewLetsOwnerInspectAndEditPinWhileKeepingAttachmentsAndForm() {
+        val vm = StoreManagementViewModel(SavedStateHandle(), MemoryStore(OwnerStore(profile)))
+        compose.setContent { FoodRescueTheme { OwnerRoute("partner@example.com", vm, {}, {}, locationSource) } }
+        compose.onNodeWithText("Tiếp tục").performClick()
+        compose.runOnIdle { vm.attachDocument("FOOD_SAFETY", "content://example/certificate") }
+        compose.onNodeWithText("Tiếp tục").performClick()
+        compose.waitUntil(5_000) { vm.state.step == 2 }
+        compose.onNodeWithContentDescription("Bản đồ vị trí cửa hàng đã ghim").assertExists()
+        compose.onNodeWithText("Sửa vị trí").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Quay lại hồ sơ").performClick()
+        compose.onNodeWithText("Kiểm tra hồ sơ").assertExists()
+        compose.runOnIdle {
+            assertEquals(profile, vm.state.draft)
+            assertEquals("content://example/certificate", vm.state.documents["FOOD_SAFETY"])
+        }
     }
 
     @Test fun temporarilyApprovedRegistrationOpensOverviewAndSurvivesRepositoryRecreation() {

@@ -1,0 +1,3 @@
+package com.foodrescue.backend.notification
+
+enum class NotificationType { ORDER_PLACED, ORDER_STATUS, PAYMENT, STORE_REVIEW, ORDER_CONFIRMED, ORDER_CANCELLED, NO_SHOW, REFUND, COMPLAINT, SETTLEMENT }
