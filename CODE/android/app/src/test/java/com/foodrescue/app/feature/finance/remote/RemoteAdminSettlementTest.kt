@@ -32,6 +32,7 @@ class RemoteAdminSettlementTest {
     private var status = "DRAFT"
     private var payouts = "[]"
     private var overlap = false
+    private var extraStorePage = false
 
     private fun json(code: Int, body: String) = MockResponse.Builder().code(code).addHeader("Content-Type", "application/json").body(body).build()
     private fun detail() = """{"id":"$id","storeId":"$store","settlementCode":"STL-1","periodStartsAt":"2026-11-22T17:00:00Z","periodEndsAt":"2026-11-29T17:00:00Z",
@@ -48,9 +49,12 @@ class RemoteAdminSettlementTest {
                 requests += request to (request.body?.utf8() ?: "")
                 val path = request.url.encodedPath
                 return when {
+                    path == "/api/v1/admin/stores" && request.url.queryParameter("page") == "1" -> json(200,
+                        """{"content":[{"id":"new","name":"Quán Ngon","status":"ACTIVE","owner":{"id":"v","displayName":"B"},
+                        "createdAt":"2026-11-01T00:00:00Z"}],"page":1,"size":2,"totalElements":3,"totalPages":2}""")
                     path == "/api/v1/admin/stores" -> json(200, """{"content":[{"id":"$store","name":"Tiệm An","status":"ACTIVE","owner":{"id":"u","displayName":"An"},
                         "createdAt":"2026-11-01T00:00:00Z"},{"id":"x","name":"Tiệm chờ duyệt","status":"PENDING_APPROVAL","owner":{"id":"v","displayName":"B"},
-                        "createdAt":"2026-11-01T00:00:00Z"}],"page":0,"size":50,"totalElements":2,"totalPages":1}""")
+                        "createdAt":"2026-11-01T00:00:00Z"}],"page":0,"size":2,"totalElements":${if (extraStorePage) 3 else 2},"totalPages":${if (extraStorePage) 2 else 1}}""")
                     path == "/api/v1/admin/stores/$store" -> json(200, """{"profile":{"id":"$store","name":"Tiệm An","address":"1 Lê Lợi","latitude":10.7,"longitude":106.7,
                         "status":"ACTIVE","timezone":"Asia/Ho_Chi_Minh","version":1,"openingHours":[]},"owner":{"id":"u","displayName":"An"}}""")
                     path == "/api/v1/admin/finance/settlements" -> json(200, """{"content":[${detail()}],"page":0,"size":50,"totalElements":1,"totalPages":1}""")
@@ -141,11 +145,31 @@ class RemoteAdminSettlementTest {
         assertEquals(SettlementStatus.PAID, paid.record.status); assertEquals("VCB-0002", paid.record.transferReference)
     }
 
+    @Test fun `unsettled stores on later pages are searchable and preselected without writing a period`() {
+        extraStorePage = true
+        val vm = AdminFinanceViewModel(SavedStateHandle(), repository())
+        vm.refresh()
+        waitFor { vm.state.snapshot != null && !vm.state.busy }
+        assertEquals(listOf("new"), vm.state.storesWithoutPeriod.map { it.storeId })
+        assertEquals(listOf(store), vm.state.visible.map { it.serverStoreId })
+        vm.search("quan ngon")
+        assertTrue(vm.state.visible.isEmpty())
+        assertEquals("Quán Ngon", vm.state.storesWithoutPeriod.single().name)
+        vm.filter(SettlementStatus.READY)
+        assertTrue(vm.state.storesWithoutPeriod.isEmpty())
+        vm.filter(null)
+        vm.startDraft(vm.state.storesWithoutPeriod.single().storeId)
+        waitFor { vm.state.draft != null && !vm.state.busy }
+        assertEquals("new", vm.state.draft!!.storeId)
+        assertFalse(requests.any { it.first.method == "POST" })
+    }
+
     @Test fun `view model drafts a period from typed dates`() {
         val now = Instant.parse("2026-11-29T09:00:00Z").toEpochMilli()
         val vm = AdminFinanceViewModel(SavedStateHandle(), repository(), clock = { now })
+        vm.clear() // Leaving the admin route clears transient state before the same admin returns.
         assertTrue(vm.state.canCreate)
-        vm.startDraft(); waitFor { vm.state.draft != null && !vm.state.busy }
+        vm.startDraft(store); waitFor { vm.state.draft != null && !vm.state.busy }
         assertEquals("23/11/2026", vm.state.draft!!.start); assertEquals("29/11/2026", vm.state.draft!!.end)
         vm.draftStart("31/02/2026"); vm.submitDraft()
         assertNotNull(vm.state.draft!!.periodError)

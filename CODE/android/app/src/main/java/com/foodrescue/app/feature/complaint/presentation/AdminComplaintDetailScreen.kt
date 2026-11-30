@@ -61,7 +61,17 @@ internal fun AdminComplaintDetailScreen(state: AdminComplaintsState, onBack: () 
                 Text("Bằng chứng (${count})", style = MaterialTheme.typography.titleMedium)
                 if (count == 0) Text("Khách hàng chưa đính kèm ảnh.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if (complaint.server == null) complaint.evidence.forEach { ComplaintEvidenceCard(it) }
-                complaint.server?.let { ComplaintServerDetails(it) }
+                complaint.server?.let { facts ->
+                    ComplaintServerDetails(facts)
+                    val party = when (facts.responsibility) {
+                        "STORE" -> ComplaintLiability.STORE.label
+                        "PLATFORM" -> ComplaintLiability.PLATFORM.label
+                        "SHARED" -> "Chia sẻ trách nhiệm"
+                        "CUSTOMER" -> "Khách hàng"
+                        else -> null
+                    }
+                    if (party != null) Text("Bên chịu trách nhiệm: $party")
+                }
                 complaint.response?.let { FoodRescueCard {
                     Text("Phản hồi đã gửi", style = MaterialTheme.typography.titleMedium); Text(it)
                 } }

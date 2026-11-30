@@ -31,7 +31,7 @@ import java.util.UUID
 class StoreApplicationsUiTest {
     private fun complaints() = AdminComplaintsViewModel(SavedStateHandle(), object : ComplaintReviewRepository {
         override suspend fun load() = emptyList<ComplaintReviewCase>()
-        override suspend fun review(expected: ComplaintReviewCase, action: ComplaintReviewAction, note: String, refundAmount: Long): ComplaintReviewCase = error("Unused")
+        override suspend fun review(expected: ComplaintReviewCase, action: ComplaintReviewAction, note: String, refundAmount: Long, liability: ComplaintLiability?): ComplaintReviewCase = error("Unused")
     })
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     @Suppress("DEPRECATION") // Match the shipping Activity's keyboard-resize policy on the device.

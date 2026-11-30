@@ -182,12 +182,12 @@ class OwnerStoreUiTest {
         capture("profile")
     }
 
-    @Test fun payoutValidationAndConfirmationPreserveLeadingZero() {
+    @Test fun payoutSavesWithOneTapAndPreservesLeadingZero() {
         val repository = MemoryStore(OwnerStore(profile, StoreReviewStatus.APPROVED))
         val vm = StoreManagementViewModel(SavedStateHandle(), repository, LocalPayoutBanks.all)
         compose.setContent { FoodRescueTheme {
             LaunchedEffect(Unit) { vm.load() }
-            StorePayoutScreen(vm.state, vm::editPayout, {}, vm::validatePayout, vm::savePayout)
+            StorePayoutScreen(vm.state, vm::editPayout, {}, vm::savePayout)
         } }
         compose.waitUntil(5_000) { !vm.state.loading }
         compose.onNodeWithText("Lưu tài khoản").performClick()
@@ -197,17 +197,32 @@ class OwnerStoreUiTest {
         fill("Tên chủ tài khoản", "nguyen an")
         fill("Số tài khoản", "0123456789")
         compose.onNodeWithText("Lưu tài khoản").performClick()
-        compose.onNodeWithText("Lưu tài khoản nhận tiền?").assertIsDisplayed()
-        compose.onNode(hasText("0123456789") and hasAnyAncestor(isDialog())).assertIsDisplayed()
-        assertNull(repository.value.payout)
-        capture("payout-confirm")
-        compose.onNodeWithText("Kiểm tra lại").performClick()
-        assertNull(repository.value.payout)
-        compose.onNodeWithText("Lưu tài khoản").performClick()
-        compose.onNodeWithText("Xác nhận lưu").performClick()
         compose.waitUntil(5_000) { repository.value.payout != null }
         assertEquals("0123456789", repository.value.payout?.number)
         assertEquals("NGUYEN AN", repository.value.payout?.holder)
+    }
+
+    @Test fun savedNumberIsVisibleAndOnlyTypedDigitsCanReplaceIt() {
+        val repository = MemoryStore(OwnerStore(profile, StoreReviewStatus.APPROVED, payout = bank.copy(number = "******6789")))
+        val vm = StoreManagementViewModel(SavedStateHandle(), repository, LocalPayoutBanks.all)
+        compose.setContent { FoodRescueTheme {
+            LaunchedEffect(Unit) { vm.load() }
+            StorePayoutScreen(vm.state, vm::editPayout, {}, vm::savePayout)
+        } }
+        compose.waitUntil(5_000) { !vm.state.loading }
+        compose.onNodeWithText("Đã lưu · •••• 6789", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Đã lưu tài khoản").assertIsNotEnabled()
+        fill("Tên chủ tài khoản", "CHU MOI")
+        compose.onNodeWithText("Lưu tài khoản").performClick()
+        compose.runOnIdle {
+            assertTrue(PayoutField.NUMBER in vm.state.payoutErrors)
+            assertEquals("******6789", repository.value.payout?.number)
+        }
+        fill("Số tài khoản", "0011223344")
+        compose.onNodeWithText("Lưu tài khoản").performClick()
+        compose.waitUntil(5_000) { repository.value.payout?.number == "0011223344" }
+        compose.onNodeWithText("Đã lưu · •••• 3344", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Đã lưu tài khoản").assertIsNotEnabled()
     }
 
     @Test fun bankSearchSupportsNewBankSelectionAndDismissWithoutChangingAccount() {
@@ -215,7 +230,7 @@ class OwnerStoreUiTest {
         val vm = StoreManagementViewModel(SavedStateHandle(), repository, LocalPayoutBanks.all)
         compose.setContent { FoodRescueTheme {
             LaunchedEffect(Unit) { vm.load() }
-            StorePayoutScreen(vm.state, vm::editPayout, {}, vm::validatePayout, vm::savePayout)
+            StorePayoutScreen(vm.state, vm::editPayout, {}, vm::savePayout)
         } }
         compose.waitUntil(5_000) { !vm.state.loading }
         compose.onAllNodesWithText("Vietcombank").onLast().performScrollTo().performClick()

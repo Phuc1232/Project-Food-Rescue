@@ -131,9 +131,23 @@ class ComplaintTests : StoreTestFixtures() {
         noShow();clock.time=clock.time.truncatedTo(java.time.temporal.ChronoUnit.MICROS)
         jdbc.update("update no_show_case set dispute_deadline=?",java.sql.Timestamp.from(clock.time))
         val r=submit("NO_SHOW");assertEquals(201,r.statusCode(),r.body());assertTrue(json(r)["withinDisputeWindow"].asBoolean())
-        // An approved platform resolution leaves store compensation held, protected while money is pending.
-        jdbc.update("update complaint set status='DECIDED'");jdbc.update("update no_show_case set compensation_status='HELD'")
+        val id = json(r)["id"].asString()
+        val decision = call("/api/v1/admin/complaints/$id/decide", "POST", mapOf(
+            "outcome" to "PARTIAL", "responsibility" to "PLATFORM", "reason" to "Platform fault",
+            "refundAllocations" to listOf(mapOf("paymentId" to payment, "amount" to 12000))), admin)
+        assertEquals(200, decision.statusCode(), decision.body())
+        assertEquals("HELD", jdbc.queryForObject("select compensation_status from no_show_case", String::class.java))
         assertEquals(0,compensation.releaseEligible(clock.time.plusSeconds(1)))
+    }
+    @Test fun `release a past dispute only after every complaint closed`() {
+        noShow()
+        val id = json(submit("NO_SHOW"))["id"].asString()
+        val pastDeadline = clock.time.plusSeconds(7 * 86400)
+        assertEquals(0, compensation.releaseEligible(pastDeadline))
+        assertEquals(200, decide(id, 0, "REJECTED").statusCode())
+        jdbc.update("update no_show_case set compensation_status='DISPUTED'")
+        assertEquals(1, compensation.releaseEligible(pastDeadline))
+        assertEquals(0, compensation.releaseEligible(pastDeadline))
     }
     @Test fun `AC-08 rejection past deadline eligible unless another complaint remains active`() {
         noShow(true);jdbc.update("update no_show_case set compensation_status='DISPUTED'")

@@ -39,5 +39,11 @@ class Payment(
     var verifiedAt: Instant? = null,
 
     @field:Column(name = "received_at", nullable = false)
-    var receivedAt: Instant
+    var receivedAt: Instant,
+
+    @field:Column(name = "sender_key_id")
+    var senderKeyId: String? = null,
+
+    @field:Column(name = "sender_ciphertext", columnDefinition = "text")
+    var senderCiphertext: String? = null
 ) : MutableEntity()

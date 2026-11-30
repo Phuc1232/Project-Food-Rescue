@@ -9,6 +9,60 @@ import java.util.UUID
 class StoreStatusTests : StoreTestFixtures() {
     private val admin = "/api/v1/admin/stores"
 
+    @Test fun `customer discovers the approved revision before the first offer and can order after publication`() {
+        val owner = user("owner@example.test")
+        val reviewer = makeAdmin("admin@example.test")
+        val customer = user("customer@example.test")
+        val name = "QA Bakery"
+        val id = store(owner, null, name)
+        fun mine() = json(call("/api/v1/partner-applications/me", token = owner))["current"]
+        fun review(action: String) = call("/api/v1/admin/partner-applications/${mine()["id"].asString()}/decision", "POST",
+            mapOf("decision" to action, "reason" to "Kiểm tra lại ghim nhận hàng"), reviewer)
+        fun customerResults(path: String, paged: Boolean = false): List<tools.jackson.databind.JsonNode> {
+            val response = call(path, token = customer)
+            assertEquals(200, response.statusCode(), response.body())
+            val payload = json(response)
+            return items(if (paged) payload["content"] else payload)
+        }
+        fun cards() = customerResults("/api/v1/store-search?q=QA%20Bakery", paged = true)
+        fun pins() = customerResults("/api/v1/store-map?minLat=10.7&maxLat=10.8&minLng=106.6&maxLng=106.8")
+        fun assertHidden() {
+            assertEquals(404, call("/api/v1/stores/$id", token = customer).statusCode())
+            assertTrue(cards().isEmpty()); assertTrue(pins().isEmpty())
+        }
+        assertHidden()
+        assertEquals(200, review("REQUEST_INFO").statusCode())
+        assertEquals("NEEDS_INFO", mine()["status"].asString())
+        assertHidden()
+        assertEquals(id, store(owner, null, name))
+        assertEquals(2, mine()["revision"].asInt())
+        assertHidden()
+        assertEquals(200, review("APPROVE").statusCode())
+        assertEquals("APPROVED", mine()["status"].asString())
+        assertEquals(200, profile(id, owner).statusCode())
+        assertEquals(name, json(call("/api/v1/stores/$id", token = customer))["name"].asString())
+        assertEquals(listOf(id), cards().map { it["id"].asString() })
+        assertEquals(0, cards()[0]["openOffers"].asInt())
+        val pin = pins().single()
+        assertEquals(id, pin["id"].asString())
+        assertEquals(mine()["submission"]["latitude"].asDouble(), pin["latitude"].asDouble())
+        assertEquals(mine()["submission"]["longitude"].asDouble(), pin["longitude"].asDouble())
+        assertFalse(pin["hasOpenOffers"].asBoolean())
+        openAllWeek(id, owner)
+        val batch = openOffer(id, owner)
+        assertTrue(pins().single()["hasOpenOffers"].asBoolean())
+        assertEquals(1, cards().single()["openOffers"].asInt())
+        assertEquals(201, placeOrder(customer, batch).statusCode())
+        val suspension = call("$admin/$id/status", "POST", mapOf(
+            "action" to "SUSPEND", "reason" to "Kiểm tra chất lượng", "existingOrderHandling" to "CONTINUE_IF_SAFE"
+        ), reviewer)
+        assertEquals(200, suspension.statusCode(), suspension.body())
+        assertHidden()
+        assertEquals(200, setStatus(id, reviewer, "REACTIVATE", "Đã kiểm tra").statusCode())
+        assertEquals(listOf(id), pins().map { it["id"].asString() })
+        assertEquals(0, cards().single()["openOffers"].asInt())
+    }
+
     @Test fun `AC-09 suspension blocks batches without orders and keeps orders`() {
         val owner = user("owner@example.test"); val adminToken = makeAdmin("admin@example.test"); user("customer@example.test")
         val id = store(owner, adminToken)

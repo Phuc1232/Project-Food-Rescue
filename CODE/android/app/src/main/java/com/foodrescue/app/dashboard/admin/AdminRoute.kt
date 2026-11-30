@@ -140,7 +140,7 @@ internal fun AdminRoute(email: String, vm: StoreApplicationsViewModel, complaint
                 settlements::reason, settlements::reference, settlements::review, settlements::confirm, settlements::dismiss,
                 onTransferredAt = settlements::transferredAt, onEvidence = settlements::evidence)
             settlementState?.selected != null -> AdminSettlementDetailScreen(settlementState, back, settlements::prepare, settlements::refresh,
-                onRebuild = settlements::rebuild, onVerifyAccount = settlements::verifyAccount)
+                onRebuild = settlements::rebuild)
             people?.selected != null && people.draft != null -> AdminUserDecisionScreen(people, back, users::reason,
                 users::review, users::confirm, users::dismiss, onOutstandingPlan = users::outstandingPlan)
             people?.selected != null -> AdminUserDetailScreen(people, back, users::prepare, users::refresh)
@@ -156,9 +156,10 @@ internal fun AdminRoute(email: String, vm: StoreApplicationsViewModel, complaint
                 refunds::review, refunds::confirm, refunds::dismiss)
             finance?.selected != null && finance.transferAction != null -> AdminRefundTransferScreen(finance, back, refunds::bankTransactionId,
                 refunds::transferredAt, refunds::evidence, refunds::note, refunds::reviewTransfer, refunds::submitTransfer, refunds::dismiss)
-            finance?.selected != null -> AdminRefundDetailScreen(finance, back, refunds::prepare, refunds::refresh, onTransfer = refunds::prepareTransfer)
+            finance?.selected != null -> AdminRefundDetailScreen(finance, back, refunds::prepare, refunds::refresh,
+                onTransfer = refunds::prepareTransfer, loadRecipient = refunds::recipient)
             cases.selected != null && cases.decision != null -> AdminComplaintDecisionScreen(cases, back, complaints::decide,
-                complaints::note, complaints::amount, complaints::prepareConfirmation, complaints::confirm, complaints::dismissConfirmation)
+                complaints::note, complaints::amount, complaints::prepareConfirmation, complaints::confirm, complaints::dismissConfirmation, complaints::liability)
             cases.selected != null -> AdminComplaintDetailScreen(cases, back, complaints::receive, complaints::decide, complaints::refresh,
                 onClose = complaints::close)
             showMap && selected != null -> StoreApplicationMapScreen(selected, { showMap = false })

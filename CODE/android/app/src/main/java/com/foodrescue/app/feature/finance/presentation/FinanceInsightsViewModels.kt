@@ -125,13 +125,13 @@ internal class AdminPaymentsViewModel(private val repository: AdminPaymentReposi
         viewModelScope.launch {
             try {
                 val r = repository.reconcile()
-                state = state.copy(notice = "Đã đối soát ${r.checked} yêu cầu thanh toán · ${r.ordersReleased} đơn được giải phóng" +
+                state = state.copy(notice = "Đã kiểm tra ${r.checked} yêu cầu · ${r.expiredRequests} yêu cầu hết hạn · ${r.ordersReleased} đơn trả hộp về kho · ${r.missingWebhook} khoản thiếu thông báo thanh toán" +
                     (if (r.providerErrors > 0) " · ${r.providerErrors} lỗi từ payOS" else ""))
             } catch (cancelled: CancellationException) { throw cancelled
             } catch (failure: Exception) {
                 state = state.copy(error = failure.apiErrorOrNull()?.userMessage() ?: "Chưa đối soát được với payOS.")
             } finally { state = state.copy(busy = false) }
-            refresh()
+            if (state.error == null) refresh()
         }
     }
     fun reconcileLedger() {
@@ -144,7 +144,7 @@ internal class AdminPaymentsViewModel(private val repository: AdminPaymentReposi
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) { state = state.copy(error = failure.apiErrorOrNull()?.userMessage() ?: "Chưa đối chiếu được sổ cái.") }
             finally { state = state.copy(busy = false) }
-            state.selectedId?.let(::open) ?: refresh()
+            if (state.error == null) refresh()
         }
     }
     fun clear() { work?.cancel(); detailWork?.cancel(); state = AdminPaymentsUiState() }

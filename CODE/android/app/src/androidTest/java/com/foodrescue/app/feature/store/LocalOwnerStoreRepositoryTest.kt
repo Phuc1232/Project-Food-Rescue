@@ -2,6 +2,7 @@ package com.foodrescue.app.feature.store
 
 import androidx.test.platform.app.InstrumentationRegistry
 import com.foodrescue.app.feature.store.data.LocalOwnerStoreRepository
+import com.foodrescue.app.feature.store.data.LocalPartnerProfileDrafts
 import com.foodrescue.app.feature.store.domain.*
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
@@ -29,6 +30,22 @@ class LocalOwnerStoreRepositoryTest {
         try { repository.updatePayout(StorePayoutAccount("ACB", "NGUYEN AN", "0123456789")); fail("Pending account changed bank") }
         catch (_: IllegalStateException) {}
         assertEquals(submitted, repository.load())
+    }
+
+    @Test fun pendingLegacyStoreDoesNotBlockOnlineDraftOrChangeOfflineReview() = runBlocking {
+        val email = "pending." + UUID.randomUUID() + "@example.com"
+        val offline = LocalOwnerStoreRepository(context, email)
+        val pending = offline.submit(profile)
+        assertEquals(StoreReviewStatus.PENDING, pending.status)
+
+        val drafts = LocalPartnerProfileDrafts(context, email)
+        assertEquals(OwnerStore(profile = profile), drafts.load())
+        val edited = profile.copy(name = "Tên mới", district = "Quận 3")
+        assertEquals(edited, drafts.saveDraft(edited).profile)
+        assertEquals(OwnerStore(profile = edited), LocalPartnerProfileDrafts(context, email.uppercase()).load())
+        assertEquals(pending, offline.load())
+        assertTrue(runCatching { offline.saveDraft(edited) }.exceptionOrNull() is IllegalStateException)
+        assertEquals(OwnerStore(), LocalPartnerProfileDrafts(context, "other." + email).load())
     }
 
     @Test fun emailSubstringDoesNotGrantApprovedStore() = runBlocking {

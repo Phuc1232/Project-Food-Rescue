@@ -33,7 +33,7 @@ class NoShowCompensationService(private val outbox: NotificationOutboxService, p
     @Transactional
     fun releaseEligible(now: Instant, batchSize: Int = 100): Int {
         require(batchSize in 1..1000)
-        val ids = jdbc.queryForList("""SELECT n.id FROM no_show_case n WHERE n.compensation_status='HELD'
+        val ids = jdbc.queryForList("""SELECT n.id FROM no_show_case n WHERE n.compensation_status IN ('HELD','DISPUTED')
             AND n.notification_received_at IS NOT NULL AND n.dispute_deadline IS NOT NULL AND n.dispute_deadline<=:now
             AND NOT EXISTS (SELECT 1 FROM complaint c WHERE c.order_id=n.order_id AND c.status IN ('OPEN','INVESTIGATING','AWAITING_EVIDENCE','DECIDED'))
             ORDER BY n.dispute_deadline,n.id LIMIT :n FOR UPDATE SKIP LOCKED""",

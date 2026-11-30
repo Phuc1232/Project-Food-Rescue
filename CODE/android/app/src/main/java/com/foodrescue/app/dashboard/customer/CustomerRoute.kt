@@ -246,9 +246,12 @@ internal fun CustomerRoute(
                         }, state.catalog.filter { it.storeId == storeId }, { open("box:$it") })
                     storeId != null -> StoreDetailScreen(state.catalog.filter { it.storeId == storeId }, back,
                         { open("box:$it") }, { state.catalog.firstOrNull { it.storeId == storeId }?.let { showMap(it.id) } })
-                    navigation.current == "map" -> CatalogStoreMapScreen(state.mapPresentation, mapSelection, viewport,
-                        { mapSelection = it }, { viewport = it; vm.mapViewport(it) }, back, { sheet("filters") }, { sheet("area") },
-                        { id -> open("store:$id") }, vm::reset)
+                    navigation.current == "map" -> {
+                        LaunchedEffect(vm) { vm.refreshPublicStores(force = true) }
+                        CatalogStoreMapScreen(state.mapPresentation, mapSelection, viewport,
+                            { mapSelection = it }, { viewport = it; vm.mapViewport(it) }, back, { sheet("filters") }, { sheet("area") },
+                            { id -> open("store:$id") }, vm::reset)
+                    }
                     navigation.tab in 0..1 -> {
                         val presentation = if (navigation.tab == 0) state.presentation.copy(storeResults = false, total = state.boxes.size.toLong()) else state.presentation
                         CatalogDiscoveryScreen(presentation, navigation.tab == 1, vm::search,

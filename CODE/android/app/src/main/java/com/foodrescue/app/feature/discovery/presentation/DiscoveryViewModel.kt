@@ -60,7 +60,7 @@ internal class DiscoveryViewModel(private val saved: SavedStateHandle, private v
                 appliedCriteria = next.searchCriteria
                 val stores = publicStores?.getStores().orEmpty()
                 ensureActive()
-                if (generation == searchGeneration) state = state.copy(source = repository.getBoxes(), publicStores = stores, dataError = null)
+                if (generation == searchGeneration) state = state.copy(source = repository.getBoxes(), publicStores = stores, mapStores = null, dataError = null)
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { if (generation == searchGeneration) state = state.copy(dataError = READ_ERROR) }
         }
@@ -98,16 +98,16 @@ internal class DiscoveryViewModel(private val saved: SavedStateHandle, private v
             catch (_: Exception) { state = state.copy(mapError = "Chưa tải được cửa hàng trong vùng bản đồ.") }
         }
     }
-    suspend fun refreshPublicStores() {
+    suspend fun refreshPublicStores(force: Boolean = false) {
         if (searchWork?.isActive == true) return
         val generation = searchGeneration
         try {
             val criteria = state.searchCriteria
-            if (appliedCriteria != criteria) { repository.search(criteria); appliedCriteria = criteria } else repository.refresh()
+            if (appliedCriteria != criteria) { repository.search(criteria); appliedCriteria = criteria } else repository.refresh(force)
             val boxes = repository.getBoxes()
             val stores = publicStores?.getStores() ?: state.publicStores
             if (repository.supportsServerSearch && generation != searchGeneration) return
-            state = state.copy(source = boxes, publicStores = stores, dataError = null)
+            state = state.copy(source = boxes, publicStores = stores, mapStores = null, dataError = null)
         }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { state = state.copy(dataError = READ_ERROR) }

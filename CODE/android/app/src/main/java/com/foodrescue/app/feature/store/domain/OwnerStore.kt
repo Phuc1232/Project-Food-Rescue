@@ -48,9 +48,7 @@ internal data class StoreAddressFields(val street: String, val ward: String, val
     }
 }
 
-internal data class StorePayoutAccount(val bank: String = "", val holder: String = "", val number: String = "",
-    /** Remote: false while the administrator has not verified this version (payouts wait); null when unknown (offline). */
-    val verified: Boolean? = null) {
+internal data class StorePayoutAccount(val bank: String = "", val holder: String = "", val number: String = "") {
     val maskedNumber: String get() = if (number.length > 4) "•••• " + number.takeLast(4) else "••••"
     fun normalized() = copy(bank = bank.trim(), holder = holder.trim().uppercase(java.util.Locale.ROOT), number = number.trim())
 }

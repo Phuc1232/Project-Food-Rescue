@@ -42,7 +42,9 @@ internal class StoreManagementViewModel(
                 val documents = repository.documentDraft?.entries.orEmpty()
                 state = state.copy(store = store, draft = draft,
                     documents = documents.mapValues { it.value.uri }, uploaded = documents.filterValues { it.fileId != null }.keys,
-                    payoutDraft = bank?.let { StorePayoutAccount(it[0], it[1], it[2]) } ?: store.payout ?: StorePayoutAccount(),
+                    payoutDraft = bank?.let { (name, holder, number) ->
+                        StorePayoutAccount(name, holder, number.takeIf { value -> value.all { it in '0'..'9' } }.orEmpty())
+                    } ?: store.payout.editableDraft(),
                     step = (savedState.get<Int>("store.step") ?: 0).coerceIn(0, 2),
                     accepted = savedState["store.accepted"] ?: false, loading = false, busy = false)
             } catch (error: CancellationException) { throw error
@@ -58,7 +60,7 @@ internal class StoreManagementViewModel(
 
     fun beginPayoutEdit() {
         if (state.busy) return
-        state = state.copy(payoutDraft = state.store?.payout ?: StorePayoutAccount(), payoutErrors = emptySet(), error = null)
+        state = state.copy(payoutDraft = state.store?.payout.editableDraft(), payoutErrors = emptySet(), error = null)
         rememberPayout()
     }
 
@@ -149,7 +151,7 @@ internal class StoreManagementViewModel(
         if (errors.isEmpty()) perform(StoreSaved.PROFILE) { repository.updateProfile(state.draft) }
     }
     fun cancelProfileChange(id: String) = perform(StoreSaved.CHANGE_CANCELLED) { repository.cancelProfileChange(id) }
-    fun validatePayout(): Boolean {
+    private fun validatePayout(): Boolean {
         val errors = state.payoutDraft.validationErrors(state.banks)
         state = state.copy(payoutErrors = errors)
         return errors.isEmpty()
@@ -160,7 +162,7 @@ internal class StoreManagementViewModel(
     fun consumeSaved() { state = state.copy(saved = null) }
     fun clearTransient() {
         state = state.copy(draft = state.store?.profile ?: OwnerStoreProfile(),
-            payoutDraft = state.store?.payout ?: StorePayoutAccount(), step = 0, accepted = false, acceptanceError = false,
+            payoutDraft = state.store?.payout.editableDraft(), step = 0, accepted = false, acceptanceError = false,
             errors = emptySet(), payoutErrors = emptySet(), error = null, saved = null)
         savedState.remove<ArrayList<String>>("store.form")
         savedState.remove<ArrayList<String>>("store.bank")
@@ -213,6 +215,7 @@ internal class StoreManagementViewModel(
             try {
                 val store = action()
                 state = state.copy(store = store, busy = false, saved = kind)
+                if (kind == StoreSaved.PAYOUT) state = state.copy(payoutDraft = store.payout.editableDraft())
                 if (kind == StoreSaved.APPLICATION) state = state.copy(documents = emptyMap(), uploaded = emptySet(), documentErrors = emptySet())
                 if (kind != StoreSaved.DRAFT) {
                     savedState.remove<ArrayList<String>>("store.form")

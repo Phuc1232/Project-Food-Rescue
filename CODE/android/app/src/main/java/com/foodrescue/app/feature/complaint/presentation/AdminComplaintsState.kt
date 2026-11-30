@@ -20,10 +20,13 @@ internal data class AdminComplaintsState(
     val query: String = "", val filter: AdminComplaintFilter = AdminComplaintFilter.OPEN,
     val selectedKey: String? = null, val decision: ComplaintReviewAction? = null,
     val note: String = "", val amount: String = "", val attempted: Boolean = false,
+    val liability: ComplaintLiability? = null,
     val confirming: Boolean = false, val error: String? = null, val notice: String? = null,
     val now: Long = System.currentTimeMillis(),
 ) {
     val selected: ComplaintReviewCase? get() = cases.find { it.key == selectedKey }
+    val needsLiability: Boolean get() = selected?.complaint?.server != null && decision?.requiresLiability == true
+    val missingLiability: Boolean get() = needsLiability && liability == null
     fun count(filter: AdminComplaintFilter) = cases.count { filter.matches(it.complaint) }
     val visible: List<ComplaintReviewCase> get() {
         val needle = query.searchKey()

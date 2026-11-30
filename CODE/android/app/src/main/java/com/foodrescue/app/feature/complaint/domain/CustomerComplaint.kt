@@ -28,7 +28,7 @@ internal data class ComplaintDraft(val id: String, val orderId: String? = null, 
 
 /** Read-only server facts; pending refund approval is distinct from money already transferred. */
 internal data class ComplaintServerFacts(val status: String, val outcome: String?, val approvedRefundAmount: Long,
-    val refundedAmount: Long, val attachmentFileIds: List<String>)
+    val refundedAmount: Long, val attachmentFileIds: List<String>, val responsibility: String? = null)
 
 internal data class CustomerComplaint(
     val id: String,

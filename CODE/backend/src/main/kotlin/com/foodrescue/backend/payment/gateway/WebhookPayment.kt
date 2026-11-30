@@ -6,4 +6,5 @@ package com.foodrescue.backend.payment.gateway
  * reference (unique per transaction, used for idempotency with provider). transactionDateTime as sent ("yyyy-MM-dd HH:mm:ss", Vietnam time).
  */
 data class WebhookPayment(val orderCode: Long, val amount: Long, val reference: String, val paymentLinkId: String?, val transactionCode: String,
-                          val transactionDateTime: String?, val currency: String, val success: Boolean)
+                          val transactionDateTime: String?, val currency: String, val success: Boolean,
+                          val sender: com.foodrescue.backend.payment.dto.SenderBankAccount? = null)

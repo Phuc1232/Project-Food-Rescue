@@ -40,12 +40,13 @@ class FakePaymentGateway(private val mapper: ObjectMapper) : PaymentGateway {
     override fun verifyWebhook(rawBody: String): WebhookPayment = PayOsPaymentGateway.verifyWith(signature, mapper, rawBody)
 
     /** Marks the link paid and returns a signed payOS-shaped webhook body. */
-    fun webhookFor(orderCode: Long, amount: Long, reference: String = "FT" + UUID.randomUUID().toString().take(10).uppercase(), code: String = "00"): String {
+    fun webhookFor(orderCode: Long, amount: Long, reference: String = "FT" + UUID.randomUUID().toString().take(10).uppercase(),
+                   code: String = "00", sender: com.foodrescue.backend.payment.dto.SenderBankAccount? = null): String {
         links.computeIfPresent(orderCode) { _, l -> l.copy(amountPaid = l.amountPaid + amount, status = if (l.amountPaid + amount >= l.amount) PaymentLinkStatus.PAID else l.status) }
         val data = linkedMapOf<String, Any?>("orderCode" to orderCode, "amount" to amount, "description" to "FR$orderCode", "accountNumber" to "12345678",
             "reference" to reference, "transactionDateTime" to "2026-11-16 10:00:00", "currency" to "VND", "paymentLinkId" to links[orderCode]?.paymentLinkId,
-            "code" to code, "desc" to if (code == "00") "Thành công" else "Lỗi", "counterAccountBankId" to "", "counterAccountBankName" to "",
-            "counterAccountName" to "", "counterAccountNumber" to "", "virtualAccountName" to "", "virtualAccountNumber" to "")
+            "code" to code, "desc" to if (code == "00") "Thành công" else "Lỗi", "counterAccountBankId" to "", "counterAccountBankName" to sender?.bank.orEmpty(),
+            "counterAccountName" to sender?.holder.orEmpty(), "counterAccountNumber" to sender?.number.orEmpty(), "virtualAccountName" to "", "virtualAccountNumber" to "")
         val node = mapper.valueToTree<tools.jackson.databind.JsonNode>(data)
         return mapper.writeValueAsString(mapOf("code" to "00", "desc" to "success", "success" to (code == "00"), "data" to data, "signature" to signature.forData(node)))
     }

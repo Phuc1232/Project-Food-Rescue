@@ -66,7 +66,6 @@ class RevenueOwnerNavigationTest {
     private fun saveNumber() {
         compose.onNodeWithContentDescription("Số tài khoản").performScrollTo().performTextReplacement("0011223344")
         compose.onNodeWithText("Lưu tài khoản").performClick()
-        compose.onNodeWithText("Xác nhận lưu").performClick()
         compose.waitUntil(5000) { repository.value.payout?.number == "0011223344" }
     }
 

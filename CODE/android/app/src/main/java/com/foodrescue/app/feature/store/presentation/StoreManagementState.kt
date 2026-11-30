@@ -22,7 +22,15 @@ internal data class StoreManagementState(
     val uploaded: Set<String> = emptySet(),
     val documentErrors: Set<String> = emptySet(),
     val documents: Map<String, String> = emptyMap(),
-)
+) {
+    val payoutChanged: Boolean get() {
+        val initial = store?.payout.editableDraft()
+        val bankChanged = payoutDraft.bank != initial.bank && banks.findBank(initial.bank)?.matches(payoutDraft.bank) != true
+        return bankChanged || payoutDraft.holder != initial.holder || payoutDraft.number.isNotEmpty()
+    }
+}
+
+internal fun StorePayoutAccount?.editableDraft() = this?.copy(number = "") ?: StorePayoutAccount()
 
 internal val requiredStoreDocuments = linkedMapOf("BUSINESS_REGISTRATION" to "Giấy đăng ký kinh doanh", "FOOD_SAFETY" to "Giấy chứng nhận an toàn thực phẩm")
 

@@ -56,7 +56,12 @@ internal enum class RefundTransferAction { CONFIRM, FAIL }
 internal fun validBankTransactionId(value: String): Boolean = Regex("^[A-Za-z0-9._-]{4,64}$").matches(value.trim())
 internal class DuplicateBankTransaction : IllegalStateException()
 
+internal data class RefundRecipient(val bank: String, val holder: String, val number: String) {
+    override fun toString() = "RefundRecipient(redacted)"
+}
+
 internal interface AdminRefundRepository {
+    suspend fun recipient(requestId: String): RefundRecipient? = null
     suspend fun load(): List<RefundCase>
     suspend fun decide(expected: RefundCase, approve: Boolean, note: String): RefundCase
     /** Only for cases with [RefundCase.canRecordTransfer]; offline adapters settle automatically and never get here. */

@@ -35,13 +35,12 @@ class RemoteMissingUseCasesTest {
     private val server = MockWebServer()
     private val requests = CopyOnWriteArrayList<Pair<RecordedRequest, String>>()
     private val store = "5f000000-0000-4000-8000-000000000001"
-    private var verified = false
     private var passwordCode = 204
 
     private fun json(code: Int, body: String) = MockResponse.Builder().code(code).addHeader("Content-Type", "application/json").body(body).build()
     private fun error(code: Int, name: String) = json(code, """{"code":"$name","message":"x","requestId":"r","timestamp":"x","fieldErrors":[]}""")
     private fun account() = """{"id":"acc-1","bankCode":"VCB","accountNumberMasked":"******6789","accountHolderName":"NGUYEN VAN AN",
-        "accountVersion":2,"verifiedAt":${if (verified) "\"2026-11-29T09:00:00Z\"" else "null"},"effectiveUntil":null}"""
+        "accountVersion":2,"verifiedAt":null,"effectiveUntil":null}"""
     private val settlement = """{"id":"st-1","storeId":"$store","settlementCode":"ST1","periodStartsAt":"2026-11-01T00:00:00Z",
         "periodEndsAt":"2026-11-29T00:00:00Z","status":"CONFIRMED","totalAmount":27000,"payableAmount":27000,"remainingPayableAmount":27000,
         "confirmedAt":"2026-11-29T08:00:00Z","lines":[],"payouts":[],"heldItems":[],"unresolvedExceptions":[]}"""
@@ -58,7 +57,6 @@ class RemoteMissingUseCasesTest {
                     path == "/api/v1/admin/finance/settlements" -> json(200, """{"content":[$settlement],"page":0,"size":100,"totalElements":1,"totalPages":1}""")
                     path == "/api/v1/admin/finance/settlements/st-1" -> json(200, settlement)
                     path == "/api/v1/admin/finance/stores/$store/payout-accounts" -> json(200, """{"activeAccount":${account()},"versions":[]}""")
-                    path == "/api/v1/admin/finance/stores/$store/payout-accounts/acc-1/verify" -> { verified = true; json(200, account()) }
                     path == "/api/v1/admin/finance/statistics" -> json(200, """{"totalOrderCount":3,"orderCountsByStatus":{"COMPLETED":2,"CANCELLED":1},
                         "ledger":{"verifiedCollectedAmount":90000.00,"verifiedRefundedAmount":30000,"netCommissionAmount":6000},
                         "settlementAndHold":{"heldAmount":5000,"totalEstimatedPayableAmount":49000},
@@ -97,16 +95,14 @@ class RemoteMissingUseCasesTest {
     private val http by lazy { HttpClientFactory(ApiConfig(server.url("/").toString()), tokens, SessionEvents()) }
     private fun posted(suffix: String) = requests.last { it.first.method == "POST" && it.first.url.encodedPath.endsWith(suffix) }
 
-    @Test fun `unverified payout account blocks payout until the admin verifies the shown version`() = runBlocking {
+    @Test fun `saved payout account with no verification timestamp enables payout`() = runBlocking {
         val repo = RemoteAdminSettlementRepository(http.create(), object : FileUploading {
             override suspend fun upload(uri: String, fallbackName: String) = StoredFileDto("f", "x.pdf") })
         val item = repo.load().settlements.single()
-        assertNull(item.payout); assertTrue(SettlementIssue.BANK in item.issues); assertTrue(item.actions.isEmpty())
-        assertEquals(2L, item.unverifiedAccount!!.version); assertEquals("******6789", item.unverifiedAccount!!.maskedNumber)
-        val ready = repo.verifyPayoutAccount(item, "Đã gọi chủ tài khoản")
-        val body = Json.parseToJsonElement(posted("/verify").second).jsonObject
-        assertEquals(2L, body["expectedVersion"]!!.jsonPrimitive.long); assertEquals("Đã gọi chủ tài khoản", body["note"]!!.jsonPrimitive.content)
-        assertNull(ready.unverifiedAccount); assertNotNull(ready.payout); assertEquals(listOf(SettlementAction.START), ready.actions)
+        assertEquals("******6789", item.payout?.number)
+        assertEquals(PayoutAccountVersion("acc-1", 2), item.recipientVersion)
+        assertFalse(SettlementIssue.BANK in item.issues)
+        assertEquals(listOf(SettlementAction.START), item.actions)
     }
 
     @Test fun `statistics, unmatched payments, reconciliation and audit log map the server views`() = runBlocking {
