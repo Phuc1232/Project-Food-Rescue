@@ -24,9 +24,9 @@ internal fun OwnerCancellationScreen(order: BoxReservation, draft: OwnerCancella
         Text("${order.reference} · ${order.quantity} hộp", color = MaterialTheme.colorScheme.onSurfaceVariant)
         FoodRescueCard {
             Text("Thông tin xử lý", style = MaterialTheme.typography.titleMedium)
-            Text("Khách đã thanh toán ${money(order.total)} qua QR VNPAY.")
-            Text("Nếu yêu cầu được chấp thuận, khách được hoàn toàn bộ ${money(order.total)}.")
-            Text("Yêu cầu sẽ ở trạng thái chờ xử lý. Việc gửi yêu cầu chưa đồng nghĩa đơn đã hủy hoặc tiền đã hoàn.")
+            Text("Khách đã thanh toán ${money(order.total)} qua QR payOS.")
+            Text("Khi xác nhận hủy, hệ thống tạo yêu cầu hoàn toàn bộ ${money(order.total)}.")
+            Text("Đơn bị hủy ngay khi xác nhận. Khoản hoàn được quản trị viên xử lý riêng; khách chưa nhận tiền ngay.")
         }
         Text("Lý do không thể cung cấp", style = MaterialTheme.typography.titleMedium)
         OwnerCancellationReason.entries.forEach { reason ->

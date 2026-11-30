@@ -1,6 +1,8 @@
 package com.foodrescue.app.feature.account.data.remote
 
 import com.foodrescue.app.core.network.*
+import com.foodrescue.app.feature.finance.data.remote.toDomain
+import kotlinx.coroutines.*
 import com.foodrescue.app.feature.finance.domain.*
 
 /** UC-79: GET /admin/finance/statistics. */
@@ -22,6 +24,18 @@ internal class RemoteFinanceStatisticsRepository(private val api: AdminApi) : Fi
 
 /** BR-30: GET /admin/payments, POST …/{id}/assign, POST /admin/payment-reconciliation/run. */
 internal class RemoteAdminPaymentRepository(private val api: AdminApi) : AdminPaymentRepository {
+    override val supportsLedgerReconciliation: Boolean get() = true
+    override suspend fun inspect(id: String): PaymentInspection = coroutineScope {
+        val payment = map(apiCall { api.paymentDetail(id) })
+        val order = payment.orderId
+        if (order == null) return@coroutineScope PaymentInspection(payment)
+        val money = async { apiCall { api.orderMoney(order) }.toDomain() }
+        val ledger = async { apiCall { api.orderLedger(order) }.toDomain() }
+        PaymentInspection(payment, money.await(), ledger.await())
+    }
+    override suspend fun reconcileLedger(): LedgerReconciliation = apiCall { api.reconcileLedger() }.let {
+        LedgerReconciliation(it.eventsScanned, it.entriesCreated, it.entriesSkippedAlreadyPosted)
+    }
     override suspend fun list(bucket: PaymentBucket): List<AdminPayment> {
         val codes = if (bucket == PaymentBucket.NEEDS_ACTION) listOf("UNASSIGNED", "RECEIVED") else listOf(bucket.code)
         return codes.flatMap { code -> allPages(maxPages = 5, key = AdminPaymentDto::id) { api.payments(code, page = it) } }
@@ -36,5 +50,5 @@ internal class RemoteAdminPaymentRepository(private val api: AdminApi) : AdminPa
         .let { ReconciliationSummary(it.checked, it.expiredRequests, it.ordersReleased, it.missingWebhook, it.providerErrors) }
 
     private fun map(p: AdminPaymentDto) = AdminPayment(p.id, p.providerTransactionId, p.providerOrderCode, p.orderCode, p.amount, p.status,
-        p.bucket, parseInstantMillisOrNull(p.receivedAt) ?: 0L, parseInstantMillisOrNull(p.verifiedAt), p.refundReason)
+        p.bucket, parseInstantMillisOrNull(p.receivedAt) ?: 0L, parseInstantMillisOrNull(p.verifiedAt), p.refundReason, p.orderId)
 }

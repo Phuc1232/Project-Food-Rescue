@@ -53,6 +53,9 @@ internal interface OwnerApi {
     @GET("api/v1/stores/{s}/finance/entitlements") suspend fun entitlements(@Path("s") store: String, @Query("status") status: String,
         @Query("from") from: String?, @Query("page") page: Int = 0, @Query("size") size: Int = MAX_PAGE_SIZE): EntitlementReportDto
     @GET("api/v1/stores/{s}/finance/revenue") suspend fun revenue(@Path("s") store: String, @Query("size") size: Int = 100): RevenueReportDto
+    @GET("api/v1/stores/{s}/finance/orders/{id}/ledger") suspend fun orderLedger(@Path("s") store: String, @Path("id") id: String): com.foodrescue.app.feature.finance.data.remote.OrderLedgerDto
+    @GET("api/v1/stores/{s}/finance/settlements/{id}") suspend fun settlementDetail(@Path("s") store: String, @Path("id") id: String): com.foodrescue.app.feature.account.data.remote.AdminSettlementDetailDto
+    @GET("api/v1/stores/{s}/history") suspend fun history(@Path("s") store: String, @Query("page") page: Int = 0, @Query("size") size: Int = MAX_PAGE_SIZE): PageDto<OwnerHistoryDto>
     @GET("api/v1/stores/{s}/finance/settlements") suspend fun settlements(@Path("s") store: String, @Query("page") page: Int = 0, @Query("size") size: Int = MAX_PAGE_SIZE): PageDto<SettlementSummaryDto>
 }
 
@@ -91,7 +94,7 @@ internal interface OwnerApi {
 @Serializable internal data class StatusDto(val version: Long, val status: String, val reason: String)
 @Serializable internal data class PriceDocumentDto(val id: String, val fileId: String, val originalName: String = "", val description: String = "",
     val appliesFrom: String = "", val uploadedAt: String = "", val replacedById: String? = null)
-@Serializable internal data class PriceDocumentWriteDto(val fileId: String, val description: String, val appliesFrom: String)
+@Serializable internal data class PriceDocumentWriteDto(val fileId: String, val description: String, val appliesFrom: String, val replacesDocumentId: String? = null)
 
 @Serializable internal data class BoxTemplateDto(val id: String, val name: String, val categoryCode: String, val description: String = "",
     val safetyWarnings: String = "", @Serializable(with = MoneySerializer::class) val defaultSellingPrice: Long,
@@ -133,3 +136,5 @@ internal interface OwnerApi {
 @Serializable internal data class SettlementSummaryDto(val id: String, val settlementCode: String = "", val periodStartsAt: String, val periodEndsAt: String,
     val status: String, @Serializable(with = MoneySerializer::class) val totalAmount: Long = 0, @Serializable(with = MoneySerializer::class) val payableAmount: Long = 0,
     @Serializable(with = MoneySerializer::class) val verifiedPaidAmount: Long = 0, val confirmedAt: String? = null)
+
+@Serializable internal data class OwnerHistoryDto(val action: String, val occurredAt: String, val actorRole: String, val before: kotlinx.serialization.json.JsonElement? = null, val after: kotlinx.serialization.json.JsonElement? = null)

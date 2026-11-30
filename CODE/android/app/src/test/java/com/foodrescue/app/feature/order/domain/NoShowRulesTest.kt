@@ -19,6 +19,15 @@ class NoShowRulesTest {
 
     private val draft = NoShowDraft("request", "o", listOf("b"), "Đã đối chiếu tại quầy", true, true)
 
+    @Test fun remoteNoShowCanCarryPolicyRefundWithoutCancellingOrder() {
+        val verified = order.confirmNoShow(access, draft, listOf(box), 400)
+        val refunded = verified.copy(serverStatus = "NO_SHOW", refund = com.foodrescue.app.feature.refund.domain.OrderRefund(
+            5000, com.foodrescue.app.feature.refund.domain.RefundStatus.PROCESSING, 400, 400))
+        assertNull(refunded.cancelledAtMillis)
+        assertEquals(5000L, refunded.refund?.amount)
+        assertEquals(OrderStatus.NO_SHOW, refunded.statusAt(401))
+    }
+
     @Test fun noShowIsHeldForResolutionWithoutEarningCommissionOrPayout() {
         val result = order.confirmNoShow(access, draft, listOf(box), 400)
         val revenue = com.foodrescue.app.feature.finance.domain.buildRevenueSnapshot(7, listOf(result), emptySet(), emptyList(), null, 2000, 401)

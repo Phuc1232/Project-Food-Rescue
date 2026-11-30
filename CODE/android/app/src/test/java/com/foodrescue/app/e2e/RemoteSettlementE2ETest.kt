@@ -58,6 +58,14 @@ class RemoteSettlementE2ETest {
         assertEquals(listOf(SettlementStatus.READY, SettlementStatus.PROCESSING, SettlementStatus.FAILED, SettlementStatus.PROCESSING, SettlementStatus.PAID),
             paid.record.history.map { it.status })
 
+        val ownerDetails = com.foodrescue.app.feature.store.data.remote.RemoteOwnerFinanceDetailsRepository(owner.http.create(),
+            com.foodrescue.app.feature.store.data.remote.OwnerContext(owner.http.create()) { owner.session })
+        val settlement = ownerDetails.settlement(paid.record.id)
+        assertEquals(paid.record.id, settlement.id)
+        assertTrue(settlement.orders.any { it.id == orderId })
+        assertTrue(settlement.payouts.isNotEmpty())
+        assertEquals(orderId, ownerDetails.ledger(orderId).orderId)
+
         assertTrue("a new period cannot overlap the confirmed one", runCatching { repo.createDraft(store, period) }.exceptionOrNull() is SettlementPeriodConflict)
         val ownerView = E2e.raw("GET", "api/v1/stores/$store/finance/settlements", owner.token).second!!.jsonObject["content"]!!.jsonArray
         assertEquals("PAID", ownerView.single { it.jsonObject["id"]!!.jsonPrimitive.content == paid.record.id }.jsonObject["status"]!!.jsonPrimitive.content)

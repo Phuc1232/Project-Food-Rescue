@@ -94,6 +94,10 @@ internal class StoreSupervisionViewModel(private val saved: SavedStateHandle,
     fun note(value: String) {
         if (!state.busy) state = state.copy(draft = state.draft?.copy(note = value.take(500)), attempted = false, confirming = false)
     }
+    fun existingOrderHandling(value: String) {
+        if (!state.busy && value in setOf("CONTINUE_IF_SAFE", "CANCEL_AND_REFUND"))
+            state = state.copy(draft = state.draft?.copy(existingOrderHandling = value), confirming = false)
+    }
     fun review() { if (!state.busy) state = state.copy(attempted = true, confirming = state.draft?.let { validRestrictionNote(it.note) } == true) }
     fun dismiss() { if (!state.busy) state = state.copy(confirming = false) }
     fun confirm() {

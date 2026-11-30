@@ -69,7 +69,7 @@ internal class OwnerOrdersViewModel(private val saved: SavedStateHandle, private
             try {
                 val orders = repository.requestCancellation(draft)
                 currentCoroutineContext().ensureActive()
-                state = state.copy(orders = orders, draft = null, confirm = false, message = "Đã gửi yêu cầu hủy. Đang chờ xử lý.")
+                state = state.copy(orders = orders, draft = null, confirm = false, message = "Đã hủy đơn và tạo yêu cầu hoàn tiền.")
                 saveDraft(); page(OwnerOrderPage.DETAIL)
             } catch (cancelled: CancellationException) { throw cancelled
             } catch (error: OwnerOrderException) { state = state.copy(error = error.issue.message, confirm = false)

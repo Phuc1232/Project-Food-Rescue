@@ -158,7 +158,9 @@ private class LocationMapController(
                 if (!destroyed) onMoving(false)
                 if (!destroyed && positioned) ready.cameraPosition.let { camera ->
                     camera.target?.let {
-                        latestViewport = listOf(it.latitude, it.longitude, camera.zoom, if (leftInset > 0) 1.0 else 0.0)
+                        val bounds = ready.projection.visibleRegion.latLngBounds
+                        latestViewport = listOf(it.latitude, it.longitude, camera.zoom, if (leftInset > 0) 1.0 else 0.0,
+                            bounds.latitudeSouth, bounds.latitudeNorth, bounds.longitudeWest, bounds.longitudeEast)
                         onViewport(latestViewport)
                     }
                 }

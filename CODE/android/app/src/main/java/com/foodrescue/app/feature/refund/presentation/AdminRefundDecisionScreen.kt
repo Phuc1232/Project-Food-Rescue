@@ -48,7 +48,7 @@ internal fun AdminRefundDecisionScreen(state: AdminRefundsState, onBack: () -> U
             if (approve) {
                 Text(money(row.amount), style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
                 Text(if (row.manualTransfer) "Sau khi duyệt, chuyển khoản cho khách rồi ghi nhận mã giao dịch và chứng từ."
-                    else "Hoàn về phương thức QR VNPAY của giao dịch gốc.")
+                    else "Hoàn về phương thức QR payOS của giao dịch gốc.")
                 if (row.source == RefundSource.STORE_CANCELLATION && row.status == AdminRefundStatus.PENDING) Text("Đơn hàng sẽ được hủy sau khi xác nhận.")
                 if (row.status == AdminRefundStatus.FAILED) Text("Tiếp tục xử lý trên cùng yêu cầu; không tạo thêm khoản hoàn.")
             } else Text("Đơn hàng tiếp tục được giữ để cửa hàng xử lý bàn giao. Không phát sinh giao dịch hoàn tiền.")

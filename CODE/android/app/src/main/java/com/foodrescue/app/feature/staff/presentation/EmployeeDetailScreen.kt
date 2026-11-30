@@ -16,7 +16,7 @@ internal fun EmployeeDetailScreen(storeName: String, employee: StoreEmployee, ca
     onEdit: () -> Unit, onAccess: () -> Unit, onRetry: () -> Unit, error: String?, modifier: Modifier = Modifier) {
     FoodRescuePage("Hồ sơ nhân viên", onBack, modifier, footer = {
         if (employee.status == EmployeeStatus.ACTIVE) FoodRescueButton("Chỉnh sửa hồ sơ và quyền", onEdit, Modifier.fillMaxWidth(), enabled = canEdit)
-        else FoodRescueButton("Khôi phục truy cập", onAccess, Modifier.fillMaxWidth(), enabled = canEdit)
+        else if (employee.status == EmployeeStatus.REVOKED) FoodRescueButton("Khôi phục truy cập", onAccess, Modifier.fillMaxWidth(), enabled = canEdit)
     }) {
         Surface(shape = RoundedCornerShape(24.dp), color = EmployeeForest) {
             Column(Modifier.fillMaxWidth().padding(22.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -35,7 +35,7 @@ internal fun EmployeeDetailScreen(storeName: String, employee: StoreEmployee, ca
             EmployeeValue("Ngày tham gia", employeeDate(employee.createdAtMillis))
         }
         FoodRescueCard {
-            Text(if (employee.status == EmployeeStatus.ACTIVE) "Quyền đang có hiệu lực" else "Quyền trước khi thu hồi", style = MaterialTheme.typography.titleMedium)
+            Text(if (employee.status == EmployeeStatus.ACTIVE) "Quyền đang có hiệu lực" else if (employee.status == EmployeeStatus.INVITED) "Quyền sau khi nhận lời mời" else "Quyền trước khi thu hồi", style = MaterialTheme.typography.titleMedium)
             Text("${employeeRole(employee.permissions)} · ${employee.permissions.size} quyền", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
             EmployeePermissionSummary(employee.permissions)
             if (employee.status == EmployeeStatus.REVOKED) Text("Tài khoản hiện không có quyền truy cập cửa hàng.",
@@ -57,12 +57,12 @@ internal fun EmployeeDetailScreen(storeName: String, employee: StoreEmployee, ca
                 }
             }
         }
-        if (employee.status == EmployeeStatus.ACTIVE) {
+        if (employee.status != EmployeeStatus.REVOKED) {
             HorizontalDivider()
             Text("Kiểm soát truy cập", style = MaterialTheme.typography.titleMedium)
-            Text("Thu hồi khi nhân viên ngừng làm việc. Hồ sơ và lịch sử được giữ lại.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (employee.status == EmployeeStatus.INVITED) "Thu hồi lời mời nếu nhân viên chưa nhận lời và bạn không còn cần phân công này." else "Thu hồi khi nhân viên ngừng làm việc. Hồ sơ và lịch sử được giữ lại.", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             OutlinedButton(onAccess, enabled = canEdit, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text("Thu hồi truy cập") }
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(if (employee.status == EmployeeStatus.INVITED) "Thu hồi lời mời" else "Thu hồi truy cập") }
         }
     }
 }

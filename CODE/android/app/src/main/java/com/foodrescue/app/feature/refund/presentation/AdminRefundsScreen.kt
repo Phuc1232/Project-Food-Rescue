@@ -29,7 +29,7 @@ internal fun AdminRefundsScreen(state: AdminRefundsState, onSearch: (String) -> 
         item { Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Tài chính", style = MaterialTheme.typography.headlineLarge)
-                Text("Hoàn tiền · QR VNPAY", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Hoàn tiền · QR payOS", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             IconButton(onRefresh, enabled = !state.busy) { FoodRescueGlyph(FoodRescueIcon.CLOCK, description = "Làm mới hoàn tiền") }
         } }

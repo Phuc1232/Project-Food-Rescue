@@ -1,7 +1,7 @@
 package com.foodrescue.app.feature.staff.domain
 
 internal enum class EmployeePermission { VIEW_ORDERS, PREPARE_BOXES, HAND_OVER, OPERATE_SALES }
-internal enum class EmployeeStatus { ACTIVE, REVOKED }
+internal enum class EmployeeStatus { ACTIVE, REVOKED, INVITED }
 internal enum class EmployeeFilter { ALL, ACTIVE, REVOKED }
 internal enum class EmployeeEventType { CREATED, UPDATED, REVOKED, RESTORED }
 internal enum class EmployeeIssue { NAME, EMAIL, PHONE, PERMISSIONS, DUPLICATE, OWNER_EMAIL, IDENTITY, STALE, NOT_FOUND, STORE_ACCESS, REASON }
@@ -19,6 +19,7 @@ internal data class EmployeeDraft(val id: String? = null, val revision: Int = 0,
 internal fun StoreEmployee.toDraft() = EmployeeDraft(id, revision, name, email, phone, permissions)
 
 internal interface EmployeeRepository {
+    val supportsPhone: Boolean get() = true
     suspend fun load(): List<StoreEmployee>
     suspend fun save(draft: EmployeeDraft): StoreEmployee
     suspend fun changeAccess(id: String, revision: Int, status: EmployeeStatus, reason: String): StoreEmployee

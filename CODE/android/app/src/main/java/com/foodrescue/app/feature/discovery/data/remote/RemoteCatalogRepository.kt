@@ -38,7 +38,19 @@ internal class RemoteCatalogRepository(
     private val offerDetails = java.util.concurrent.ConcurrentHashMap<String, OfferDetailDto>()
     private val storeDetails = java.util.concurrent.ConcurrentHashMap<String, StorePublicDto>()
     private val lock = Mutex()
+    @Volatile private var criteria = com.foodrescue.app.feature.discovery.domain.CatalogSearch()
+    override suspend fun search(criteria: com.foodrescue.app.feature.discovery.domain.CatalogSearch) {
+        this.criteria = criteria
+        refresh(force = true)
+    }
+    override suspend fun mapStores(bounds: com.foodrescue.app.feature.discovery.domain.StoreMapBounds): List<PublicStore> =
+        apiCall { api.map(bounds.minLat, bounds.maxLat, bounds.minLng, bounds.maxLng) }.map { pin ->
+            StoreCardDto(pin.id, pin.name, "", pin.latitude, pin.longitude, openOffers = if (pin.hasOpenOffers) 1 else 0).toPublicStore()
+        }
 
+
+    override val supportsServerSearch: Boolean get() = true
+    override val supportsRemoteMap: Boolean get() = true
     override val defaultDistrict: String get() = CITY
     override fun getBoxes(): List<CatalogBox> = boxes
     override suspend fun getStores(): List<PublicStore> { refresh(); return stores }
@@ -51,11 +63,30 @@ internal class RemoteCatalogRepository(
     override suspend fun refresh(force: Boolean) = lock.withLock {
         if (!force && loadedAt != 0L && clock() - loadedAt < minIntervalMillis) return@withLock
         coroutineScope {
-            val offers = async { allPages { page -> apiCall { api.offers(page = page) } } }
-            val cards = async { allPages { page -> apiCall { api.stores(page = page) } } }
+            val search = criteria
+            val point = search.point
+            val codes = when (search.filters.category) {
+                BoxCategory.BAKERY -> listOf("BAKERY", "DESSERT")
+                BoxCategory.MEALS -> listOf("COOKED_MEAL", "NOODLE_SOUP", "RICE_DISH")
+                BoxCategory.PRODUCE -> listOf("FRESH_PRODUCE")
+                BoxCategory.DRINKS -> listOf("BEVERAGE", "DAIRY")
+                BoxCategory.MIXED -> listOf("MIXED")
+                null -> listOf(null)
+            }
+            val offers = async { codes.flatMap { code -> allPages { page -> apiCall { api.offers(page = page,
+                q = search.query.ifBlank { null }, lat = point?.latitude, lng = point?.longitude, radiusKm = point?.let { search.radiusKm },
+                categoryCode = code, minPrice = search.filters.price?.min, maxPrice = search.filters.price?.max,
+                sort = if (search.filters.sort == com.foodrescue.app.feature.discovery.domain.CatalogSort.PRICE) "price" else if (point != null) "distance" else "pickupStartsAt") } } }.distinctBy { it.batchId } }
+            val cards = async { allPages { page -> apiCall { api.stores(page = page, q = search.query.ifBlank { null }, lat = point?.latitude, lng = point?.longitude, radiusKm = point?.let { search.radiusKm }) } } }
             val policy = async { runCatching { apiCall { api.currentPolicy() } }.getOrNull() }
             val storeCards = cards.await().associateBy { it.id }
-            boxes = offers.await().map { it.toCatalogBox(storeCards[it.storeId]) }
+            val offerDtos = offers.await()
+            val locations = storeCards.toMutableMap()
+            for (id in offerDtos.map { it.storeId }.distinct().filterNot { it in locations }) {
+                val detail = storeDetails[id] ?: apiCall { api.store(id) }.also { storeDetails[id] = it }
+                locations[id] = StoreCardDto(detail.id, detail.name, detail.address, detail.latitude, detail.longitude)
+            }
+            boxes = offerDtos.map { it.toCatalogBox(locations[it.storeId]) }
             stores = storeCards.values.map { it.toPublicStore() }
             policy.await()?.let { terms = it.toTerms() }
         }
@@ -73,8 +104,10 @@ internal class RemoteCatalogRepository(
         if (stores.isEmpty()) refresh()
         val storeId = storeIdOf(id) ?: return stores.firstOrNull { it.id == id }
         storeDetails[storeId] = apiCall { api.store(storeId) }
-        stores = stores.map { if (it.id == id) it.withDetail(storeId) else it }
-        return stores.firstOrNull { it.id == id }
+        val d = checkNotNull(storeDetails[storeId])
+        val result = (stores.firstOrNull { it.id == id } ?: StoreCardDto(d.id, d.name, d.address, d.latitude, d.longitude).toPublicStore()).withDetail(storeId)
+        stores = stores.filterNot { it.id == id } + result
+        return result
     }
 
     private fun CatalogBox.withDetail(): CatalogBox {
@@ -96,7 +129,7 @@ internal class RemoteCatalogRepository(
     private suspend fun <T> allPages(load: suspend (Int) -> com.foodrescue.app.core.network.PageDto<T>): List<T> {
         val items = mutableListOf<T>()
         var page = 0
-        do { val next = load(page); items += next.content; page++ } while (!next.isLast && page < MAX_PAGES)
+        do { val next = load(page); items += next.content; page++ } while (!next.isLast && next.content.isNotEmpty())
         return items
     }
 
@@ -137,7 +170,6 @@ internal class RemoteCatalogRepository(
             if (today.isEmpty()) return "" to ""
             return today.first().opensAt.take(5) to today.last().closesAt.take(5)
         }
-        private const val MAX_PAGES = 4
         private val zone: ZoneId = ZoneId.of("Asia/Ho_Chi_Minh")
         fun categoryOf(code: String): BoxCategory = when (code) {
             "BAKERY", "DESSERT" -> BoxCategory.BAKERY
@@ -153,6 +185,7 @@ internal class RemoteCatalogRepository(
         /** Server rates are fractions (0.10 = 10%); the app keeps basis points. */
         fun FinancialPolicyDto.toTerms() = FinancialTerms(version = version,
             commissionBps = (commissionRate * 10_000).roundToInt().coerceIn(0, 10_000),
-            noShowRefundBps = (10_000 - (noShowRetentionRate * 10_000).roundToInt()).coerceIn(0, 10_000))
+            noShowRefundBps = (10_000 - (noShowRetentionRate * 10_000).roundToInt()).coerceIn(0, 10_000),
+                cancellationTerms = cancellationTerms, refundTerms = refundTerms, serverManaged = true)
     }
 }

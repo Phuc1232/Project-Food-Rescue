@@ -152,6 +152,7 @@ internal class RemoteOwnerStoreRepository(
 /** T4.1 menu + price documents. Server items have no photo/unit; versions are kept for optimistic locking. */
 internal class RemoteMenuRepository(private val api: OwnerApi, private val ops: StoreOpsApi, private val context: OwnerContext,
     private val uploader: FileUploading, private val clock: () -> Long = System::currentTimeMillis) : MenuRepository {
+    override val supportsItemMediaAndUnit: Boolean get() = false
     private val versions = mutableMapOf<String, Long>()
     private val warnings = mutableMapOf<String, String>()
 
@@ -163,7 +164,7 @@ internal class RemoteMenuRepository(private val api: OwnerApi, private val ops: 
         synchronized(versions) { list.forEach { versions[it.id] = it.version; warnings[it.id] = it.safetyWarnings } }
         StoreMenu(list.map { it.toMenuItem() }, docs.await().filter { it.replacedById == null }.map {
             MenuAsset(it.id, it.originalName.ifBlank { it.description.ifBlank { "Tài liệu giá" } },
-                if (it.originalName.endsWith(".pdf", true)) "application/pdf" else "image/jpeg", 0, "", "server:${it.fileId}")
+                if (it.originalName.endsWith(".pdf", true)) "application/pdf" else "image/jpeg", 0, if (it.originalName.endsWith(".pdf", true)) "" else "server:${it.fileId}", "server:${it.fileId}")
         })
     }
 
@@ -196,9 +197,15 @@ internal class RemoteMenuRepository(private val api: OwnerApi, private val ops: 
         return load()
     }
 
+    override suspend fun replaceDocument(id: String, asset: MenuAsset): StoreMenu {
+        val file = uploader.upload(asset.sourceUri, asset.name)
+        apiCall { api.addPriceDocument(context.requireStore(), PriceDocumentWriteDto(file.id, asset.name.take(255),
+            java.time.Instant.ofEpochMilli(clock()).atZone(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).toLocalDate().toString(), id)) }
+        return load()
+    }
     override suspend fun addDocument(asset: MenuAsset): StoreMenu {
         val file = uploader.upload(asset.sourceUri, asset.name)
-        apiCall { api.addPriceDocument(context.requireStore(), PriceDocumentWriteDto(file.id, asset.name.take(255), formatInstant(clock()))) }
+        apiCall { api.addPriceDocument(context.requireStore(), PriceDocumentWriteDto(file.id, asset.name.take(255), java.time.Instant.ofEpochMilli(clock()).atZone(java.time.ZoneId.of("Asia/Ho_Chi_Minh")).toLocalDate().toString())) }
         return load()
     }
 
@@ -284,18 +291,16 @@ internal class RemoteOwnerBoxRepository(private val api: OwnerApi, private val o
     }
 }
 
-/** T5.3/T7.3 store orders; a store cancellation goes to admin review, remembered here until the server status changes. */
+/** T5.3/T7.3 store orders; a store cancellation immediately cancels the order and creates a refund obligation. */
 internal class RemoteOwnerOrderRepository(private val api: OwnerApi, private val context: OwnerContext,
     private val mapper: RemoteCustomerOrderGateway, private val clock: () -> Long = System::currentTimeMillis) : OwnerOrderRepository {
-    private val requested = java.util.concurrent.ConcurrentHashMap<String, OwnerCancellationRequest>()
 
     override suspend fun load(): List<BoxReservation> = coroutineScope {
         val store = context.storeId() ?: return@coroutineScope emptyList()
         allPages(key = OrderSummaryDto::id) { api.orders(store, page = it) }.map { summary -> async {
             val detail = apiCall { api.order(store, summary.id) }
             val order = mapper.map(detail.order, null, detail.money, null)
-            requested[order.id]?.takeIf { order.isPaid && order.cancelledAtMillis == null && order.collectedAtMillis == null && order.noShow == null }
-                ?.let { order.copy(ownerCancellation = it) } ?: order
+            order
         } }.awaitAll()
     }
 
@@ -304,13 +309,13 @@ internal class RemoteOwnerOrderRepository(private val api: OwnerApi, private val
         apiCallNoContent { api.cancelOrder(context.requireStore(), draft.orderId, UUID.randomUUID().toString(),
             StoreCancelDto(listOf(reason.name, draft.note.trim()).filter(String::isNotBlank).joinToString(": "),
                 boxesUnsafe = reason == OwnerCancellationReason.FOOD_QUALITY)) }
-        requested[draft.orderId] = OwnerCancellationRequest(reason, draft.note.trim(), clock())
         return load()
     }
 }
 
 /** T3.4 staff: invitations by e-mail with permission codes; revoking and re-inviting. */
 internal class RemoteEmployeeRepository(private val api: OwnerApi, private val context: OwnerContext) : EmployeeRepository {
+    override val supportsPhone: Boolean get() = false
     override suspend fun load(): List<StoreEmployee> {
         val store = context.requireStore()
         val key = stableIntId(store)
@@ -318,7 +323,7 @@ internal class RemoteEmployeeRepository(private val api: OwnerApi, private val c
             val at = parseInstantMillis(m.assignedAt)
             StoreEmployee(m.assignmentId, key, m.account.displayName.ifBlank { m.account.email.orEmpty() }, m.account.email.orEmpty(), "",
                 com.foodrescue.app.feature.staff.data.remote.RemoteStoreContext.permissionsOf(m.permissions),
-                if (m.status == "REVOKED") EmployeeStatus.REVOKED else EmployeeStatus.ACTIVE, 0, at,
+                when (m.status) { "ACTIVE" -> EmployeeStatus.ACTIVE; "INVITED" -> EmployeeStatus.INVITED; else -> EmployeeStatus.REVOKED }, 0, at,
                 parseInstantMillisOrNull(m.revokedAt) ?: at, emptyList())
         }
     }

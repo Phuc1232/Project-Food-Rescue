@@ -40,7 +40,7 @@ internal fun MenuRoute(storeName: String, vm: MenuViewModel, onClose: () -> Unit
             state.page == MenuPage.EDIT -> MenuEditorScreen(state, back, vm::save, vm::editName, vm::editPrice,
                 vm::editDescription, vm::editCategory, vm::editUnit, photo, vm::removePhoto)
             state.page == MenuPage.DOCUMENTS -> MenuDocumentsScreen(state.menu.documents, state.busy, state.error, back,
-                document, { previewId = it.id }, vm::requestRemoveDocument)
+                { vm.replacingDocument(null); document() }, { previewId = it.id }, vm::requestRemoveDocument, onReplace = { vm.replacingDocument(it); document() })
             state.page == MenuPage.DETAIL && state.selected != null -> MenuDetailScreen(checkNotNull(state.selected), state.busy, state.error,
                 back, { vm.beginEdit(state.selected) }, { vm.requestStatus(checkNotNull(state.selectedId)) }, { previewId = it.id })
             else -> MenuCatalogScreen(storeName, state, back, { vm.beginEdit() }, vm::openItem, vm::documents,

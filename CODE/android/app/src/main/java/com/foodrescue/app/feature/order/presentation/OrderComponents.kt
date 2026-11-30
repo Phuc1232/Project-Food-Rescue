@@ -54,7 +54,7 @@ internal fun OrderTimeline(order: BoxReservation, nowMillis: Long, modifier: Mod
             OrderStep("Cửa hàng yêu cầu hủy", bookingTimestamp(order.ownerCancellation.requestedAtMillis), true)
             OrderStep("Chờ xử lý yêu cầu", "Chưa phát sinh hoàn tiền", false)
         } else {
-            if (!order.isPaid) OrderStep("Thanh toán toàn bộ", "QR VNPAY", false)
+            if (!order.isPaid) OrderStep("Thanh toán toàn bộ", "QR payOS", false)
             OrderStep(if (order.collectedAtMillis != null) "Đã nhận hộp" else "Nhận tại cửa hàng",
                 order.collectedAtMillis?.let(::bookingTimestamp) ?: bookingHours(order.pickup), order.collectedAtMillis != null)
         }

@@ -54,14 +54,18 @@ internal class AdminUsersViewModel(private val saved: SavedStateHandle, private 
     fun reason(value: String) {
         if (!state.busy) state = state.copy(draft = state.draft?.copy(reason = value.take(500)), attempted = false, confirming = false)
     }
+    fun outstandingPlan(value: String) {
+        if (!state.busy) state = state.copy(draft = state.draft?.copy(outstandingPlan = value.take(2000)), confirming = false)
+    }
+    private fun validPlan() = state.draft?.let { it.status != AccountStatus.SUSPENDED || (state.selected?.pendingOrders ?: 0) == 0 || it.outstandingPlan.isNotBlank() } == true
     fun review() {
-        if (!state.busy) state = state.copy(attempted = true, confirming = state.draft?.let { validAccountReason(it.reason) } == true)
+        if (!state.busy) state = state.copy(attempted = true, confirming = validPlan() && state.draft?.let { validAccountReason(it.reason) } == true)
     }
     fun dismiss() { if (!state.busy) state = state.copy(confirming = false) }
     fun confirm() {
         val selected = state.selected ?: return
         val draft = state.draft ?: return
-        if (state.busy || !state.confirming || !validAccountReason(draft.reason) || selected.protected) return
+        if (state.busy || !state.confirming || !validAccountReason(draft.reason) || !validPlan() || selected.protected) return
         val request = ++generation
         state = state.copy(busy = true, error = null)
         work = viewModelScope.launch {

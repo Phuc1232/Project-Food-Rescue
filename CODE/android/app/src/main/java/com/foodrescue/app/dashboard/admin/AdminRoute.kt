@@ -142,10 +142,10 @@ internal fun AdminRoute(email: String, vm: StoreApplicationsViewModel, complaint
             settlementState?.selected != null -> AdminSettlementDetailScreen(settlementState, back, settlements::prepare, settlements::refresh,
                 onRebuild = settlements::rebuild, onVerifyAccount = settlements::verifyAccount)
             people?.selected != null && people.draft != null -> AdminUserDecisionScreen(people, back, users::reason,
-                users::review, users::confirm, users::dismiss)
+                users::review, users::confirm, users::dismiss, onOutstandingPlan = users::outstandingPlan)
             people?.selected != null -> AdminUserDetailScreen(people, back, users::prepare, users::refresh)
             supervisionState?.draft != null -> StoreRestrictionDecisionScreen(supervisionState, back,
-                supervision::note, supervision::review, supervision::confirm, supervision::dismiss)
+                supervision::note, supervision::review, supervision::confirm, supervision::dismiss, onExistingOrderHandling = supervision::existingOrderHandling)
             box != null -> SupervisedPackedBoxScreen(box, detail, back, busy = supervisionState.busy, error = supervisionState.error,
                 onBlock = supervision::blockBox)
             menuItem != null -> SupervisedMenuItemScreen(menuItem, back, audit = detail.priceAudits[menuItem.id])

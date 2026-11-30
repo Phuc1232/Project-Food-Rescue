@@ -25,9 +25,9 @@ class OfferController(private val offers: OfferQueryService) {
                @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) pickupFrom: Instant?,
                @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) pickupTo: Instant?,
                @RequestParam(required = false) sort: String?, @RequestParam(defaultValue = "0") page: Int,
-               @RequestParam(defaultValue = "20") size: Int): PageResponse<OfferSummary> =
+               @RequestParam(defaultValue = "20") size: Int, @RequestParam(required = false) q: String? = null): PageResponse<OfferSummary> =
         offers.search(lat, lng, radiusKm, categoryCode, minPrice, maxPrice, pickupFrom, pickupTo,
-            sort ?: if (lat != null && lng != null) "distance" else "pickupStartsAt", page, size)
+            sort ?: if (lat != null && lng != null) "distance" else "pickupStartsAt", page, size, q)
 
     @GetMapping("/{batchId}")
     fun detail(@PathVariable batchId: UUID): OfferDetail = offers.detail(batchId)

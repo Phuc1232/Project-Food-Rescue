@@ -26,7 +26,7 @@ internal enum class PaymentBucket(val label: String, val code: String?) {
     APPLIED("Đã áp dụng", "APPLIED"), ALL("Tất cả", null)
 }
 internal data class AdminPayment(val id: String, val reference: String, val providerOrderCode: Long?, val orderCode: String?,
-    val amount: Long, val status: String, val bucket: String, val receivedAtMillis: Long, val verifiedAtMillis: Long?, val refundReason: String?) {
+    val amount: Long, val status: String, val bucket: String, val receivedAtMillis: Long, val verifiedAtMillis: Long?, val refundReason: String?, val orderId: String? = null) {
     /** Only a payment matching no order and waiting for review can be assigned (server rule). */
     val assignable: Boolean get() = orderCode == null && status == "REQUIRES_REVIEW"
 }
@@ -34,6 +34,9 @@ internal data class ReconciliationSummary(val checked: Int, val expiredRequests:
     val providerErrors: Int)
 
 internal interface AdminPaymentRepository {
+    suspend fun inspect(id: String): PaymentInspection = PaymentInspection(list(PaymentBucket.ALL).first { it.id == id })
+    val supportsLedgerReconciliation: Boolean get() = false
+    suspend fun reconcileLedger(): LedgerReconciliation = throw UnsupportedOperationException()
     suspend fun list(bucket: PaymentBucket): List<AdminPayment>
     /** Links a payment to the order whose code the administrator checked and opens a refund obligation for it; [note] explains the evidence. */
     suspend fun assign(id: String, orderCode: String, note: String): AdminPayment

@@ -70,11 +70,13 @@ internal val SettlementIssue.message: String get() = when (this) {
 
 internal data class PolicyDraft(val commission: String = "20", val cancellationMinutes: String = "0",
     val cancellationRefund: String = "100", val noShowGrace: String = "0", val noShowRefund: String = "0",
-    val scheduled: Boolean = false, val effectiveText: String = "", val reason: String = "") {
+    val scheduled: Boolean = false, val effectiveText: String = "", val reason: String = "", val cancellationTerms: String = "", val refundTerms: String = "", val serverManaged: Boolean = false) {
     fun terms(): FinancialTerms? = try {
         FinancialTerms(commissionBps = percentage(commission), cancellationMinutes = cancellationMinutes.toInt(),
             cancellationRefundBps = percentage(cancellationRefund), noShowGraceMinutes = noShowGrace.toInt(),
-            noShowRefundBps = percentage(noShowRefund))
+            noShowRefundBps = percentage(noShowRefund), cancellationTerms = cancellationTerms, refundTerms = refundTerms, serverManaged = serverManaged).also {
+                if (serverManaged) require(cancellationTerms.isNotBlank() && cancellationTerms.length <= 4000 && refundTerms.isNotBlank() && refundTerms.length <= 4000)
+            }
     } catch (_: IllegalArgumentException) { null } catch (_: ArithmeticException) { null }
     fun effectiveAt(now: Long): Long? {
         if (!scheduled) return now
@@ -90,7 +92,8 @@ internal data class PolicyDraft(val commission: String = "20", val cancellationM
         }
         fun from(terms: FinancialTerms) = PolicyDraft(revenueRate(terms.commissionBps).removeSuffix("%"),
             terms.cancellationMinutes.toString(), revenueRate(terms.cancellationRefundBps).removeSuffix("%"),
-            terms.noShowGraceMinutes.toString(), revenueRate(terms.noShowRefundBps).removeSuffix("%"))
+            terms.noShowGraceMinutes.toString(), revenueRate(terms.noShowRefundBps).removeSuffix("%"),
+            cancellationTerms = terms.cancellationTerms, refundTerms = terms.refundTerms, serverManaged = terms.serverManaged)
     }
 }
 internal data class FinancialPolicyState(val book: FinancialPolicyBook? = null, val now: Long = 0,

@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.collectLatest
 
 @Composable
 internal fun StoreRestrictionDecisionScreen(state: StoreSupervisionState, onBack: () -> Unit, onNote: (String) -> Unit,
-    onReview: () -> Unit, onConfirm: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    onReview: () -> Unit, onConfirm: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier, onExistingOrderHandling: (String) -> Unit = {}) {
     val draft = state.draft ?: return
     val detail = state.detail ?: return
     val noteRequester = remember { BringIntoViewRequester() }
@@ -41,8 +41,14 @@ internal fun StoreRestrictionDecisionScreen(state: StoreSupervisionState, onBack
             StoreSectionTitle("Ảnh hưởng của quyết định")
             Text(draft.action.impact)
             HorizontalDivider()
-            Text("Đơn đã thanh toán vẫn được phục vụ. Lượt giữ hộp có trước quyết định tiếp tục có hiệu lực đến hạn; không phát sinh hủy đơn hoặc hoàn tiền tự động.",
+            Text(if (draft.existingOrderHandling == "CANCEL_AND_REFUND") "Đơn hiện có sẽ bị hủy và tạo yêu cầu hoàn tiền theo quy định." else "Đơn hiện có tiếp tục được phục vụ nếu an toàn.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (draft.action == com.foodrescue.app.feature.store.domain.StoreRestrictionAction.SUSPEND_STORE) {
+            Text("Xử lý đơn hiện có", style = MaterialTheme.typography.titleMedium)
+            listOf("CONTINUE_IF_SAFE" to "Tiếp tục phục vụ nếu an toàn", "CANCEL_AND_REFUND" to "Hủy và tạo yêu cầu hoàn tiền").forEach { (code, label) ->
+                FilterChip(draft.existingOrderHandling == code, { onExistingOrderHandling(code) }, enabled = !state.busy, label = { Text(label) })
+            }
         }
         OutlinedTextField(draft.note, onNote, Modifier.fillMaxWidth().bringIntoViewRequester(noteRequester)
             .onFocusChanged { focused = it.isFocused }, enabled = !state.busy, minLines = 4, maxLines = 8,
@@ -60,6 +66,7 @@ internal fun StoreRestrictionDecisionScreen(state: StoreSupervisionState, onBack
                 Text(detail.entry.store.profile.name)
                 draft.batch?.let { Text("${it.template.name} · ${it.id.takeLast(8).uppercase()}") }
                 Text(draft.note)
+                if (draft.action == com.foodrescue.app.feature.store.domain.StoreRestrictionAction.SUSPEND_STORE) Text(if (draft.existingOrderHandling == "CANCEL_AND_REFUND") "Hủy và hoàn tiền" else "Tiếp tục nếu an toàn")
                 Text("Quyết định, lý do và tài khoản xử lý sẽ được lưu vào nhật ký.", style = MaterialTheme.typography.bodySmall)
                 if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             }

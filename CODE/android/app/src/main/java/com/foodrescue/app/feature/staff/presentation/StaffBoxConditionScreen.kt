@@ -27,6 +27,7 @@ internal fun StaffBoxConditionScreen(state: StaffBoxConditionUiState, onBack: ()
         FoodRescueButton(if (state.saved) "Xem chi tiết hộp" else if (state.busy) "Đang lưu…" else "Lưu kết quả kiểm tra",
             if (state.saved) onBack else onConfirm, Modifier.fillMaxWidth(), enabled = state.saved || state.canEdit)
     }) {
+        Text("Kiểm tra thông thường: chỉ sự cố không đạt được lưu vào hệ thống. Kết quả đạt chỉ xác nhận trên màn hình này. Kiểm tra lại sau No-show được lưu đầy đủ.", style = MaterialTheme.typography.bodySmall)
         if (state.loading) { CircularProgressIndicator(); Text("Đang tải thông tin hộp…") }
         state.error?.let { FoodRescueCard { Text(it, color = MaterialTheme.colorScheme.error); TextButton(onReload) { Text("Tải lại") } } }
         if (box == null && !state.loading && state.error == null) {

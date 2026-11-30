@@ -29,12 +29,23 @@ object NetworkModule {
         HttpClientFactory(ApiConfig(baseUrlOverride ?: BuildConfig.API_BASE_URL, logRequests = BuildConfig.DEBUG), tokenStore, sessionEvents)
     }
 
-    fun init(context: Context) { appContext = context.applicationContext }
+    fun init(context: Context) {
+        appContext = context.applicationContext
+        com.foodrescue.app.core.network.ProtectedFileContent.copyTo = { id, destination ->
+            val url = checkNotNull(http.retrofit.baseUrl().resolve("api/v1/files/$id/content"))
+            http.client.newCall(okhttp3.Request.Builder().url(url).build()).execute().use { response ->
+                check(response.isSuccessful) { "Document download failed" }
+                checkNotNull(response.body).byteStream().use { input -> destination.outputStream().use { input.copyTo(it) } }
+            }
+        }
+    }
 
     /** Must be called before the first network use in the process. */
     fun overrideForTests(baseUrl: String? = null, remote: Boolean? = null, tokens: TokenStore? = null) {
         baseUrlOverride = baseUrl; remoteOverride = remote; tokenStoreOverride = tokens
     }
+
+    val fileUploader: com.foodrescue.app.core.network.FileUploading by lazy { com.foodrescue.app.core.network.FileUploader(appContext, api()) }
 
     inline fun <reified T> api(): T = http.create()
 }

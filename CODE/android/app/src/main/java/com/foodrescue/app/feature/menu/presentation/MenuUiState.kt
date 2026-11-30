@@ -4,6 +4,7 @@ import com.foodrescue.app.feature.menu.domain.*
 
 internal enum class MenuPage { LIST, DETAIL, EDIT, DOCUMENTS }
 internal data class MenuUiState(
+    val supportsItemMediaAndUnit: Boolean = true,
     val menu: StoreMenu = StoreMenu(), val loading: Boolean = true, val busy: Boolean = false,
     val page: MenuPage = MenuPage.LIST, val selectedId: String? = null, val draft: MenuDraft = MenuDraft(),
     val query: String = "", val category: MenuCategory? = null, val status: MenuStatus? = null, val sort: MenuSort = MenuSort.UPDATED,

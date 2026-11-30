@@ -88,7 +88,7 @@ internal fun EmployeeListScreen(storeName: String, state: EmployeeUiState, onBac
                             Text(member.email, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                             EmployeeStatusBadge(member.status)
                             HorizontalDivider(color = colors.outlineVariant)
-                            Text(if (member.status == EmployeeStatus.ACTIVE) "${member.permissions.size} quyền được cấp" else "Truy cập cửa hàng đã bị chặn",
+                            Text(if (member.status == EmployeeStatus.ACTIVE) "${member.permissions.size} quyền được cấp" else if (member.status == EmployeeStatus.INVITED) "Chưa chấp nhận lời mời" else "Truy cập cửa hàng đã bị chặn",
                                 style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium, color = colors.onSurfaceVariant)
                         }
                     }

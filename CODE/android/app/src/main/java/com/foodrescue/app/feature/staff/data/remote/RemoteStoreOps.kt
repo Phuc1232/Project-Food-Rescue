@@ -14,11 +14,18 @@ import kotlinx.coroutines.coroutineScope
 import java.math.BigDecimal
 
 /** Store the signed-in staff member works for, with server permissions mapped to the app's staff permissions. */
-internal class RemoteStoreContext(private val api: StoreOpsApi, private val session: () -> AccountSession?) {
+internal class RemoteStoreContext(private val api: StoreOpsApi, private val ownerOperations: Boolean = false, private val session: () -> AccountSession?) {
     data class Context(val storeId: String, val storeKey: Int, val access: StaffAccess)
 
     suspend fun current(): Context {
         val account = checkNotNull(session()) { "Not signed in" }
+        if (ownerOperations) account.ownedStore?.let { owned ->
+            val store = apiCall { api.storeProfile(owned.storeId) }
+            val key = stableIntId(owned.storeId)
+            val employee = StoreEmployee(account.accountId, key, account.profile.name, account.profile.email, "",
+                EmployeePermission.entries.toSet(), EmployeeStatus.ACTIVE, 0, 0, 0, emptyList())
+            return Context(owned.storeId, key, StaffAccess(employee, store.name, store.status == "ACTIVE"))
+        }
         val assignment = apiCall { api.assignments() }.firstOrNull { it.status == "ACTIVE" }
             ?: throw ApiException(ApiError.Forbidden("NO_ACTIVE_ASSIGNMENT", "Không có phân công đang hoạt động", null))
         val key = stableIntId(assignment.store.id)

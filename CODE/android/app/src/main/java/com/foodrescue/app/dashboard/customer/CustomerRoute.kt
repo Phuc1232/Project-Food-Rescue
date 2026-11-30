@@ -65,6 +65,7 @@ internal fun CustomerRoute(
     /** Called after an invitation was accepted so the session can pick up the new staff role. */
     onInvitationAccepted: suspend () -> Unit = {},
     onChangePassword: (() -> Unit)? = null,
+    auth: com.foodrescue.app.feature.auth.domain.AuthRepository? = null,
 ) {
     var navigation by rememberSaveable(stateSaver = NavigationSaver) { mutableStateOf(CustomerNavigation()) }
     var modal by rememberSaveable { mutableStateOf<String?>(null) }
@@ -147,7 +148,7 @@ internal fun CustomerRoute(
             onSubmitted = { navigation = navigation.back().open("complaints").open("complaint:$it") },
             onOrders = { navigation = navigation.selectTab(2) }, modifier = modifier)
     } else if (navigation.current == "profile") {
-        EditCustomerProfileScreen(profile, back, onProfile)
+        EditCustomerProfileScreen(profile, back, onProfile, phoneIsLocal = auth != null)
     } else if (cancelId != null) {
         if (booking.remoteOrders) LaunchedEffect(cancelId) { booking.loadCancellation(cancelId) }
         CancelOrderScreen(bookingState, cancelId, back, booking::chooseCancellationReason, booking::changeCancellationNote,
@@ -155,7 +156,7 @@ internal fun CustomerRoute(
             onSupport = { open("complaint-new:$cancelId") }, modifier = modifier,
             review = if (booking.remoteOrders) CancellationReviewActions(booking.busy, { booking.loadCancellation(cancelId) },
                 { booking.requestCancellationReview(cancelId) }, { booking.supplementCancellation(cancelId) },
-                { booking.withdrawCancellation(cancelId) }) else null)
+                { booking.withdrawCancellation(cancelId) }, booking::addCancellationEvidence, booking::removeCancellationEvidence) else null)
     } else if (refundId != null) {
         val order = bookingState.reservations.firstOrNull { it.id == refundId }
         val refundState = order?.refund?.let { refund -> RefundUiState(refund, order.reference,
@@ -184,7 +185,7 @@ internal fun CustomerRoute(
         BookingScreen(bookingState, back, booking::changeQuantity, booking::acceptPolicy,
             booking::chooseNextPickup, onConfirm = {
                 booking.confirm()?.let { navigation = navigation.back().open("reservation:" + it) }
-            }, modifier = modifier)
+            }, modifier = modifier, onPreview = booking::loadPreview)
     } else if (reservationId != null) {
         ReservationScreen(reservation, reservation?.boxSnapshot ?: bookingState.catalog.firstOrNull { it.id == reservation?.boxId },
             bookingState.nowMillis, back,
@@ -242,7 +243,7 @@ internal fun CustomerRoute(
                     storeId != null -> StoreDetailScreen(state.catalog.filter { it.storeId == storeId }, back,
                         { open("box:$it") }, { state.catalog.firstOrNull { it.storeId == storeId }?.let { showMap(it.id) } })
                     navigation.current == "map" -> CatalogStoreMapScreen(state.mapPresentation, mapSelection, viewport,
-                        { mapSelection = it }, { viewport = it }, back, { sheet("filters") }, { sheet("area") },
+                        { mapSelection = it }, { viewport = it; vm.mapViewport(it) }, back, { sheet("filters") }, { sheet("area") },
                         { id -> open("store:$id") }, vm::reset)
                     navigation.tab in 0..1 -> {
                         val presentation = if (navigation.tab == 0) state.presentation.copy(storeResults = false, total = state.boxes.size.toLong()) else state.presentation
@@ -258,6 +259,7 @@ internal fun CustomerRoute(
                     }, onPartner, isPartner, onStaff, notificationBadge = notifications?.state?.badge,
                         onNotifications = if (notifications?.state?.available == true) ({ open("notifications") }) else null,
                         onChangePassword = onChangePassword, extra = {
+                        if (auth != null) com.foodrescue.app.feature.auth.presentation.DeviceSessionsCard(auth, onLogout)
                         if (invitations != null) {
                             LaunchedEffect(invitations) { invitations.refresh() }
                             val invited = invitations.state

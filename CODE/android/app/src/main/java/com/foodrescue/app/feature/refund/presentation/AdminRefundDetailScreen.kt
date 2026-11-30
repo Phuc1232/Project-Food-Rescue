@@ -44,7 +44,7 @@ internal fun AdminRefundDetailScreen(state: AdminRefundsState, onBack: () -> Uni
         }
         FoodRescueCard {
             Text("Đối chiếu giao dịch", style = MaterialTheme.typography.titleMedium)
-            Text(if (row.manualTransfer) "Chuyển khoản thủ công · đối chiếu sao kê" else "QR VNPAY · Phương thức thanh toán ban đầu", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (row.manualTransfer) "Chuyển khoản thủ công · đối chiếu sao kê" else "QR payOS · Phương thức thanh toán ban đầu", color = MaterialTheme.colorScheme.onSurfaceVariant)
             row.server?.let { facts ->
                 Text(facts.orderCode, style = MaterialTheme.typography.titleSmall)
                 if (facts.customerName.isNotBlank()) Text(facts.customerName)

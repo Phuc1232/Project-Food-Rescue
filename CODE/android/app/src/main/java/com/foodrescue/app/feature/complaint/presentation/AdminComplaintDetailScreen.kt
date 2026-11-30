@@ -67,7 +67,7 @@ internal fun AdminComplaintDetailScreen(state: AdminComplaintsState, onBack: () 
                 complaint.refundRequest?.let { ComplaintRefundSummary(it, transaction = complaint.refundTransaction) }
             }
             1 -> ComplaintOrderComparison(row, state.now)
-            2 -> FoodRescueCard { ComplaintReviewTimeline(complaint, showActor = true) }
+            2 -> FoodRescueCard { ComplaintReviewTimeline(complaint, showActor = true); row.serverTimeline.forEach { Text(it) } }
         }
     }
 }
@@ -87,7 +87,7 @@ private fun ComplaintOrderComparison(row: ComplaintReviewCase, now: Long) {
         Text(order.statusAt(now).label, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
         ComparisonValue("Mã đơn / giao dịch", order.reference)
         ComparisonValue("Tổng tiền", money(order.total))
-        ComparisonValue("Thanh toán VNPAY", if (order.isPaid) "Đã thanh toán ${money(order.total)}" else "Chưa xác nhận thanh toán thành công")
+        ComparisonValue("Thanh toán payOS", if (order.isPaid) "Đã thanh toán ${money(order.total)}" else "Chưa xác nhận thanh toán thành công")
         ComparisonValue("Khung giờ nhận", "${complaintTimestamp(order.pickup.startMillis)} – ${complaintTimestamp(order.pickup.endMillis)}")
         order.refund?.let { ComparisonValue("Khoản hoàn từ hủy đơn", money(it.amount)) }
         order.ownerCancellation?.let { Text("Cửa hàng đang yêu cầu xử lý hủy đơn.", color = MaterialTheme.colorScheme.error) }
@@ -98,7 +98,9 @@ private fun ComplaintOrderComparison(row: ComplaintReviewCase, now: Long) {
         if (row.refundableAmount == 0L && row.complaint.refundRequest == null) Text(refundUnavailableMessage(row),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    if (order.handover == null && order.handoverFailures.isEmpty() && order.noShow == null) {
+    row.serverRefunds.forEach { FoodRescueCard { Text("Hoàn tiền"); Text(it) } }
+    row.serverHandover.forEach { FoodRescueCard { Text(it) } }
+    if (row.serverHandover.isEmpty() && order.handover == null && order.handoverFailures.isEmpty() && order.noShow == null) {
         FoodRescueCard { Text("Chưa có nhật ký bàn giao.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
     } else HandoverHistory(order)
     Text("Hộp thực tế liên quan", style = MaterialTheme.typography.titleMedium)

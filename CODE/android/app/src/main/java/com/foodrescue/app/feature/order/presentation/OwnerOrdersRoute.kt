@@ -38,8 +38,8 @@ internal fun OwnerOrdersRoute(storeName: String, vm: OwnerOrdersViewModel, modif
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(20.dp))
     }
     if (state.confirm && state.loadError == null) AlertDialog(onDismissRequest = vm::dismissConfirmation,
-        title = { Text("Gửi yêu cầu hủy đơn?") },
-        text = { Text("${state.selected?.reference.orEmpty()}\n${state.draft?.reason?.label.orEmpty()}\nYêu cầu sẽ được chuyển sang chờ xử lý.") },
+        title = { Text("Xác nhận hủy đơn ngay?") },
+        text = { Text("${state.selected?.reference.orEmpty()}\n${state.draft?.reason?.label.orEmpty()}\nĐơn bị hủy ngay. Hệ thống tạo yêu cầu hoàn tiền cho khách.") },
         confirmButton = { TextButton(onClick = vm::submit, enabled = !state.busy) { Text(if (state.busy) "Đang gửi…" else "Gửi yêu cầu") } },
         dismissButton = { TextButton(onClick = vm::dismissConfirmation, enabled = !state.busy) { Text("Kiểm tra lại") } })
     if (discard) AlertDialog(onDismissRequest = { discard = false }, title = { Text("Bỏ nội dung chưa gửi?") },

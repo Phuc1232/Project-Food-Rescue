@@ -4,6 +4,7 @@ import com.foodrescue.app.feature.staff.domain.*
 
 internal enum class EmployeePage { LIST, DETAIL, FORM }
 internal data class EmployeeUiState(
+    val supportsPhone: Boolean = true,
     val employees: List<StoreEmployee> = emptyList(), val loading: Boolean = true, val busy: Boolean = false,
     val loadError: String? = null, val error: String? = null, val issues: Set<EmployeeIssue> = emptySet(),
     val page: EmployeePage = EmployeePage.LIST, val selectedId: String? = null, val query: String = "",

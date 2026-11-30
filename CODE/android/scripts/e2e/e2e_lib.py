@@ -1,6 +1,14 @@
 """Shared helpers for the opt-in live-backend E2E seeds (backend on :8081, Mailpit on :8025, DB container fr-fe-e2e-db)."""
 import json, re, subprocess, sys, time, uuid, urllib.request, urllib.error, datetime, zoneinfo
 API = "http://localhost:8081"; MAIL = "http://localhost:8025"; PW = "Long-password-123!"
+
+def business_zone():
+    try:
+        return zoneinfo.ZoneInfo("Asia/Ho_Chi_Minh")
+    except zoneinfo.ZoneInfoNotFoundError:
+        # Vietnam uses UTC+7 without daylight saving for the test dates; Windows Python may lack tzdata.
+        return datetime.timezone(datetime.timedelta(hours=7), "Asia/Ho_Chi_Minh")
+
 def call(path, method="GET", body=None, token=None, headers=None, raw=None, ctype="application/json"):
     data = raw if raw is not None else (json.dumps(body).encode() if body is not None else None)
     req = urllib.request.Request(API + path, data=data, method=method)

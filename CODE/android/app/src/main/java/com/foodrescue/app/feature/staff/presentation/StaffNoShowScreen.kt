@@ -48,7 +48,7 @@ internal fun StaffNoShowScreen(state: StaffNoShowUiState, onBack: () -> Unit, on
             FoodRescueCard {
                 Text(order.boxSnapshot?.name.orEmpty(), style = MaterialTheme.typography.titleMedium)
                 Text("${order.quantity} hộp · Đã thanh toán ${money(order.total)}")
-                Text("QR VNPAY · Thanh toán toàn bộ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("QR payOS · Thanh toán toàn bộ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (receipt != null) {
                 HandoverHistory(order)

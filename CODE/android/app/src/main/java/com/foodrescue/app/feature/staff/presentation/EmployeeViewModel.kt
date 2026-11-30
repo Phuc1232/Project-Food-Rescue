@@ -12,7 +12,7 @@ import kotlinx.coroutines.*
 internal class EmployeeViewModel(private val saved: SavedStateHandle, private val repository: EmployeeRepository) : ViewModel() {
     private var generation = 0
     private var operation: Job? = null
-    var state by mutableStateOf(EmployeeUiState(page = enum<EmployeePage>(saved["employees.page"]) ?: EmployeePage.LIST,
+    var state by mutableStateOf(EmployeeUiState(supportsPhone = repository.supportsPhone, page = enum<EmployeePage>(saved["employees.page"]) ?: EmployeePage.LIST,
         query = saved["employees.query"] ?: "", filter = enum<EmployeeFilter>(saved["employees.filter"]) ?: EmployeeFilter.ALL,
         selectedId = saved["employees.selected"], draft = restoreDraft(), step = (saved.get<Int>("employees.step") ?: 0).coerceIn(0, 2),
         accessTarget = enum<EmployeeStatus>(saved["employees.accessTarget"]), accessRevision = saved["employees.accessRevision"] ?: 0,
@@ -80,7 +80,7 @@ internal class EmployeeViewModel(private val saved: SavedStateHandle, private va
     fun requestAccess() {
         if (!state.canMutate) return
         val member = state.selected ?: return
-        state = state.copy(accessTarget = if (member.status == EmployeeStatus.ACTIVE) EmployeeStatus.REVOKED else EmployeeStatus.ACTIVE,
+        state = state.copy(accessTarget = if (member.status != EmployeeStatus.REVOKED) EmployeeStatus.REVOKED else EmployeeStatus.ACTIVE,
             accessRevision = member.revision, reason = "", error = null)
         rememberAccess()
     }
@@ -95,8 +95,13 @@ internal class EmployeeViewModel(private val saved: SavedStateHandle, private va
         catch (error: EmployeeException) { state = state.copy(error = error.issue.message); return }
         val reason = state.reason
         mutate {
-            accept(repository.changeAccess(member.id, revision, target, reason))
-            state = state.copy(accessTarget = null, reason = "", message = if (target == EmployeeStatus.REVOKED) "Đã thu hồi quyền truy cập" else "Đã khôi phục quyền truy cập")
+            val updated = repository.changeAccess(member.id, revision, target, reason)
+            accept(updated)
+            state = state.copy(accessTarget = null, reason = "", message = when {
+                target == EmployeeStatus.REVOKED -> "Đã thu hồi quyền truy cập"
+                updated.status == EmployeeStatus.INVITED -> "Đã gửi lại lời mời, chờ nhân viên chấp nhận"
+                else -> "Đã khôi phục quyền truy cập"
+            })
             rememberAccess()
         }
     }
@@ -121,7 +126,7 @@ internal class EmployeeViewModel(private val saved: SavedStateHandle, private va
     fun clear() {
         generation++; operation?.cancel(); operation = null
         saved.keys().filter { it.startsWith("employees.") }.forEach { saved.remove<Any>(it) }
-        state = EmployeeUiState()
+        state = EmployeeUiState(supportsPhone = repository.supportsPhone)
     }
     private fun mutate(action: suspend () -> Unit) {
         if (!state.canMutate) return

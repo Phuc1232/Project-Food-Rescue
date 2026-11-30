@@ -27,6 +27,11 @@ internal interface AdminApi {
     @GET("api/v1/admin/stores/{id}") suspend fun store(@Path("id") id: String): AdminStoreDetailDto
     @POST("api/v1/admin/stores/{id}/status") suspend fun storeStatus(@Path("id") id: String, @Body body: StoreStatusDto): AdminStoreDetailDto
     @GET("api/v1/admin/finance/statistics") suspend fun financeStatistics(@Query("storeId") storeId: String?, @Query("from") from: String?): FinanceStatisticsDto
+    @GET("api/v1/admin/payments/{id}") suspend fun paymentDetail(@Path("id") id: String): AdminPaymentDto
+    @GET("api/v1/admin/orders/{id}/money") suspend fun orderMoney(@Path("id") id: String): com.foodrescue.app.feature.finance.data.remote.AdminOrderMoneyDto
+    @GET("api/v1/admin/finance/orders/{id}/ledger") suspend fun orderLedger(@Path("id") id: String): com.foodrescue.app.feature.finance.data.remote.OrderLedgerDto
+    @POST("api/v1/admin/finance/ledger/reconcile") suspend fun reconcileLedger(): com.foodrescue.app.feature.finance.data.remote.LedgerReconcileDto
+    @GET("api/v1/admin/store-change-requests/{id}") suspend fun storeChangeDetail(@Path("id") id: String): AdminStoreChangeDto
     @GET("api/v1/admin/payments") suspend fun payments(@Query("bucket") bucket: String?, @Query("page") page: Int = 0,
         @Query("size") size: Int = MAX_PAGE_SIZE): PageDto<AdminPaymentDto>
     @POST("api/v1/admin/payments/{id}/assign") suspend fun assignPayment(@Path("id") id: String, @Body body: PaymentAssignDto): AdminPaymentDto
@@ -87,7 +92,10 @@ internal interface AdminApi {
 @Serializable internal data class AdminApplicationSummaryDto(val id: String, val storeId: String, val storeName: String, val applicant: AccountSummaryDto,
     val revision: Int = 1, val status: String, val submittedAt: String)
 @Serializable internal data class AdminApplicationDetailDto(val id: String, val revision: Int = 1, val status: String, val submittedAt: String,
-    val reviewedAt: String? = null, val reviewReason: String? = null, val applicant: AccountSummaryDto, val submission: SubmissionDto)
+    val reviewedAt: String? = null, val reviewReason: String? = null, val applicant: AccountSummaryDto, val submission: SubmissionDto,
+    val documents: List<ApplicationDocumentDto> = emptyList(), val history: List<ApplicationHistoryDto> = emptyList())
+@Serializable internal data class ApplicationDocumentDto(val fileId: String, val type: String, val originalName: String, val mimeType: String, val sizeBytes: Long)
+@Serializable internal data class ApplicationHistoryDto(val id: String, val revision: Int, val status: String, val submittedAt: String, val reviewedAt: String? = null, val reviewReason: String? = null)
 @Serializable internal data class DecisionDto(val decision: String, val reason: String? = null)
 @Serializable internal data class AdminCancellationSummaryDto(val id: String, val orderId: String, val orderCode: String = "",
     val customerName: String = "", val status: String, val initiator: String = "CUSTOMER", val reason: String = "", val requestedAt: String)
@@ -120,7 +128,7 @@ internal interface AdminApi {
 @Serializable internal data class FinanceStatisticsDto(val totalOrderCount: Long = 0, val orderCountsByStatus: Map<String, Long> = emptyMap(),
     val ledger: LedgerStatsDto = LedgerStatsDto(), val settlementAndHold: SettlementStatsDto = SettlementStatsDto(), val byStore: List<StoreStatsDto> = emptyList())
 @Serializable internal data class AdminPaymentDto(val id: String, val providerTransactionId: String = "", val providerOrderCode: Long? = null,
-    val orderCode: String? = null, @Serializable(with = MoneySerializer::class) val amount: Long = 0, val status: String = "", val bucket: String = "",
+    val orderCode: String? = null, val orderId: String? = null, @Serializable(with = MoneySerializer::class) val amount: Long = 0, val status: String = "", val bucket: String = "",
     val receivedAt: String, val verifiedAt: String? = null, val refundReason: String? = null)
 @Serializable internal data class PaymentAssignDto(val orderCode: String, val note: String)
 @Serializable internal data class ReconciliationReportDto(val checked: Int = 0, val expiredRequests: Int = 0, val ordersReleased: Int = 0,
@@ -155,7 +163,17 @@ internal interface AdminApi {
 @Serializable internal data class ComplaintPaymentDto(val id: String, val status: String = "",
     @Serializable(with = MoneySerializer::class) val refundableAmount: Long = 0)
 @Serializable internal data class AdminComplaintDetailDto(val complaint: ComplaintDetailDto, val order: OrderViewDto, val money: OrderMoneyDto,
-    val payments: List<ComplaintPaymentDto> = emptyList())
+    val payments: List<ComplaintPaymentDto> = emptyList(),
+    val boxes: List<ComplaintBoxDto> = emptyList(), val refundRequests: List<RefundRequestDto> = emptyList(),
+    val handover: ComplaintHandoverDto = ComplaintHandoverDto(), val noShowCase: ComplaintNoShowDto? = null,
+    val history: List<JsonObject> = emptyList())
+@Serializable internal data class ComplaintBoxDto(val allocation: com.foodrescue.app.feature.staff.data.remote.AllocatedBoxDto,
+    val box: com.foodrescue.app.feature.staff.data.remote.BoxDetailDto)
+@Serializable internal data class ComplaintHandoverDto(val sessions: List<ComplaintSessionDto> = emptyList(), val incidents: List<ComplaintIncidentDto> = emptyList())
+@Serializable internal data class ComplaintSessionDto(val id: String, val status: String, val actorId: String, val startedAt: String, val completedAt: String? = null)
+@Serializable internal data class ComplaintIncidentDto(val id: String, val reason: String, val occurredAt: String, val customerArrived: Boolean, val resolution: String? = null)
+@Serializable internal data class ComplaintNoShowDto(val id: String, val verifiedAt: String, val evidence: String, val compensationStatus: String,
+    val disputeDeadline: String? = null)
 @Serializable internal data class AllocationDto(val paymentId: String, @Serializable(with = MoneySerializer::class) val amount: Long)
 @Serializable internal data class ComplaintDecisionDto(val outcome: String, val responsibility: String, val reason: String,
     val refundAllocations: List<AllocationDto>? = null)
@@ -187,6 +205,9 @@ internal interface AdminApi {
     val periodStartsAt: String = "", val periodEndsAt: String = "", val status: String,
     @Serializable(with = MoneySerializer::class) val totalAmount: Long = 0, @Serializable(with = MoneySerializer::class) val payableAmount: Long = 0,
     @Serializable(with = MoneySerializer::class) val verifiedPaidAmount: Long = 0,
+    @Serializable(with = MoneySerializer::class) val recoveryAmount: Long = 0,
+    @Serializable(with = MoneySerializer::class) val carriedOverRecoveryAmount: Long = 0,
+    @Serializable(with = MoneySerializer::class) val pendingPayoutAmount: Long = 0,
     @Serializable(with = MoneySerializer::class) val remainingPayableAmount: Long = 0, val confirmedAt: String? = null,
     val snapshotTakenAt: String? = null, val lines: List<SettlementLineDto> = emptyList(), val heldItems: List<HeldItemDto> = emptyList(),
     val unresolvedExceptions: List<HeldItemDto> = emptyList(), val payouts: List<PayoutDto> = emptyList())

@@ -5838,6 +5838,16 @@
         "description": "OPEN batches before their order deadline, of ACTIVE stores, with at least one sellable box. Paused, sold-out or expired batches never appear.",
         "parameters": [
           {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "description": "Literal keyword matched against box, store and category names; at most 100 characters."
+          },
+          {
             "name": "lat",
             "in": "query",
             "required": false,

@@ -7,8 +7,10 @@ import org.json.JSONObject
 internal object FinancialPolicyJson {
     fun terms(row: JSONObject) = FinancialTerms(row.getLong("version"), row.getInt("commissionBps"),
         row.getInt("cancellationMinutes"), row.getInt("cancellationRefundBps"),
-        row.getInt("noShowGraceMinutes"), row.getInt("noShowRefundBps"))
+        row.getInt("noShowGraceMinutes"), row.getInt("noShowRefundBps"),
+        row.optString("cancellationTerms"), row.optString("refundTerms"), row.optBoolean("serverManaged"))
     fun terms(value: FinancialTerms) = JSONObject().apply {
+        put("cancellationTerms", value.cancellationTerms); put("refundTerms", value.refundTerms); put("serverManaged", value.serverManaged)
         put("version", value.version); put("commissionBps", value.commissionBps)
         put("cancellationMinutes", value.cancellationMinutes); put("cancellationRefundBps", value.cancellationRefundBps)
         put("noShowGraceMinutes", value.noShowGraceMinutes); put("noShowRefundBps", value.noShowRefundBps)

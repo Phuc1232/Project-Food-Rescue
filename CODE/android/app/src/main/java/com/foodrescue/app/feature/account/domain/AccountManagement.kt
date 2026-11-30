@@ -29,7 +29,7 @@ internal data class ManagedAccount(val record: AccountRecord, val name: String, 
     val protected: Boolean get() = AccountRole.ADMIN in roles
 }
 internal data class AccountDecision(val id: String, val expectedRevision: Long,
-    val status: AccountStatus, val reason: String = "")
+    val status: AccountStatus, val reason: String = "", val outstandingPlan: String = "")
 internal class StaleAccountDecision : IllegalStateException()
 internal class ProtectedAccount : IllegalStateException()
 internal class AccountSuspended(val reason: String) : IllegalStateException()

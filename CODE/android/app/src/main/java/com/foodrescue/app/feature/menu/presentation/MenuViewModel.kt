@@ -11,7 +11,7 @@ import kotlinx.coroutines.*
 
 internal class MenuViewModel(private val saved: SavedStateHandle, private val repository: MenuRepository,
     private val assets: MenuAssetStore) : ViewModel() {
-    var state by mutableStateOf(MenuUiState(
+    var state by mutableStateOf(MenuUiState(supportsItemMediaAndUnit = repository.supportsItemMediaAndUnit,
         page = enumValue<MenuPage>(saved["menu.page"]) ?: MenuPage.LIST,
         selectedId = saved["menu.selected"], query = saved["menu.query"] ?: "",
         category = enumValue<MenuCategory>(saved["menu.category"]), status = enumValue<MenuStatus>(saved["menu.status"]),
@@ -127,13 +127,15 @@ internal class MenuViewModel(private val saved: SavedStateHandle, private val re
         if (photo != null && photo.id !in state.menu.assetIds) viewModelScope.launch { assets.remove(photo) }
     }
 
+    fun replacingDocument(id: String?) { saved["menu.replacingDocument"] = id }
     fun importDocument(uri: String) = acceptImport(uri, document = true)
     private fun importDocumentNow(uri: String) {
-        if (state.menu.documents.size >= MAX_MENU_DOCUMENTS) { state = state.copy(error = MenuAssetIssue.LIMIT.message); return }
+        val replacing: String? = saved["menu.replacingDocument"]
+        if (replacing == null && state.menu.documents.size >= MAX_MENU_DOCUMENTS) { state = state.copy(error = MenuAssetIssue.LIMIT.message); return }
         runAction {
             val document = assets.import(uri, true)
             withContext(NonCancellable) {
-                try { state = state.copy(menu = repository.addDocument(document), message = "Đã thêm tài liệu") }
+                try { saved.remove<String>("menu.replacingDocument"); state = state.copy(menu = (if (replacing == null) repository.addDocument(document) else repository.replaceDocument(replacing, document)), message = "Đã thêm tài liệu") }
                 catch (error: Exception) { assets.remove(document); throw error }
             }
         }

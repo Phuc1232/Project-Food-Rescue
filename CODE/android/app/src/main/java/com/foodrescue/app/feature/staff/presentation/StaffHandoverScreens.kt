@@ -105,7 +105,7 @@ internal fun StaffHandoverDetailScreen(state: StaffHandoverUiState, onBack: () -
             PackingValue("Lịch nhận", "${boxDateTime(order.pickup.startMillis)} – ${boxDateTime(order.pickup.endMillis)}")
             HorizontalDivider()
             Text("Đã thanh toán ${money(order.total)}", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-            Text("QR VNPAY · Thanh toán toàn bộ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("QR payOS · Thanh toán toàn bộ", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (!completed) {
             if (availability.isNotEmpty()) FoodRescueCard {

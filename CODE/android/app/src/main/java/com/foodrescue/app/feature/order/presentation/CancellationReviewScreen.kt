@@ -16,7 +16,8 @@ import com.foodrescue.app.feature.order.domain.*
 
 /** Remote cancel page callbacks: server-reviewed cancellation requests (T7.3). */
 internal class CancellationReviewActions(val busy: Boolean, val onRetry: () -> Unit, val onRequest: () -> Unit,
-    val onSupplement: () -> Unit, val onWithdraw: () -> Unit)
+    val onSupplement: () -> Unit, val onWithdraw: () -> Unit,
+    val onEvidence: (List<String>) -> Unit = {}, val onRemoveEvidence: (String) -> Unit = {})
 
 internal val CancellationRequestStatus.label: String get() = when (this) {
     CancellationRequestStatus.SUBMITTED -> "Đang chờ xét duyệt"
@@ -38,6 +39,11 @@ private fun blockedMessage(orderStatus: String, code: String?) = if (orderStatus
 internal fun CancellationReviewPage(order: BoxReservation, storeName: String, outlook: CancellationOutlook, draft: CancellationDraft?,
     issue: CancellationIssue?, actions: CancellationReviewActions, onBack: () -> Unit, onReason: (CancellationReason) -> Unit,
     onNote: (String) -> Unit, onSupport: () -> Unit, modifier: Modifier = Modifier) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        uris.forEach { uri -> runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) } }
+        actions.onEvidence(uris.map { it.toString() })
+    }
     val open = outlook.open
     var withdrawOpen by rememberSaveable(order.id) { mutableStateOf(false) }
     var requestOpen by rememberSaveable(order.id) { mutableStateOf(false) }
@@ -98,6 +104,15 @@ internal fun CancellationReviewPage(order: BoxReservation, storeName: String, ou
                 label = { Text("Mô tả thêm (không bắt buộc)") },
                 supportingText = { Text("${draft?.note?.length ?: 0}/500 ký tự") }, shape = RoundedCornerShape(14.dp))
             if (issue == CancellationIssue.REASON_REQUIRED) Text("Vui lòng chọn lý do hủy đơn.", color = MaterialTheme.colorScheme.error)
+        }
+        if (outlook.canRequest || open?.status == CancellationRequestStatus.NEEDS_INFO) FoodRescueCard {
+            Text("Bằng chứng (${draft?.evidenceUris?.size ?: 0}/5)", style = MaterialTheme.typography.titleMedium)
+            Text("Ảnh hoặc PDF, tối đa 10 MB mỗi tệp. Tệp sẽ được gửi cùng yêu cầu.")
+            draft?.evidenceUris?.forEachIndexed { index, uri ->
+                TextButton({ actions.onRemoveEvidence(uri) }, enabled = !actions.busy) { Text("Gỡ bằng chứng ${index + 1}") }
+            }
+            OutlinedButton({ picker.launch(arrayOf("image/jpeg", "image/png", "image/webp", "application/pdf")) },
+                enabled = !actions.busy && (draft?.evidenceUris?.size ?: 0) < 5) { Text("Đính kèm bằng chứng") }
         }
         TextButton(onSupport, Modifier.fillMaxWidth()) { Text("Gửi khiếu nại thay vì hủy") }
     }

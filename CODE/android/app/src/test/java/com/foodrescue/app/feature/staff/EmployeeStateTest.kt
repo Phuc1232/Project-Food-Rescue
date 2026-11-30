@@ -17,6 +17,13 @@ class EmployeeStateTest {
         override suspend fun save(draft: EmployeeDraft): StoreEmployee = error("Not used")
         override suspend fun changeAccess(id: String, revision: Int, status: EmployeeStatus, reason: String): StoreEmployee = error("Not used")
     }
+    @Test fun pendingInvitationCanBeRevokedWithoutActivatingIt() = runBlocking {
+        val repo = Repository(listOf(member.copy(status = EmployeeStatus.INVITED)))
+        val vm = EmployeeViewModel(SavedStateHandle(), repo)
+        vm.refresh(); vm.open("a"); vm.requestAccess()
+        assertEquals(EmployeeStatus.REVOKED, vm.state.accessTarget)
+        assertTrue(vm.state.selected!!.effectivePermissions.isEmpty())
+    }
     @Test fun refreshAfterAccountExitCannotRestoreOldEmployees() = runBlocking {
         val repo = Repository(listOf(member)).apply { gate = CompletableDeferred() }
         val vm = EmployeeViewModel(SavedStateHandle(), repo)

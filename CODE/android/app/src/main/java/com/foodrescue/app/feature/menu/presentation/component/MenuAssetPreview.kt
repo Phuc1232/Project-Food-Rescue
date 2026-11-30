@@ -31,10 +31,12 @@ import java.io.File
 @Composable
 internal fun MenuAssetPreview(asset: MenuAsset, onClose: () -> Unit) {
     var page by rememberSaveable(asset.id) { mutableIntStateOf(0) }
+    val context = androidx.compose.ui.platform.LocalContext.current
     val isPdf = asset.mimeType == "application/pdf"
+    var pageCount by remember(asset.id) { mutableIntStateOf(asset.pageCount) }
     val preview by produceState<Result<Bitmap>?>(null, asset.id, page) {
         value = null
-        if (isPdf) value = try { Result.success(withContext(Dispatchers.IO) { renderPage(asset.sourceUri, page) }) }
+        if (isPdf) value = try { Result.success(withContext(Dispatchers.IO) { renderPage(asset.sourceUri, page, context.cacheDir) { pageCount = it } }) }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (error: Exception) { Result.failure(error) }
     }
@@ -49,8 +51,8 @@ internal fun MenuAssetPreview(asset: MenuAsset, onClose: () -> Unit) {
             bottomBar = { if (isPdf) Surface { Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(12.dp),
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 IconButton({ page-- }, enabled = page > 0) { FoodRescueGlyph(FoodRescueIcon.BACK, description = "Trang trước") }
-                Text("${page + 1} / ${asset.pageCount}")
-                IconButton({ page++ }, enabled = page + 1 < asset.pageCount) { FoodRescueGlyph(FoodRescueIcon.CHEVRON, description = "Trang sau") }
+                Text("${page + 1} / ${pageCount}")
+                IconButton({ page++ }, enabled = page + 1 < pageCount) { FoodRescueGlyph(FoodRescueIcon.CHEVRON, description = "Trang sau") }
             } } }) { padding ->
             Box(Modifier.fillMaxSize().padding(padding).padding(12.dp), contentAlignment = Alignment.Center) {
                 if (!isPdf) MenuPhoto(asset, Modifier.fillMaxSize(), fit = true)
@@ -64,10 +66,17 @@ internal fun MenuAssetPreview(asset: MenuAsset, onClose: () -> Unit) {
     }
 }
 
-private fun renderPage(uri: String, index: Int): Bitmap {
-    val file = File(checkNotNull(uri.toUri().path))
-    return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
-        PdfRenderer(descriptor).use { renderer -> renderer.openPage(index.coerceIn(0, renderer.pageCount - 1)).use { page ->
+private fun renderPage(uri: String, index: Int, cacheDir: File, onPageCount: (Int) -> Unit): Bitmap {
+    val remote = uri.startsWith("server:")
+    val file = if (remote) File.createTempFile("document-", ".pdf", cacheDir).also { temp ->
+        try {
+            com.foodrescue.app.core.network.ProtectedFileContent.copyTo(uri.removePrefix("server:"), temp)
+        } catch (error: Exception) { temp.delete(); throw error }
+    } else File(checkNotNull(uri.toUri().path))
+    try { return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
+        PdfRenderer(descriptor).use { renderer ->
+            onPageCount(renderer.pageCount)
+            renderer.openPage(index.coerceIn(0, renderer.pageCount - 1)).use { page ->
             val scale = minOf(1200f / page.width, 1800f / page.height)
             createBitmap((page.width * scale).toInt().coerceAtLeast(1), (page.height * scale).toInt().coerceAtLeast(1)).also {
                 it.eraseColor(android.graphics.Color.WHITE)
@@ -75,4 +84,5 @@ private fun renderPage(uri: String, index: Int): Bitmap {
             }
         } }
     }
+    } finally { if (remote) file.delete() }
 }

@@ -30,6 +30,10 @@ internal fun FinancialPolicyEditorScreen(state: FinancialPolicyState, onBack: ()
         PolicyNumberField("Tỷ lệ hoa hồng (%)", draft.commission, "0–100%, tối đa 2 chữ số thập phân", !state.busy) {
             onChange(draft.copy(commission = it)) }
         StoreSectionTitle("Hủy & hoàn tiền")
+        if (draft.serverManaged) {
+            PolicyTextField(draft.cancellationTerms, { onChange(draft.copy(cancellationTerms = it.take(4000))) }, "Điều khoản hủy", "Tối đa 4.000 ký tự", !state.busy, singleLine = false, minLines = 3)
+            PolicyTextField(draft.refundTerms, { onChange(draft.copy(refundTerms = it.take(4000))) }, "Điều khoản hoàn tiền", "Tối đa 4.000 ký tự", !state.busy, singleLine = false, minLines = 3)
+        } else {
         PolicyNumberField("Hủy trước giờ nhận (phút)", draft.cancellationMinutes, "0–1440 phút; 0 là trước lúc bắt đầu nhận", !state.busy) {
             onChange(draft.copy(cancellationMinutes = it)) }
         PolicyNumberField("Hoàn khi hủy hợp lệ (%)", draft.cancellationRefund, "0–100% khoản đã thanh toán", !state.busy) {
@@ -37,6 +41,7 @@ internal fun FinancialPolicyEditorScreen(state: FinancialPolicyState, onBack: ()
         StoreSectionTitle("Khách không đến nhận")
         PolicyNumberField("Thời gian chờ thêm (phút)", draft.noShowGrace, "0–120 phút sau khi kết thúc giờ nhận", !state.busy) {
             onChange(draft.copy(noShowGrace = it)) }
+        }
         PolicyNumberField("Hoàn khi xác minh No-show (%)", draft.noShowRefund, "0–100%; 0 là không hoàn theo chính sách", !state.busy) {
             onChange(draft.copy(noShowRefund = it)) }
         StoreSectionTitle("Thời điểm hiệu lực")
@@ -55,14 +60,14 @@ internal fun FinancialPolicyEditorScreen(state: FinancialPolicyState, onBack: ()
             StoreSectionTitle("Minh họa trên đơn 100.000 đ")
             RevenueMoneyLine("Hoa hồng khi giao thành công", revenueCommission(100_000, terms.commissionBps))
             RevenueMoneyLine("Cửa hàng được hưởng", 100_000 - revenueCommission(100_000, terms.commissionBps))
-            RevenueMoneyLine("Khách nhận khi hủy hợp lệ", revenueCommission(100_000, terms.cancellationRefundBps))
+            if (!draft.serverManaged) RevenueMoneyLine("Khách nhận khi hủy hợp lệ", revenueCommission(100_000, terms.cancellationRefundBps))
         } }
         if (state.attempted && !state.valid) Text("Kiểm tra các giá trị, lý do và thời điểm hiệu lực. Chính sách mới cần có thay đổi.", color = MaterialTheme.colorScheme.error)
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     }
     if (state.confirming) AlertDialog(onDismissRequest = onDismiss, title = { Text("Công bố chính sách mới?") },
-        text = { Text("Hoa hồng: ${draft.commission}%\nHạn hủy: trước giờ nhận ${draft.cancellationMinutes} phút\nHoàn khi hủy: ${draft.cancellationRefund}%\n" +
+        text = { if (draft.serverManaged) Text("Hoa hồng: ${draft.commission}%\n${draft.cancellationTerms}\n${draft.refundTerms}\nHoàn No-show: ${draft.noShowRefund}%") else Text("Hoa hồng: ${draft.commission}%\nHạn hủy: trước giờ nhận ${draft.cancellationMinutes} phút\nHoàn khi hủy: ${draft.cancellationRefund}%\n" +
             "No-show: chờ ${draft.noShowGrace} phút, hoàn ${draft.noShowRefund}%\n" +
             if (draft.scheduled) "Hiệu lực: ${draft.effectiveText}" else "Hiệu lực ngay khi xác nhận") },
         confirmButton = { TextButton(onConfirm, enabled = !state.busy) { Text("Công bố") } },

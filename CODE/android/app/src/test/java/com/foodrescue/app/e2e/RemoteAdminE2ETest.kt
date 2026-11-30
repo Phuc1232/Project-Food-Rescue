@@ -57,8 +57,7 @@ class RemoteAdminE2ETest {
         val book = policies.load()
         assertTrue(book.revision >= 1)
         val current = book.versions.last().terms
-        val next = policies.publish(book.revision, FinancialTerms(commissionBps = if (current.commissionBps == 1200) 1100 else 1200,
-            noShowRefundBps = current.noShowRefundBps), System.currentTimeMillis() + 86_400_000, "Điều chỉnh hoa hồng theo quý")
+        val next = policies.publish(book.revision, current.copy(commissionBps = if (current.commissionBps == 1200) 1100 else 1200), System.currentTimeMillis() + 86_400_000, "Điều chỉnh hoa hồng theo quý")
         assertEquals(book.revision + 1, next.revision)
 
         // A paid order cancelled by the customer before pickup creates a refund obligation the admin approves.

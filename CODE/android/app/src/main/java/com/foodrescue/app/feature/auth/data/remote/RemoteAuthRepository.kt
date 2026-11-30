@@ -20,6 +20,15 @@ internal class RemoteAuthRepository(
     private val accounts: AccountApi,
     private val tokens: TokenStore,
 ) : AuthRepository {
+    private var currentDeviceSessionId: String? = null
+    override suspend fun sessions() = com.foodrescue.app.core.network.allPages(key = DeviceSessionDto::id) { auth.sessions(page = it) }.also { currentDeviceSessionId = it.firstOrNull { session -> session.current }?.id }.map {
+        com.foodrescue.app.feature.auth.domain.DeviceSession(it.id, it.createdAt, it.expiresAt, it.revokedAt, it.current)
+    }
+    override suspend fun revokeSession(id: String) {
+        apiCallNoContent { auth.revokeSession(id) }
+        if (id == currentDeviceSessionId) tokens.clear()
+    }
+
     override suspend fun register(name: String, email: String, password: String) =
         apiCallNoContent { auth.register(RegisterDto(email.trim(), password, name.trim())) }
 

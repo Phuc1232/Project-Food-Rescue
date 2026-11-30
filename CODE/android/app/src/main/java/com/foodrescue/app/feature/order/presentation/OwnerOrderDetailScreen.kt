@@ -39,7 +39,7 @@ internal fun OwnerOrderDetailScreen(order: BoxReservation, now: Long, onBack: ()
         order.pickupCode(now)?.let { PickupCodeCard(it) }
         FoodRescueCard {
             Text("Thanh toán", style = MaterialTheme.typography.titleMedium)
-            Text("QR VNPAY · Thanh toán toàn bộ")
+            Text("QR payOS · Thanh toán toàn bộ")
             Text(if (order.isPaid) "Đã thanh toán ${money(order.total)}" else "Chưa xác nhận thanh toán",
                 style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
             order.payment?.let { Text("Mã giao dịch: ${it.reference}"); Text(bookingTimestamp(it.updatedAtMillis)) }

@@ -122,7 +122,16 @@ internal fun AdminPaymentsScreen(vm: AdminPaymentsViewModel, modifier: Modifier 
                 selected.verifiedAtMillis?.let { StoreValue("Xác minh lúc", reviewDate(it)) }
                 selected.refundReason?.let { StoreValue("Lý do hoàn", it) }
             }
+            if (state.detailLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
             StoreErrorMessage(state.error)
+            TextButton({ vm.open(selected.id) }, enabled = !state.detailLoading && !state.busy) { Text("Tải lại chi tiết giao dịch") }
+            state.money?.let { moneySummary -> FoodRescueCard {
+                Text("Dòng tiền đơn ${moneySummary.orderCode}", style = MaterialTheme.typography.titleMedium)
+                com.foodrescue.app.feature.finance.presentation.component.FinanceAmounts(moneySummary.amounts)
+                moneySummary.payments.forEach { payment -> Text("${payment.reference} · ${money(payment.amount)} · ${payment.status}", style = MaterialTheme.typography.bodySmall) }
+            } }
+            state.ledger?.let { com.foodrescue.app.feature.finance.presentation.component.OrderLedgerCard(it) }
+            if (vm.supportsLedgerReconciliation) OutlinedButton(vm::reconcileLedger, enabled = !state.busy && !state.detailLoading) { Text("Đối chiếu bút toán sổ cái") }
             if (selected.assignable) {
                 Text("Chỉ gán khi đã đối chiếu nội dung chuyển khoản, số tiền và thời điểm với đơn. Tiền không tự xác nhận đơn: sau khi gán, " +
                     "khoản này vào hàng chờ hoàn tiền (Tài chính → Hoàn tiền) để chuyển trả khách.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -142,6 +151,7 @@ internal fun AdminPaymentsScreen(vm: AdminPaymentsViewModel, modifier: Modifier 
         item { OutlinedButton(vm::reconcile, Modifier.fillMaxWidth(), enabled = !state.busy) {
             Text(if (state.busy) "Đang đối soát…" else "Đối soát với payOS ngay")
         } }
+        if (vm.supportsLedgerReconciliation) item { OutlinedButton(vm::reconcileLedger, Modifier.fillMaxWidth(), enabled = !state.busy) { Text("Đối chiếu bút toán sổ cái") } }
         item { Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PaymentBucket.entries.forEach { FilterChip(state.bucket == it, { vm.bucket(it) }, label = { Text(it.label) }) }
         } }

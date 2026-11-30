@@ -17,7 +17,8 @@ internal data class ComplaintRefundRequest(val id: String, val amount: Long, val
 
 internal data class ComplaintReviewCase(val accountKey: String, val complaint: CustomerComplaint,
     val order: BoxReservation? = null, val packedBoxes: List<PackedBox> = emptyList(),
-    val refundableAmount: Long = 0) {
+    val refundableAmount: Long = 0, val serverTimeline: List<String> = emptyList(),
+    val serverHandover: List<String> = emptyList(), val serverRefunds: List<String> = emptyList()) {
     val key: String get() = "$accountKey:${complaint.id}"
 }
 internal interface ComplaintReviewRepository {

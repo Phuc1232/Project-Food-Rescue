@@ -29,6 +29,7 @@ internal class RemoteAdminCancellationRepository(private val api: AdminApi) : Ad
 
 /** T3.3 admin queue of store name/address/location changes. */
 internal class RemoteStoreChangeReviewRepository(private val api: AdminApi) : StoreChangeReviewRepository {
+    override suspend fun detail(id: String): StoreChangeReview = map(apiCall { api.storeChangeDetail(id) })
     override suspend fun list(): List<StoreChangeReview> =
         allPages(key = { it: AdminStoreChangeDto -> it.request.id }) { api.storeChanges(page = it) }.map(::map)
             .sortedWith(compareByDescending<StoreChangeReview> { it.change.status == StoreChangeStatus.PENDING }

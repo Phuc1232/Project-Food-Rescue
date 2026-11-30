@@ -19,7 +19,7 @@ internal data class DiscoveryListUiState(
 internal data class DiscoveryMapUiState(
     val boxes: List<CatalogBox>, val district: String, val query: String,
     val filterCount: Int, val point: GeoPoint?, val totalResults: Int,
-    val publicStores: List<PublicStore> = emptyList(),
+    val publicStores: List<PublicStore> = emptyList(), val error: String? = null,
 )
 
 internal data class DiscoveryUiState(
@@ -30,7 +30,7 @@ internal data class DiscoveryUiState(
     val storeResults: Boolean = false,
     val source: List<CatalogBox>,
     val publicStores: List<PublicStore> = emptyList(),
-    val dataError: String? = null,
+    val dataError: String? = null, val mapError: String? = null, val mapStores: List<PublicStore>? = null,
 ) {
     val catalog: List<CatalogBox> get() = source.map { box ->
         box.copy(distanceMeters = point?.let { from -> box.location?.let { distanceBetween(from, it) } } ?: -1)
@@ -63,6 +63,6 @@ internal data class DiscoveryUiState(
     val mapPresentation: DiscoveryMapUiState get() {
         val pins = boxes.filter { it.location != null }.groupBy { it.storeId }
             .values.map { offers -> offers.minBy { it.price } }
-        return DiscoveryMapUiState(pins, district, query, filters.activeCount, point, boxes.size, visiblePublicStores)
+        return DiscoveryMapUiState(pins, district, query, filters.activeCount, point, boxes.size, copy(publicStores = mapStores ?: publicStores).visiblePublicStores, mapError)
     }
 }

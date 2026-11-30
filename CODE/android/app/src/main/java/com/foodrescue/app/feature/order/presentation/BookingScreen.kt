@@ -27,7 +27,7 @@ internal fun BookingScreen(
     onAccept: (Boolean) -> Unit,
     onNextPickup: () -> Unit,
     onConfirm: () -> Unit,
-    modifier: Modifier = Modifier,
+    modifier: Modifier = Modifier, onPreview: () -> Unit = {},
 ) {
     val box = state.box
     val draft = state.draft
@@ -37,6 +37,7 @@ internal fun BookingScreen(
         }
         return
     }
+    LaunchedEffect(draft.boxId, draft.quantity, state.financialTerms.version) { onPreview() }
     var policyOpen by rememberSaveable(draft.boxId) { mutableStateOf(false) }
     val elapsed = state.nowMillis >= draft.pickup.startMillis
     FoodRescuePage("Xác nhận đặt hộp", onBack, modifier, footer = {
@@ -46,6 +47,14 @@ internal fun BookingScreen(
         }
     }) {
         BookingBoxSummary(box)
+        if (state.previewLoading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        state.previewError?.let { Text(it, color = MaterialTheme.colorScheme.error); TextButton(onPreview) { Text("Thử lại") } }
+        state.preview?.let { preview -> FoodRescueCard {
+            Text("Thông tin đặt hộp đã kiểm tra", style = MaterialTheme.typography.titleMedium)
+            Text("Tổng tiền: ${money(preview.total)}")
+            Text(preview.address)
+            Text("Giữ hộp tối đa ${preview.holdMinutes} phút để thanh toán.")
+        } }
         FoodRescueCard {
             Text("Số lượng hộp", style = MaterialTheme.typography.titleMedium)
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -72,7 +81,7 @@ internal fun BookingScreen(
         BookingPickupCard(box, draft.pickup)
         FoodRescueCard {
             Text("Thanh toán", style = MaterialTheme.typography.titleMedium)
-            Text("QR VNPAY", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+            Text("QR payOS", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             Text("Thanh toán toàn bộ " + money(state.total) + " để xác nhận đơn hàng.", style = MaterialTheme.typography.bodyMedium)
         }
         if (elapsed) {
@@ -125,10 +134,10 @@ private fun BookingPolicySheet(box: CatalogBox, terms: com.foodrescue.app.featur
             Text("Hộp được giữ tối đa 10 phút để hoàn tất thanh toán. Khi hết hạn hoặc đến giờ nhận, lượt giữ tự kết thúc.",
                 style = MaterialTheme.typography.bodyMedium)
             Text("Hủy và hoàn tiền", style = MaterialTheme.typography.titleMedium)
-            Text("Hủy trước giờ nhận ${terms.cancellationMinutes} phút được hoàn ${com.foodrescue.app.core.util.percentageRate(terms.cancellationRefundBps)} khoản đã thanh toán. Khoản hoàn có trạng thái xử lý riêng.",
+            if (terms.serverManaged) { Text(terms.cancellationTerms); Text(terms.refundTerms) } else Text("Hủy trước giờ nhận ${terms.cancellationMinutes} phút được hoàn ${com.foodrescue.app.core.util.percentageRate(terms.cancellationRefundBps)} khoản đã thanh toán. Khoản hoàn có trạng thái xử lý riêng.",
                 style = MaterialTheme.typography.bodyMedium)
             Text("Khách không đến nhận", style = MaterialTheme.typography.titleMedium)
-            Text("Sau khi kết thúc giờ nhận và chờ thêm ${terms.noShowGraceMinutes} phút, cửa hàng xác minh No-show. Tỷ lệ hoàn theo chính sách: ${com.foodrescue.app.core.util.percentageRate(terms.noShowRefundBps)}.")
+            if (terms.serverManaged) Text("Cửa hàng xác minh No-show sau giờ nhận. Tỷ lệ hoàn theo chính sách: ${com.foodrescue.app.core.util.percentageRate(terms.noShowRefundBps)}.") else Text("Sau khi kết thúc giờ nhận và chờ thêm ${terms.noShowGraceMinutes} phút, cửa hàng xác minh No-show. Tỷ lệ hoàn theo chính sách: ${com.foodrescue.app.core.util.percentageRate(terms.noShowRefundBps)}.")
             FoodRescueButton("Đã hiểu", onDismiss, Modifier.fillMaxWidth())
         }
     }

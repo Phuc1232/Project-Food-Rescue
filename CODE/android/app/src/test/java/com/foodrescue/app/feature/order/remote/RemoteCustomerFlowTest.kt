@@ -61,10 +61,15 @@ class RemoteCustomerFlowTest {
                         "categoryCode":"NOODLE_SOUP","categoryName":"Bún, phở, mì","sellingPrice":50000.00,"minimumValue":120000,"available":4,
                         "orderDeadline":"2026-11-29T10:30:00Z","pickupStartsAt":"2026-11-29T11:00:00Z","pickupEndsAt":"2026-11-29T12:00:00Z",
                         "distanceKm":1.25,"hasCover":false}],"page":0,"size":100,"totalElements":1,"totalPages":1}""")
+                    path == "/api/v1/store-map" -> json(200, """[{"id":"$store","name":"Tiệm An","latitude":10.77,"longitude":106.7,"hasOpenOffers":true}]""")
                     path == "/api/v1/store-search" -> json(200, """{"content":[{"id":"$store","name":"Tiệm An","address":"1 Lê Lợi","latitude":10.77,"longitude":106.7,
                         "distanceKm":null,"openOffers":1,"directionsUrl":"x"}],"page":0,"size":100,"totalElements":1,"totalPages":1}""")
                     path == "/api/v1/financial-policies/current" -> json(200, """{"id":"p","version":3,"state":"ACTIVE","effectiveFrom":"2026-01-01T00:00:00Z",
                         "commissionRate":0.10,"noShowRetentionRate":0.5,"disputeWindowHours":48,"cancellationTerms":"","refundTerms":"","rounding":"HALF_UP","createdAt":"2026-01-01T00:00:00Z"}""")
+                    path == "/api/v1/orders/preview" -> json(200, """{"batchId":"$batch","quantity":2,"available":4,"unitPrice":50000,"totalAmount":100000,"minimumValuePerBox":120000,"pickupAddress":"1 Lê Lợi","pickupStartsAt":"2026-11-29T11:00:00Z","pickupEndsAt":"2026-11-29T12:00:00Z","holdMinutes":10,"safetyWarnings":["Có sữa"],"policy":{"version":3,"cancellationTerms":"Điều khoản hủy","refundTerms":"Điều khoản hoàn"}}""")
+                    path == "/api/v1/orders/$order/cancellation-preview" -> json(200, """{"orderId":"$order","orderStatus":"CONFIRMED","requiresReview":true}""")
+                    path == "/api/v1/orders/$order/cancellation" -> json(200, """{"orderId":"$order","orderStatus":"CONFIRMED","requests":[]}""")
+                    path == "/api/v1/orders/$order/cancellation-requests" -> json(200, """{"id":"request","orderId":"$order","status":"SUBMITTED","requestedAt":"2026-11-29T08:00:00Z"}""")
                     path == "/api/v1/orders" && request.method == "POST" ->
                         if (placeStatus == 201) json(201, orderView()) else json(placeStatus, """{"code":"INSUFFICIENT_STOCK","message":"Hết hộp","requestId":"r-7","timestamp":"x","fieldErrors":[]}""")
                     path == "/api/v1/orders" -> json(200, """{"content":[{"id":"$order","orderCode":"FR123456","status":"$orderStatus","storeId":"$store","storeName":"Tiệm An","quantity":2,"totalAmount":100000,
@@ -75,6 +80,7 @@ class RemoteCustomerFlowTest {
                         """{"id":"pay","orderId":"$order","orderCode":"FR123456","provider":"FAKE","status":"READY","amount":100000,"currency":"VND",
                         "checkoutUrl":"https://pay.example/c","qrCode":"00020101021238570010A000000727","transferDescription":"FR FR123456",
                         "expiresAt":"2026-11-29T08:10:00Z","orderStatus":"PENDING_PAYMENT"}""")
+                    path == "/api/v1/orders/$order/refunds" -> json(200, "[]")
                     path == "/api/v1/orders/$order/money" -> json(200, """{"orderId":"$order","totalAmount":100000,"verifiedPaid":100000,"remainingToPay":0,"refunded":0,"refundInProgress":0,"currency":"VND"}""")
                     path == "/api/v1/orders/$order/pickup-code" -> json(200, """{"orderId":"$order","orderCode":"FR123456","orderStatus":"CONFIRMED","code":"482913","usable":true}""")
                     else -> json(404, """{"code":"NOT_FOUND","message":"x","requestId":"r","timestamp":"x","fieldErrors":[]}""")
@@ -85,10 +91,48 @@ class RemoteCustomerFlowTest {
     }
     @After fun stop() { server.close(); Dispatchers.resetMain() }
 
-    private fun stack(): Pair<RemoteCatalogRepository, RemoteCustomerOrderGateway> {
+    private fun stack(files: FileUploading? = null): Pair<RemoteCatalogRepository, RemoteCustomerOrderGateway> {
         val http = HttpClientFactory(ApiConfig(server.url("/").toString()), InMemoryTokenStore(TokenPair("t", 0, "r", 0)), SessionEvents())
         val catalog = RemoteCatalogRepository(http.create(), clock = { now })
-        return catalog to RemoteCustomerOrderGateway(http.create(), catalog)
+        return catalog to RemoteCustomerOrderGateway(http.create(), catalog, files)
+    }
+
+    @Test fun `preview reads authoritative price pickup and policy before a hold exists`() = runBlocking {
+        val (catalog, orders) = stack()
+        catalog.refresh(force = true)
+        val preview = requireNotNull(orders.preview(catalog.getBoxes().single(), 2))
+        assertEquals(100000L, preview.total)
+        assertEquals(3L, preview.terms.version)
+        assertEquals("Điều khoản hủy", preview.terms.cancellationTerms)
+        assertEquals("Có sữa", preview.safetyWarnings)
+        assertFalse(requests.any { it.url.encodedPath == "/api/v1/orders" && it.method == "POST" })
+    }
+
+    @Test fun `cancellation retries reuse uploaded evidence and submit its file id`() = runBlocking {
+        var uploads = 0
+        val files = object : FileUploading {
+            override suspend fun upload(uri: String, fallbackName: String): StoredFileDto { uploads++; return StoredFileDto("evidence-file") }
+        }
+        val (_, orders) = stack(files)
+        repeat(2) { orders.requestCancellationWithEvidence(order, "Không thể nhận hộp", "stable-key", listOf("content://evidence")) }
+        assertEquals(1, uploads)
+        val posts = requests.filter { it.url.encodedPath.endsWith("/cancellation-requests") }
+        assertEquals(2, posts.size)
+        assertTrue(posts.all { it.body!!.utf8().contains("evidence-file") })
+        assertTrue(posts.all { it.headers[IDEMPOTENCY_HEADER] == "stable-key" })
+    }
+
+    @Test fun `search forwards criteria and map loads stores in camera bounds`() = runBlocking {
+        val (catalog, _) = stack()
+        catalog.search(com.foodrescue.app.feature.discovery.domain.CatalogSearch("bánh", com.foodrescue.app.core.common.GeoPoint(10.77, 106.7),
+            com.foodrescue.app.feature.discovery.domain.DiscoveryFilters(category = BoxCategory.BAKERY,
+                price = com.foodrescue.app.feature.discovery.domain.PriceRange(10000, 100000), sort = com.foodrescue.app.feature.discovery.domain.CatalogSort.PRICE)))
+        val offers = requests.filter { it.url.encodedPath == "/api/v1/surprise-boxes" }
+        assertEquals(setOf("BAKERY", "DESSERT"), offers.map { it.url.queryParameter("categoryCode") }.toSet())
+        assertTrue(offers.all { it.url.queryParameter("q") == "bánh" && it.url.queryParameter("sort") == "price" && it.url.queryParameter("minPrice") == "10000" })
+        val pins = catalog.mapStores(com.foodrescue.app.feature.discovery.domain.StoreMapBounds(10.7, 10.8, 106.6, 106.8))
+        assertEquals("Tiệm An", pins.single().name)
+        assertEquals("10.7", requests.last().url.queryParameter("minLat"))
     }
 
     @Test fun `server offers map to catalogue boxes with stable ids, location and policy terms`() = runBlocking {
@@ -133,6 +177,18 @@ class RemoteCustomerFlowTest {
         waitFor("confirmed") { vm.state.reservations.single().serverStatus == "CONFIRMED" }
         val paid = vm.state.reservations.single()
         assertEquals(OrderStatus.WAITING_PICKUP, paid.statusAt(now)); assertEquals("482913", paid.pickupCode(now))
+    }
+
+    @Test fun `accepted preview survives refreshing catalogue metadata before placement`() = runBlocking {
+        val (catalog, gateway) = stack(); catalog.refresh(force = true)
+        val vm = BookingViewModel(SavedStateHandle(), catalog, { PaymentResult.UNAVAILABLE }, null, policies = catalog, clock = { now }, remote = gateway)
+        vm.prepare(catalog.getBoxes().single().id); vm.changeQuantity(+1); vm.loadPreview()
+        waitFor("preview ready") { vm.state.preview != null && !vm.state.previewLoading }
+        vm.acceptPolicy(true)
+        assertTrue(vm.state.canConfirm)
+        vm.confirm()
+        waitFor("preview accepted order placed") { vm.pendingOpen != null && !vm.busy }
+        assertEquals("reservation:$order", vm.pendingOpen)
     }
 
     @Test fun `sold out conflict shows the server message and a new intent gets a new key`() = runBlocking {

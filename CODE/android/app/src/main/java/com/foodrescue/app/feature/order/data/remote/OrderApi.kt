@@ -11,9 +11,11 @@ import retrofit2.http.*
 
 /** T5.2/T5.3/T6.2/T7.1/T7.3 customer order endpoints. */
 internal interface OrderApi {
+    @POST("api/v1/orders/preview") suspend fun preview(@Body body: OrderPreviewRequestDto): OrderPreviewDto
     @POST("api/v1/orders") suspend fun place(@Header(IDEMPOTENCY_HEADER) key: String, @Body body: OrderCreateDto): OrderViewDto
     @GET("api/v1/orders") suspend fun list(@Query("page") page: Int = 0, @Query("size") size: Int = ORDER_PAGE_SIZE): PageDto<OrderSummaryDto>
     @GET("api/v1/orders/{id}") suspend fun get(@Path("id") id: String): OrderViewDto
+    @GET("api/v1/orders/{id}/refunds") suspend fun refunds(@Path("id") id: String): List<com.foodrescue.app.feature.account.data.remote.RefundRequestDto>
     @GET("api/v1/orders/{id}/money") suspend fun money(@Path("id") id: String): OrderMoneyDto
     @POST("api/v1/orders/{id}/payment") suspend fun requestPayment(@Path("id") id: String): PaymentRequestDto
     @GET("api/v1/orders/{id}/payment") suspend fun payment(@Path("id") id: String): PaymentRequestDto
@@ -72,3 +74,11 @@ internal fun OrderCancellationDto.toCancellationRequest() = CancellationRequest(
 
 /** Order lists (customer and store) accept size 1..50 on the server. */
 internal const val ORDER_PAGE_SIZE = 50
+
+@Serializable internal data class OrderPreviewRequestDto(val batchId: String, val quantity: Int)
+@Serializable internal data class OrderPreviewDto(val batchId: String, val quantity: Int, val available: Long,
+    @Serializable(with = MoneySerializer::class) val unitPrice: Long,
+    @Serializable(with = MoneySerializer::class) val totalAmount: Long,
+    @Serializable(with = MoneySerializer::class) val minimumValuePerBox: Long,
+    val pickupStartsAt: String, val pickupEndsAt: String, val pickupAddress: String,
+    val safetyWarnings: List<String>, val holdMinutes: Long, val policy: PolicySummaryDto)

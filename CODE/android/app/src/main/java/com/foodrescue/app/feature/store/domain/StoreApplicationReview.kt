@@ -10,7 +10,7 @@ internal data class StoreReviewEvent(
     val submittedProfile: OwnerStoreProfile? = null,
 )
 
-internal data class StoreApplication(val accountKey: String, val storeId: Int, val store: OwnerStore) {
+internal data class StoreApplication(val accountKey: String, val storeId: Int, val store: OwnerStore, val documents: List<com.foodrescue.app.feature.menu.domain.MenuAsset> = emptyList()) {
     val reference: String get() = "HS-${-storeId.toLong()}"
 }
 

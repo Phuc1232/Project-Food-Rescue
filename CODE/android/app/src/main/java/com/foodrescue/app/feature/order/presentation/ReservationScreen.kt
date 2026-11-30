@@ -47,7 +47,7 @@ internal fun ReservationScreen(
         val label = when {
             reservation.refund != null -> "Xem hoàn tiền"
             checking || reservation.isPaid -> "Xem thanh toán"
-            active -> "Thanh toán bằng QR VNPAY"
+            active -> "Thanh toán bằng QR payOS"
             box != null -> "Đặt lại hộp này"
             else -> "Khám phá hộp"
         }
@@ -107,7 +107,7 @@ internal fun ReservationScreen(
         }
         FoodRescueCard {
             Text("Thông tin thanh toán", style = MaterialTheme.typography.titleMedium)
-            Text("QR VNPAY · Thanh toán toàn bộ", style = MaterialTheme.typography.bodyMedium)
+            Text("QR payOS · Thanh toán toàn bộ", style = MaterialTheme.typography.bodyMedium)
             val payment = reservation.payment
             Text(when {
                 reservation.isPaid -> "Đã thanh toán toàn bộ"
@@ -125,13 +125,19 @@ internal fun ReservationScreen(
                 }
             }
         }
+        if (reservation.refundHistory.isNotEmpty()) FoodRescueCard {
+            Text("Lịch sử hoàn tiền", style = MaterialTheme.typography.titleMedium)
+            reservation.refundHistory.forEach { Text(it) }
+        }
         OrderTimeline(reservation, nowMillis)
         reservation.financialTerms?.let { terms -> FoodRescueCard {
             Text("Chính sách của đơn", style = MaterialTheme.typography.titleMedium)
+            if (terms.serverManaged) { Text(terms.cancellationTerms); Text(terms.refundTerms) } else {
             Text("Hạn hủy: " + bookingTimestamp(reservation.pickup.startMillis - terms.cancellationMinutes * 60_000L))
             Text("Hoàn khi hủy hợp lệ: " + com.foodrescue.app.core.util.percentageRate(terms.cancellationRefundBps))
             Text("No-show: chờ thêm ${terms.noShowGraceMinutes} phút · hoàn " +
                 com.foodrescue.app.core.util.percentageRate(terms.noShowRefundBps), style = MaterialTheme.typography.bodySmall)
+            }
         } }
         if (reservation.isPaid && reservation.cancelledAtMillis == null && reservation.collectedAtMillis == null && reservation.ownerCancellation == null) {
             OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("Hủy đơn và hoàn tiền") }

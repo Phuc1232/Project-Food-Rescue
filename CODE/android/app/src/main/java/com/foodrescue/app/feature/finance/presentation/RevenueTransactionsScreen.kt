@@ -49,7 +49,7 @@ internal fun RevenueTransactionScreen(entry: RevenueEntry, onBack: () -> Unit, o
         Text(entry.order.boxSnapshot?.name ?: "Surprise Box", style = MaterialTheme.typography.titleMedium)
         Text("${entry.order.quantity} hộp", style = MaterialTheme.typography.bodyMedium)
         FoodRescueCard {
-            RevenueMoneyLine("Khách đã thanh toán · VNPAY QR", entry.gross)
+            RevenueMoneyLine("Khách đã thanh toán · payOS QR", entry.gross)
             RevenueMoneyLine("Hoa hồng ${revenueRate(entry.commissionBps)} được ghi nhận", entry.commission)
             if (entry.refunded > 0) RevenueMoneyLine("Đã hoàn cho khách", entry.refunded)
             if (entry.refundPending > 0) RevenueMoneyLine("Khoản hoàn đang chờ xử lý", entry.refundPending)

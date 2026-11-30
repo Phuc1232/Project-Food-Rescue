@@ -24,6 +24,7 @@ import kotlin.math.roundToInt
 internal class RemoteCustomerOrderGateway(
     private val api: OrderApi,
     private val catalog: RemoteCatalogRepository,
+    private val files: com.foodrescue.app.core.network.FileUploading? = null,
 ) : CustomerOrderGateway {
     /** Finished orders whose money is settled never change again: the 15 s history sync reuses them instead of re-reading. */
     private val settled = java.util.concurrent.ConcurrentHashMap<String, BoxReservation>()
@@ -32,13 +33,22 @@ internal class RemoteCustomerOrderGateway(
         allPages(key = OrderSummaryDto::id) { page -> api.list(page = page) }.map { summary -> async {
             settled[summary.id]?.takeIf { it.serverStatus == summary.status } ?: refresh(summary.id).also { order ->
                 // A paid cancelled order stays live until its refund is complete (the refund obligation may still change).
-                val refundOpen = order.serverStatus == "CANCELLED" && order.payment?.status == PaymentStatus.SUCCEEDED &&
+                val refundOpen = order.serverStatus in setOf("CANCELLED", "NO_SHOW") && order.payment?.status == PaymentStatus.SUCCEEDED &&
                     order.refund?.status != RefundStatus.COMPLETED
                 if (order.serverStatus in FINISHED && !refundOpen) settled[order.id] = order
             }
         } }.awaitAll()
     }
 
+    override suspend fun preview(box: CatalogBox, quantity: Int): BookingPreview {
+        val batch = box.batchId ?: checkNotNull(catalog.batchIdOf(box.id))
+        val p = apiCall { api.preview(OrderPreviewRequestDto(batch, quantity)) }
+        return BookingPreview(box.id, p.quantity, p.available.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(), Math.toIntExact(p.unitPrice), p.totalAmount,
+            Math.toIntExact(p.minimumValuePerBox), PickupWindow(parseInstantMillis(p.pickupStartsAt), parseInstantMillis(p.pickupEndsAt)),
+            p.pickupAddress, p.safetyWarnings.joinToString("\n"), p.holdMinutes,
+            FinancialTerms(version = p.policy.version, noShowRefundBps = (10000 - (p.policy.noShowRetentionRate * 10000).roundToInt()).coerceIn(0, 10000),
+                cancellationTerms = p.policy.cancellationTerms, refundTerms = p.policy.refundTerms, serverManaged = true))
+    }
     override suspend fun place(box: CatalogBox, quantity: Int, acceptedPolicyVersion: Long, key: String): BoxReservation {
         val batchId = box.batchId ?: catalog.batchIdOf(box.id) ?: error("Box is not a server offer")
         val view = apiCall { api.place(key, OrderCreateDto(batchId, quantity, acceptedPolicyVersion)) }
@@ -55,7 +65,10 @@ internal class RemoteCustomerOrderGateway(
         val payment = async { if (view.status == "PENDING_PAYMENT") optional { api.payment(orderId) } else null }
         val money = async { if (view.status != "PENDING_PAYMENT") optional { api.money(orderId) } else null }
         val pickup = async { if (view.status in PICKUP_STATUSES) optional { api.pickupCode(orderId) } else null }
-        map(view, payment.await(), money.await(), pickup.await())
+        val refunds = async { if (view.status in setOf("CANCELLED", "NO_SHOW", "COMPLETED")) apiCall { api.refunds(orderId) } else emptyList() }
+        map(view, payment.await(), money.await(), pickup.await()).copy(refundHistory = refunds.await().map {
+            "${it.createdAt} · ${it.status} · ${it.approvedAmount ?: it.requestedAmount} đ · ${it.reason}"
+        })
     }
 
     override suspend fun cancel(orderId: String, reason: String, key: String): BoxReservation {
@@ -71,6 +84,21 @@ internal class RemoteCustomerOrderGateway(
             requests.await().sortedByDescending { it.requestedAtMillis })
     }
 
+    private val uploadedEvidence = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private suspend fun evidence(uris: List<String>): List<String> {
+        require(uris.size <= 5)
+        return uris.distinct().map { uri -> uploadedEvidence[uri] ?: checkNotNull(files).upload(uri, "bang-chung-huy-don").id.also { uploadedEvidence[uri] = it } }
+    }
+    override suspend fun requestCancellationWithEvidence(orderId: String, reason: String, key: String, uris: List<String>): CancellationOutlook {
+        val ids = evidence(uris)
+        apiCall { api.requestCancellation(orderId, key, CancellationReasonDto(reason.trim().take(1000), ids)) }
+        return cancellationOutlook(orderId)
+    }
+    override suspend fun supplementCancellationWithEvidence(orderId: String, requestId: String, reason: String, uris: List<String>): CancellationOutlook {
+        val ids = evidence(uris)
+        apiCall { api.supplementCancellation(orderId, requestId, CancellationReasonDto(reason.trim().take(1000), ids)) }
+        return cancellationOutlook(orderId)
+    }
     override suspend fun requestCancellation(orderId: String, reason: String, key: String): CancellationOutlook {
         apiCall { api.requestCancellation(orderId, key, CancellationReasonDto(reason.trim().take(1000))) }
         return cancellationOutlook(orderId)
@@ -120,8 +148,8 @@ internal class RemoteCustomerOrderGateway(
             collectedAtMillis = changed.takeIf { view.status == "COMPLETED" },
             cancellationReason = if (cancelled != null) CancellationReason.OTHER else null,
             cancellationNote = view.statusReason.orEmpty().take(500).takeIf { cancelled != null }.orEmpty(),
-            refund = if (cancelled != null && paid && refunding > 0) OrderRefund(refunding.coerceAtMost(total),
-                if ((money?.refundInProgress ?: 0) > 0) RefundStatus.PROCESSING else RefundStatus.COMPLETED, cancelled, cancelled) else null,
+            refund = if (view.status in setOf("CANCELLED", "NO_SHOW") && paid && refunding > 0) OrderRefund(refunding.coerceAtMost(total),
+                if ((money?.refundInProgress ?: 0) > 0) RefundStatus.PROCESSING else RefundStatus.COMPLETED, changed, changed) else null,
             boxSnapshot = CatalogBox(stableIntId(view.batchId), view.storeName, known?.category ?: RemoteCatalogRepository.categoryOf(""),
                 known?.name ?: "Surprise Box", unit, Math.toIntExact(view.minimumValuePerBox), 0,
                 RemoteCatalogRepository.hours(start) + "–" + RemoteCatalogRepository.hours(end), known?.description.orEmpty(),
@@ -132,7 +160,8 @@ internal class RemoteCustomerOrderGateway(
             noShow = if (view.status == "NO_SHOW") NoShowReceipt("server-${view.id}", emptyList(), view.statusReason.orEmpty().take(500),
                 "store", "Cửa hàng", maxOf(changed, end)) else null,
             financialTerms = FinancialTerms(version = view.policy.version,
-                noShowRefundBps = (10_000 - (view.policy.noShowRetentionRate * 10_000).roundToInt()).coerceIn(0, 10_000)),
+                noShowRefundBps = (10_000 - (view.policy.noShowRetentionRate * 10_000).roundToInt()).coerceIn(0, 10_000),
+                cancellationTerms = view.policy.cancellationTerms, refundTerms = view.policy.refundTerms, serverManaged = true),
             serverPickupCode = pickup?.code?.takeIf { pickup.usable },
             serverStatus = view.status, orderCode = view.orderCode,
         ).also { pickupAddresses[view.id] = view.pickupAddress }

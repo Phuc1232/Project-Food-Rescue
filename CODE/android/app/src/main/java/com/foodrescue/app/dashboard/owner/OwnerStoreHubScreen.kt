@@ -15,7 +15,7 @@ import com.foodrescue.app.feature.store.presentation.component.*
 @Composable
 internal fun OwnerStoreHubScreen(store: OwnerStore, email: String, onProfile: () -> Unit, onReview: () -> Unit,
     onPayout: () -> Unit, onStaff: () -> Unit, onCustomer: () -> Unit, onLogout: () -> Unit, modifier: Modifier = Modifier,
-    onMenu: () -> Unit = {}, onChangePassword: (() -> Unit)? = null) {
+    onMenu: () -> Unit = {}, onChangePassword: (() -> Unit)? = null, onOperations: () -> Unit = {}, onHistory: (() -> Unit)? = null) {
     var confirmLogout by rememberSaveable { mutableStateOf(false) }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         Text("Cửa hàng", style = MaterialTheme.typography.headlineLarge)
@@ -32,6 +32,8 @@ internal fun OwnerStoreHubScreen(store: OwnerStore, email: String, onProfile: ()
             StoreMenuRow("Hồ sơ đối tác", "Thông tin và trạng thái xét duyệt", FoodRescueIcon.CHECK, onReview)
             StoreMenuRow("Tài khoản nhận tiền", store.payout?.let { it.bank + " · " + it.maskedNumber } ?: "Thiết lập tài khoản đối soát",
                 FoodRescueIcon.BANK, onPayout)
+            StoreMenuRow("Vận hành cửa hàng", "Đóng hộp, bàn giao, kiểm tra và No-show", FoodRescueIcon.CHECK, onOperations)
+            if (onHistory != null) StoreMenuRow("Lịch sử cửa hàng", "Hoạt động và thay đổi thông tin", FoodRescueIcon.RECEIPT, onHistory)
             StoreMenuRow("Nhân viên", "Tài khoản và quyền truy cập cửa hàng", FoodRescueIcon.PEOPLE, onStaff)
         }
         StoreSectionTitle("Tài khoản dùng chung")

@@ -38,7 +38,10 @@ internal val MenuMint = Color(0xFFD8EDB4)
 @Composable
 internal fun MenuPhoto(asset: MenuAsset?, modifier: Modifier = Modifier, fit: Boolean = false) {
     Box(modifier.clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-        if (asset?.previewUri?.isNotBlank() == true) {
+        if (asset?.previewUri?.startsWith("server:") == true) {
+            coil3.compose.AsyncImage(com.foodrescue.app.core.network.ApiImage("api/v1/files/${asset.previewUri.removePrefix("server:")}/content"),
+                asset.name, Modifier.fillMaxSize(), contentScale = if (fit) androidx.compose.ui.layout.ContentScale.Fit else androidx.compose.ui.layout.ContentScale.Crop)
+        } else if (asset?.previewUri?.isNotBlank() == true) {
             AndroidView(factory = { ImageView(it) }, update = {
                 it.scaleType = if (fit) ImageView.ScaleType.FIT_CENTER else ImageView.ScaleType.CENTER_CROP
                 it.contentDescription = asset.name

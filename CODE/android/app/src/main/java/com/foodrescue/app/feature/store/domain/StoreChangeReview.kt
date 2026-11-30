@@ -5,6 +5,7 @@ internal data class StoreChangeReview(val change: StoreProfileChange, val storeI
     val requestedBy: String, val requestedByEmail: String, val note: String?, val resolvedBy: String?)
 
 internal interface StoreChangeReviewRepository {
+    suspend fun detail(id: String): StoreChangeReview = list().first { it.change.id == id }
     suspend fun list(): List<StoreChangeReview>
     /** Approving applies the proposed values to the store; a 409 means another admin or the owner acted first. */
     suspend fun decide(id: String, approve: Boolean, reason: String): StoreChangeReview

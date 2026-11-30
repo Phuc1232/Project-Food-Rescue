@@ -41,7 +41,7 @@ internal fun PaymentScreen(
     val status = payment.status
     val time = (state.remainingSeconds / 60).toString().padStart(2, '0') + ":" +
         (state.remainingSeconds % 60).toString().padStart(2, '0')
-    FoodRescuePage("Thanh toán VNPAY", onBack, modifier, footer = {
+    FoodRescuePage("Thanh toán payOS", onBack, modifier, footer = {
         val label = when (status) {
             PaymentStatus.READY -> "Kiểm tra thanh toán"
             PaymentStatus.PROCESSING -> "Theo dõi trong Đơn hàng"
@@ -66,7 +66,7 @@ internal fun PaymentScreen(
                     style = MaterialTheme.typography.bodyMedium)
                 Text(money(payment.amount), style = MaterialTheme.typography.headlineMedium,
                     color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                Text("QR VNPAY", style = MaterialTheme.typography.labelLarge)
+                Text("QR payOS", style = MaterialTheme.typography.labelLarge)
                 if (status == PaymentStatus.PROCESSING || status == PaymentStatus.FAILED) {
                     Text("Thời gian còn lại: $time", style = MaterialTheme.typography.bodyMedium)
                 }

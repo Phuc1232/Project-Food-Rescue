@@ -13,6 +13,7 @@ internal const val SEARCH_PAGE_SIZE = 50
 /** T5.1 search + public store pages + reference data (all require a signed-in account). */
 internal interface SearchApi {
     @GET("api/v1/surprise-boxes") suspend fun offers(
+        @Query("q") q: String? = null, @Query("minPrice") minPrice: Int? = null, @Query("maxPrice") maxPrice: Int? = null,
         @Query("lat") lat: Double? = null, @Query("lng") lng: Double? = null, @Query("radiusKm") radiusKm: Double? = null,
         @Query("categoryCode") categoryCode: String? = null, @Query("sort") sort: String? = null,
         @Query("page") page: Int = 0, @Query("size") size: Int = SEARCH_PAGE_SIZE,
@@ -22,6 +23,7 @@ internal interface SearchApi {
         @Query("q") q: String? = null, @Query("lat") lat: Double? = null, @Query("lng") lng: Double? = null,
         @Query("radiusKm") radiusKm: Double? = null, @Query("page") page: Int = 0, @Query("size") size: Int = SEARCH_PAGE_SIZE,
     ): PageDto<StoreCardDto>
+    @GET("api/v1/store-map") suspend fun map(@Query("minLat") minLat: Double, @Query("maxLat") maxLat: Double, @Query("minLng") minLng: Double, @Query("maxLng") maxLng: Double): List<StorePinDto>
     @GET("api/v1/stores/{storeId}") suspend fun store(@Path("storeId") storeId: String): StorePublicDto
     @GET("api/v1/food-categories") suspend fun categories(): List<FoodCategoryDto>
     @GET("api/v1/financial-policies/current") suspend fun currentPolicy(): FinancialPolicyDto
@@ -60,3 +62,5 @@ internal interface SearchApi {
     val commissionRate: Double = 0.0, val noShowRetentionRate: Double = 0.0, val disputeWindowHours: Int = 48,
     val cancellationTerms: String = "", val refundTerms: String = "",
 )
+
+@Serializable internal data class StorePinDto(val id: String, val name: String, val latitude: Double, val longitude: Double, val hasOpenOffers: Boolean)

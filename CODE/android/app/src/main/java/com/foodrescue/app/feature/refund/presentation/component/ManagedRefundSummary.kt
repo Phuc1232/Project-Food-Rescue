@@ -44,7 +44,7 @@ internal fun ManagedRefundSummary(refund: ManagedRefund, modifier: Modifier = Mo
         Text(refund.source.label, style = MaterialTheme.typography.titleSmall)
         Text(when (refund.status) {
             AdminRefundStatus.PENDING -> "Yêu cầu đang chờ xử lý."
-            AdminRefundStatus.PROCESSING -> "Đang hoàn về phương thức QR VNPAY đã thanh toán."
+            AdminRefundStatus.PROCESSING -> "Đang hoàn về phương thức QR payOS đã thanh toán."
             AdminRefundStatus.COMPLETED -> "Khoản hoàn đã được ghi nhận về phương thức thanh toán ban đầu."
             AdminRefundStatus.FAILED -> "Khoản hoàn chưa hoàn tất. Bộ phận hỗ trợ sẽ tiếp tục xử lý yêu cầu này."
             AdminRefundStatus.REJECTED -> "Yêu cầu hủy của cửa hàng không được chấp thuận. Đơn giữ nguyên trạng thái."

@@ -1,0 +1,79 @@
+{
+  "fileStorage": [
+    {
+      "fileId": "6dd0ac46-8655-587d-8c57-3133caf29cbb",
+      "storageKey": "c37ad2c37a59fb00c26fb4dfd32af0a02285e2f22f295de62fdbb5e40fcfd355",
+      "relativePath": "c3/7a/c37ad2c37a59fb00c26fb4dfd32af0a02285e2f22f295de62fdbb5e40fcfd355"
+    },
+    {
+      "fileId": "e6c6764c-3d42-5ad1-ac1f-3612b8bfbebc",
+      "storageKey": "21ff3534b4a3c6b30d1643144ed150adbdc0f07db76226d8714206617603e536",
+      "relativePath": "21/ff/21ff3534b4a3c6b30d1643144ed150adbdc0f07db76226d8714206617603e536"
+    },
+    {
+      "fileId": "c140f46f-3844-5363-a02c-b45d80cffce5",
+      "storageKey": "55188f2a79b75ce4da3af7f4536b3d4bc718745f48de4065a6b3d0c4b14ac446",
+      "relativePath": "55/18/55188f2a79b75ce4da3af7f4536b3d4bc718745f48de4065a6b3d0c4b14ac446"
+    },
+    {
+      "fileId": "1ca324f4-2811-5f19-ab5a-41700ee0ce56",
+      "storageKey": "a1620dcd6792f609b46e74dcf178a8114b7c80e168e12375aded45607acf0a96",
+      "relativePath": "a1/62/a1620dcd6792f609b46e74dcf178a8114b7c80e168e12375aded45607acf0a96"
+    },
+    {
+      "fileId": "e7c6497d-4c41-5272-b2ef-5b8922e18c36",
+      "storageKey": "61b5fc9dea7326f1446268e10518f5c673e4e216fc95d86adac3363db125c17d",
+      "relativePath": "61/b5/61b5fc9dea7326f1446268e10518f5c673e4e216fc95d86adac3363db125c17d"
+    },
+    {
+      "fileId": "5eaa4b67-e2c2-51f9-98ff-22d1d0658b85",
+      "storageKey": "2603c91ba87648e16220d7cf6058f26692f37b92c8e8ab75092c4a95c312e678",
+      "relativePath": "26/03/2603c91ba87648e16220d7cf6058f26692f37b92c8e8ab75092c4a95c312e678"
+    }
+  ],
+  "accounts": {
+    "admin": "e4fedd40-ea15-52ce-9613-a1affd17771f",
+    "customer": "ef454e8a-5fa0-5cbc-84c3-64ea7ed1a40e",
+    "customer2": "fe335249-ec59-53ca-9261-1ee074a23e4a",
+    "staff": "0d838cbc-5afc-552a-9613-e1ee6860769a",
+    "invited": "c7cb91f7-a305-5d83-83af-a954842e162b",
+    "revoked": "2db9d6ae-efa9-577f-b105-8e86642aea49",
+    "locked": "7c999736-7414-53d0-81d3-6dd06fe2f957",
+    "newowner": "a2833805-adc5-5d23-bac5-b76e23789bfe",
+    "owner1": "8c47373b-fad3-5e8e-9b97-8e51ca766e89",
+    "owner2": "b991e5d3-8fea-5757-9410-a70edf95fb18",
+    "owner3": "625fa02e-8e69-50cb-98ed-25deb9b55ba0",
+    "owner4": "c2b57e98-8859-5918-bc46-d1558b082dc2",
+    "owner5": "a367f315-84bd-5810-8c7c-d3e34f7cbc07",
+    "owner6": "f9001b98-0503-5c40-8adc-e5b6363ff721"
+  },
+  "stores": [
+    "bcbb0e20-24fa-5d0a-9062-04beb079be44",
+    "f95cfbe0-3755-56b8-ac15-5fe4a1435f81",
+    "79f6cb4d-87f9-50e1-84fb-9077fcc933f4",
+    "f6aa4655-bff2-51bf-a90e-d15ee4b25733",
+    "a019fc2f-3c1f-50ff-a784-acb0b957b45f",
+    "6aad8aa7-a60f-5b9a-856b-f8ff20ddacec"
+  ],
+  "batches": [
+    "6cc29240-299e-517b-8fea-ee160a248b3f",
+    "a1b66f86-be9c-52d4-8a58-0ff797b5bb39",
+    "9da67c5e-52c4-52d2-9f36-9e2137c21b86",
+    "796a9339-89f9-5cad-b47c-a67cc9e50e3b"
+  ],
+  "orders": [
+    "c140eb81-9b35-5d9b-afd6-fbd90eb6251f",
+    "9d438047-0952-5249-ad09-5263324512a3",
+    "3efcd3b3-e861-5b88-a73b-95c0318874ef",
+    "4c202dc1-cef3-567e-9405-66964297a485",
+    "779ced07-814d-56e0-a6bb-98ab6a632fbf",
+    "47ed85a9-95fc-528a-a336-a124f8218b97",
+    "dde4bbfb-a76f-55f9-89f0-d7921fbc7ab5",
+    "6e0f3bf0-3bf9-5e7b-af3f-a6d8b936b5e4",
+    "fd0d70e6-4107-545b-be9c-ff07edeff298"
+  ],
+  "pickupCodes": {
+    "DEMO-ORD-002": "DEMA000000000002",
+    "DEMO-ORD-003": "DEMA000000000003"
+  }
+}

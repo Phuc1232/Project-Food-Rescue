@@ -2,7 +2,7 @@ package com.foodrescue.app.feature.store.presentation
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.foodrescue.app.core.designsystem.component.*
@@ -13,6 +13,8 @@ import com.foodrescue.app.feature.store.presentation.component.*
 internal fun StoreApplicationDetailScreen(application: StoreApplication, busy: Boolean, error: String?,
     onBack: () -> Unit, onDecide: (StoreReviewAction) -> Unit, onMap: () -> Unit, onRefresh: () -> Unit,
     modifier: Modifier = Modifier) {
+    var preview by remember(application.accountKey) { mutableStateOf<com.foodrescue.app.feature.menu.domain.MenuAsset?>(null) }
+    preview?.let { com.foodrescue.app.feature.menu.presentation.component.MenuAssetPreview(it) { preview = null } }
     val store = application.store
     val profile = store.profile
     FoodRescuePage(application.reference, onBack, modifier, footer = if (store.status == StoreReviewStatus.PENDING) ({
@@ -56,7 +58,11 @@ internal fun StoreApplicationDetailScreen(application: StoreApplication, busy: B
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             else { StoreValue("Ngân hàng", payout.bank); StoreValue("Chủ tài khoản", payout.holder); StoreValue("Số tài khoản", payout.maskedNumber) }
         }
-        FoodRescueCard { StoreSectionTitle("Tài liệu đính kèm"); Text("Chưa có tài liệu đính kèm.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        FoodRescueCard {
+            StoreSectionTitle("Tài liệu đính kèm")
+            if (application.documents.isEmpty()) Text("Chưa có tài liệu đính kèm.")
+            application.documents.forEach { doc -> OutlinedButton({ preview = doc }, Modifier.fillMaxWidth()) { Text(doc.name) } }
+        }
         if (store.status == StoreReviewStatus.PENDING && profile.validationErrors().isNotEmpty())
             StoreErrorMessage("Hồ sơ còn thiếu hoặc sai thông tin: ${profile.validationErrors().joinToString { it.label }}. Cần yêu cầu bổ sung trước khi duyệt.")
         FoodRescueCard { StoreReviewTimeline(store.reviewHistory) }

@@ -63,7 +63,14 @@ internal class RemoteStoreApplicationRepository(private val api: AdminApi) : Sto
                 else StoreReviewAction.CHANGES_REQUESTED, maxOf(at(d.reviewedAt), at(d.submittedAt)), "Quản trị viên", d.reviewReason.orEmpty()))
         }
         return StoreApplication(d.id, stableIntId(storeId), OwnerStore(profile, status, at(d.submittedAt), d.reviewReason.orEmpty(),
-            revision = d.revision.toLong(), reviewHistory = history))
+            revision = d.revision.toLong(), reviewHistory = if (d.history.isEmpty()) history else d.history.flatMap { h ->
+                buildList {
+                    add(StoreReviewEvent(StoreReviewAction.SUBMITTED, at(h.submittedAt), d.applicant.displayName, submittedProfile = profile))
+                    h.reviewedAt?.let { add(StoreReviewEvent(if (h.status == "APPROVED") StoreReviewAction.APPROVED else StoreReviewAction.CHANGES_REQUESTED,
+                        at(it), "Quản trị viên", h.reviewReason.orEmpty())) }
+                }
+            }), documents = d.documents.map { com.foodrescue.app.feature.menu.domain.MenuAsset(it.fileId, it.originalName, it.mimeType,
+                it.sizeBytes, if (it.mimeType == "application/pdf") "" else "server:${it.fileId}", "server:${it.fileId}") })
     }
 }
 
@@ -119,7 +126,7 @@ internal class RemoteStoreSupervisionRepository(private val api: AdminApi, priva
         val reason = draft.note.trim()
         try {
             when (draft.action) {
-                StoreRestrictionAction.SUSPEND_STORE -> apiCall { api.storeStatus(accountKey, StoreStatusDto("SUSPEND", reason, "CONTINUE_IF_SAFE")) }
+                StoreRestrictionAction.SUSPEND_STORE -> apiCall { api.storeStatus(accountKey, StoreStatusDto("SUSPEND", reason, draft.existingOrderHandling)) }
                 StoreRestrictionAction.RESTORE_STORE -> apiCall { api.storeStatus(accountKey, StoreStatusDto("REACTIVATE", reason)) }
                 StoreRestrictionAction.STOP_BATCH -> apiCallNoContent { api.blockBatch(checkNotNull(draft.batch).id, ReasonBodyDto(reason)) }
                 StoreRestrictionAction.RELEASE_BATCH -> throw ApiException(ApiError.Conflict("BATCH_BLOCKED_PERMANENTLY",
@@ -189,7 +196,7 @@ internal class RemoteAccountManagementRepository(private val api: AdminApi) : Ac
         if (current.protected) throw ProtectedAccount()
         if (current.record.revision != decision.expectedRevision) throw StaleAccountDecision()
         val action = if (decision.status == AccountStatus.SUSPENDED) "LOCK" else "UNLOCK"
-        return map(apiCall { api.accountStatus(id, AccountStatusDto(action, decision.reason.trim())) })
+        return map(apiCall { api.accountStatus(id, AccountStatusDto(action, decision.reason.trim(), decision.outstandingPlan.trim().ifBlank { null })) })
     }
 
     private fun map(d: AdminAccountDetailDto): ManagedAccount {
@@ -264,8 +271,14 @@ internal class RemoteComplaintReviewRepository(private val api: AdminApi, privat
             reasonOf(c.type), c.description, emptyList(), complaintStatus(c), created, maxOf(created, at(c.resolvedAt), at(c.closedAt)),
             c.decision ?: c.requestedInfoNote,
             server = ComplaintServerFacts(c.status, c.outcome, c.approvedRefundAmount ?: 0,
-                c.refundRequests.sumOf { it.refundedAmount }, c.attachmentFileIds)), order,
-            refundableAmount = d.payments.sumOf { it.refundableAmount })
+                (d.refundRequests + c.refundRequests).distinctBy { it.id }.sumOf { it.refundedAmount }, c.attachmentFileIds)), order,
+            packedBoxes = d.boxes.map { with(StoreOpsMapping) { it.box.toPackedBox(stableIntId(d.order.storeId), null) } },
+            refundableAmount = d.payments.sumOf { it.refundableAmount },
+            serverHandover = d.handover.sessions.map { "${it.startedAt} · ${it.status} · ${it.actorId}" } +
+                d.handover.incidents.map { "${it.occurredAt} · ${it.reason} · Khách đã đến: ${it.customerArrived} · ${it.resolution.orEmpty()}" } +
+                listOfNotNull(d.noShowCase?.let { "No-show ${it.verifiedAt} · ${it.evidence} · ${it.compensationStatus} · Hạn phản ánh: ${it.disputeDeadline.orEmpty()}" }),
+            serverRefunds = d.refundRequests.map { "${it.createdAt} · ${it.status} · ${it.approvedAmount ?: it.requestedAmount} đ · ${it.reason}" },
+            serverTimeline = d.history.map { h -> listOfNotNull(h["created_at"], h["action"]).joinToString(" · ") { it.toString().trim('"') } })
     }
 
     companion object {
@@ -509,7 +522,8 @@ internal class RemoteFinancialPolicyRepository(private val api: AdminApi, privat
             val effective = at(p.effectiveFrom)
             val published = minOf(effective, maxOf(at(p.createdAt), lastPublished)).also { lastPublished = it }
             FinancialPolicy(FinancialTerms((i + 1).toLong(), (p.commissionRate * 10_000).roundToInt().coerceIn(0, 10_000),
-                noShowRefundBps = (10_000 - (p.noShowRetentionRate * 10_000).roundToInt()).coerceIn(0, 10_000)),
+                noShowRefundBps = (10_000 - (p.noShowRetentionRate * 10_000).roundToInt()).coerceIn(0, 10_000),
+                cancellationTerms = p.cancellationTerms, refundTerms = p.refundTerms, serverManaged = true),
                 effective, published, p.createdAt.ifBlank { "Hệ thống" }.let { "Quản trị viên" }, note(p.reason, "Chính sách tài chính phiên bản ${p.version}"))
         })
     }
@@ -517,10 +531,9 @@ internal class RemoteFinancialPolicyRepository(private val api: AdminApi, privat
     override suspend fun publish(expectedRevision: Long, terms: FinancialTerms, effectiveAt: Long, reason: String): FinancialPolicyBook {
         val latest = apiCall { api.policies() }.maxByOrNull { it.version } ?: throw StaleFinanceData()
         if (apiCall { api.policies() }.size.toLong() != expectedRevision) throw StaleFinanceData()
-        val refundPercent = terms.cancellationRefundBps / 100
+        require(terms.cancellationTerms.isNotBlank() && terms.refundTerms.isNotBlank())
         apiCall { api.publishPolicy(PolicyWriteDto(latest.version, terms.commissionBps / 10_000.0, 1 - terms.noShowRefundBps / 10_000.0, 48,
-            latest.cancellationTerms.ifBlank { "Khách được hủy trước giờ nhận ${terms.cancellationMinutes} phút và được hoàn $refundPercent%." },
-            latest.refundTerms.ifBlank { "Khoản hoàn được trả về theo giao dịch chuyển khoản gốc." }, formatInstant(maxOf(effectiveAt, clock())), reason.trim())) }
+            terms.cancellationTerms.trim(), terms.refundTerms.trim(), formatInstant(maxOf(effectiveAt, clock())), reason.trim())) }
         return load()
     }
 }

@@ -8,7 +8,7 @@ owner = user(E["owner"], "Chủ tiệm"); admin = user(E["admin"], "Admin"); sta
 make_admin(E["admin"]); store = store_for(owner, admin, tag)
 s, item = call(f"/api/v1/stores/{store}/menu-items", "POST", {"name": "Bánh mì bơ", "categoryCode": "BAKERY", "listedPrice": 30000,
     "ingredients": "Bột mì, bơ", "safetyWarnings": "Có gluten"}, owner); assert s == 201, (s, item)
-zone = zoneinfo.ZoneInfo("Asia/Ho_Chi_Minh"); day = datetime.datetime.now(zone).date() + datetime.timedelta(days=1)
+zone = business_zone(); day = datetime.datetime.now(zone).date() + datetime.timedelta(days=1)
 at = lambda h: datetime.datetime.combine(day, datetime.time(h), zone).astimezone(datetime.timezone.utc).isoformat().replace("+00:00", "Z")
 s, t = call(f"/api/v1/stores/{store}/box-templates", "POST", {"name": "Hộp bánh nhân viên", "categoryCode": "BAKERY", "description": "Bánh trong ngày",
     "safetyWarnings": "Có gluten", "defaultSellingPrice": 30000, "defaultMinimumValue": 60000}, owner); assert s == 201, (s, t)

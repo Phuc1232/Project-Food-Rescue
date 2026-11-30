@@ -12,7 +12,7 @@ import com.foodrescue.app.feature.menu.presentation.component.*
 
 @Composable
 internal fun MenuDocumentsScreen(documents: List<MenuAsset>, busy: Boolean, error: String?, onBack: () -> Unit,
-    onAdd: () -> Unit, onPreview: (MenuAsset) -> Unit, onRemove: (String) -> Unit, modifier: Modifier = Modifier) {
+    onAdd: () -> Unit, onPreview: (MenuAsset) -> Unit, onRemove: (String) -> Unit, modifier: Modifier = Modifier, onReplace: (String) -> Unit = {}) {
     FoodRescuePage("Bảng giá & tài liệu", onBack, modifier, footer = {
         FoodRescueButton(if (busy) "Đang xử lý…" else "Thêm tài liệu", onAdd, Modifier.fillMaxWidth(), enabled = !busy && documents.size < MAX_MENU_DOCUMENTS)
     }) {
@@ -39,7 +39,7 @@ internal fun MenuDocumentsScreen(documents: List<MenuAsset>, busy: Boolean, erro
                 }
             }
             OutlinedButton({ onPreview(document) }, Modifier.fillMaxWidth(), enabled = !busy) { Text("Xem tài liệu") }
-            TextButton({ onRemove(document.id) }, Modifier.fillMaxWidth(), enabled = !busy) { Text("Gỡ tài liệu", color = MaterialTheme.colorScheme.error) }
+            TextButton({ if (document.sourceUri.startsWith("server:")) onReplace(document.id) else onRemove(document.id) }, Modifier.fillMaxWidth(), enabled = !busy) { Text(if (document.sourceUri.startsWith("server:")) "Thay bằng tài liệu mới" else "Gỡ tài liệu", color = MaterialTheme.colorScheme.error) }
         } }
     }
 }

@@ -25,6 +25,9 @@ internal class RemoteStaffPackingRepository(private val api: StoreOpsApi, privat
             boxes.flatMap { (ids, batch) -> ids.mapNotNull { details[it]?.toPackedBox(ctx.storeKey, batch) } })
     }
 
+    override suspend fun prefill(boxId: String): Map<String, Int> =
+        apiCall { api.prefill(context.current().storeId, boxId) }.filter { it.status == "ACTIVE" }.associate { it.menuItemId to it.quantity }
+
     override suspend fun complete(draft: PackingDraft): PackedBox {
         val ctx = context.current()
         val quantities = draft.selections.map { StoreOpsMapping.wholeQuantity(it.quantity) }

@@ -36,6 +36,7 @@ internal data class BookingUiState(
     val cancellationOutlook: CancellationOutlook? = null,
     val cancellationLoading: Boolean = false,
     val cancellationError: String? = null,
+    val preview: BookingPreview? = null, val previewLoading: Boolean = false, val previewError: String? = null,
 ) {
     val visibleOrders: List<BoxReservation> get() = orderFilter.select(reservations, nowMillis)
     val box: CatalogBox? get() = catalog.firstOrNull { it.id == draft?.boxId }
@@ -43,7 +44,7 @@ internal data class BookingUiState(
         box?.let { availableQuantity(it, draft.pickup, reservations, nowMillis) }
     } ?: 0
     val total: Long get() = bookingTotal(box?.price ?: 0, draft?.quantity ?: 0)
-    val canConfirm: Boolean get() = dataError == null && draft?.let { bookingIssue(it, box, reservations, nowMillis) == null } == true
+    val canConfirm: Boolean get() = !previewLoading && previewError == null && dataError == null && draft?.let { bookingIssue(it, box, reservations, nowMillis) == null } == true
     fun activeFor(boxId: Int) = reservations.firstOrNull { it.boxId == boxId && it.isActive(nowMillis) }
 }
 
@@ -83,8 +84,8 @@ internal class BookingViewModel(
         reservations = try { initialReservations() } catch (_: Exception) { initialError = READ_ERROR; emptyList() },
         orderFilter = saved.get<String>(FILTER)?.let { runCatching { OrderFilter.valueOf(it) }.getOrNull() } ?: OrderFilter.ALL,
         cancellationDraft = saved.get<ArrayList<String>>(CANCEL_DRAFT)?.let { parts -> runCatching {
-            require(parts.size == 3)
-            CancellationDraft(parts[0], parts[1].takeIf(String::isNotBlank)?.let(CancellationReason::valueOf), parts[2])
+            require(parts.size >= 3)
+            CancellationDraft(parts[0], parts[1].takeIf(String::isNotBlank)?.let(CancellationReason::valueOf), parts[2], parts.drop(3))
         }.getOrNull() },
         dataError = initialError,
     ))
@@ -101,10 +102,33 @@ internal class BookingViewModel(
         val previous = state.draft?.takeIf { draft ->
             !reset && draft.boxId == boxId && state.reservations.none { it.boxId == boxId && it.pickup == draft.pickup }
         }
-        update(state.copy(draft = previous ?: BookingDraft(boxId, 1, pickupWindowFor(box, state.nowMillis)), issue = null))
+        update(state.copy(draft = previous ?: BookingDraft(boxId, 1, pickupWindowFor(box, state.nowMillis)), issue = null, preview = null, previewError = null))
         return null
     }
 
+    private var previewGeneration = 0
+    fun loadPreview() {
+        val remote = remote ?: return
+        val draft = state.draft ?: return
+        val box = state.box ?: return
+        val generation = ++previewGeneration
+        state = state.copy(preview = null, previewLoading = true, previewError = null)
+        viewModelScope.launch {
+            try {
+                val preview = remote.preview(box, draft.quantity)
+                if (generation != previewGeneration || state.draft?.boxId != draft.boxId || state.draft?.quantity != draft.quantity) return@launch
+                if (preview != null) {
+                    val changed = preview.terms.version != state.financialTerms.version || preview.unitPrice != box.price || preview.pickup != draft.pickup
+                    update(state.copy(preview = preview, financialTerms = preview.terms,
+                        catalog = state.catalog.map { if (it.id == box.id) it.copy(price = preview.unitPrice, minimumValue = preview.minimumValue,
+                            remaining = preview.available, allergens = preview.safetyWarnings) else it },
+                        draft = state.draft?.copy(pickup = preview.pickup, accepted = if (changed) false else state.draft?.accepted == true)))
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { if (generation == previewGeneration) state = state.copy(previewError = "Chưa kiểm tra được giá và điều kiện đặt hộp. Vui lòng thử lại.") }
+            finally { if (generation == previewGeneration) state = state.copy(previewLoading = false) }
+        }
+    }
     fun changeQuantity(delta: Int) {
         if (!refreshCatalog()) return
         val draft = state.draft ?: return
@@ -305,8 +329,12 @@ internal class BookingViewModel(
     private fun refreshCatalog(): Boolean {
         if (state.dataError != null) return false
         return try {
-            val now = clock(); val terms = policies.at(now)
-            state = state.copy(catalog = catalog.getBoxes(), nowMillis = now, financialTerms = terms,
+            val now = clock()
+            val preview = state.preview?.takeIf { it.boxId == state.draft?.boxId && it.quantity == state.draft?.quantity }
+            val terms = preview?.terms ?: policies.at(now)
+            val boxes = catalog.getBoxes().map { box -> if (preview != null && box.id == preview.boxId)
+                box.copy(price = preview.unitPrice, minimumValue = preview.minimumValue, remaining = preview.available, allergens = preview.safetyWarnings) else box }
+            state = state.copy(catalog = boxes, nowMillis = now, financialTerms = terms,
                 draft = if (terms != state.financialTerms) state.draft?.copy(accepted = false) else state.draft)
             true
         }
@@ -355,7 +383,7 @@ internal class BookingViewModel(
     private var lastPoll = 0L
 
     private fun remoteConfirm(remote: CustomerOrderGateway) {
-        if (busy || !refreshCatalog()) return
+        if (busy || state.previewLoading || state.previewError != null || !refreshCatalog()) return
         val draft = state.draft ?: return
         state.activeFor(draft.boxId)?.let { pendingOpen = "reservation:${it.id}"; return }
         val issue = bookingIssue(draft, state.box, state.reservations, state.nowMillis)
@@ -378,6 +406,7 @@ internal class BookingViewModel(
                 when {
                     error is ApiError.Conflict && error.code.contains("POLICY") -> {
                         runCatching { catalog.refresh(force = true) }
+                        state = state.copy(preview = null)
                         refreshCatalog(); update(state.copy(draft = state.draft?.copy(accepted = false), issue = BookingIssue.POLICY_REQUIRED))
                         notice = "Chính sách đã thay đổi. Vui lòng đọc và xác nhận lại."
                     }
@@ -407,6 +436,16 @@ internal class BookingViewModel(
     }
 
     /** Remote: sends the chosen reason (+ note) for administrator review; the order stays valid until a decision. */
+    fun addCancellationEvidence(uris: List<String>) {
+        if (busy) return
+        val draft = state.cancellationDraft ?: return
+        update(state.copy(cancellationDraft = draft.copy(evidenceUris = (draft.evidenceUris + uris).distinct().take(5))))
+    }
+    fun removeCancellationEvidence(uri: String) {
+        if (busy) return
+        val draft = state.cancellationDraft ?: return
+        update(state.copy(cancellationDraft = draft.copy(evidenceUris = draft.evidenceUris - uri)))
+    }
     fun requestCancellationReview(id: String) {
         val remote = remote ?: return
         val draft = state.cancellationDraft?.takeIf { it.orderId == id }
@@ -414,7 +453,7 @@ internal class BookingViewModel(
         val reason = listOf(draft.reason.label, draft.note.trim()).filter(String::isNotBlank).joinToString(": ")
         val key = saved.get<String>(REVIEW_KEY) ?: UUID.randomUUID().toString().also { saved[REVIEW_KEY] = it }
         reviewAction(id, "Đã gửi yêu cầu hủy. Quản trị viên sẽ xem xét và thông báo kết quả.", clearDraft = true) {
-            remote.requestCancellation(id, reason, key).also { saved.remove<String>(REVIEW_KEY) }
+            remote.requestCancellationWithEvidence(id, reason, key, draft.evidenceUris).also { saved.remove<String>(REVIEW_KEY) }
         }
     }
 
@@ -425,7 +464,7 @@ internal class BookingViewModel(
         val note = state.cancellationDraft?.takeIf { it.orderId == id }?.note?.trim().orEmpty()
         if (!validCancellationRequestReason(note)) { notice = "Vui lòng nhập thông tin bổ sung (ít nhất 10 ký tự)."; return }
         reviewAction(id, "Đã gửi thông tin bổ sung cho yêu cầu hủy.", clearDraft = true) {
-            remote.supplementCancellation(id, request.id, note)
+            remote.supplementCancellationWithEvidence(id, request.id, note, state.cancellationDraft?.evidenceUris.orEmpty())
         }
     }
 
@@ -520,7 +559,7 @@ internal class BookingViewModel(
             state = if (next.reservations != state.reservations && history != null) next.copy(reservations = history.load()) else next
         } catch (_: Exception) { state = state.copy(dataError = WRITE_ERROR); return false }
         if (next.cancellationDraft == null) saved.remove<ArrayList<String>>(CANCEL_DRAFT)
-        else saved[CANCEL_DRAFT] = next.cancellationDraft.let { arrayListOf(it.orderId, it.reason?.name.orEmpty(), it.note) }
+        else saved[CANCEL_DRAFT] = next.cancellationDraft.let { arrayListOf(it.orderId, it.reason?.name.orEmpty(), it.note).apply { addAll(it.evidenceUris) } }
         if (next.draft == null) saved.remove<ArrayList<String>>(DRAFT)
         else saved[DRAFT] = next.draft.let {
             arrayListOf(it.boxId.toString(), it.quantity.toString(), it.pickup.startMillis.toString(),

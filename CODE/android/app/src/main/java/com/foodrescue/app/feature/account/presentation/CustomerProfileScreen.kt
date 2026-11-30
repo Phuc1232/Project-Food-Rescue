@@ -84,7 +84,7 @@ internal fun CustomerProfileScreen(profile: CustomerProfile, onEdit: () -> Unit,
 }
 
 @Composable
-internal fun EditCustomerProfileScreen(profile: CustomerProfile, onBack: () -> Unit, onSave: suspend (String, String) -> Boolean) {
+internal fun EditCustomerProfileScreen(profile: CustomerProfile, onBack: () -> Unit, onSave: suspend (String, String) -> Boolean, phoneIsLocal: Boolean = false) {
     var name by rememberSaveable { mutableStateOf(profile.name) }
     var phone by rememberSaveable { mutableStateOf(profile.phone) }
     var busy by remember { mutableStateOf(false) }
@@ -115,7 +115,7 @@ internal fun EditCustomerProfileScreen(profile: CustomerProfile, onBack: () -> U
             modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp))
         OutlinedTextField(phone, { phone = it.take(13) }, label = { Text("Số điện thoại") }, singleLine = true, enabled = !busy,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone), isError = phoneError,
-            supportingText = { if (phoneError) Text("Nhập 10 số bắt đầu bằng 0 hoặc số dạng +84.") },
+            supportingText = { if (phoneError) Text("Nhập 10 số bắt đầu bằng 0 hoặc số dạng +84.") else if (phoneIsLocal) Text("Chỉ lưu trên thiết bị này; cửa hàng chưa nhận được số này từ hồ sơ.") },
             modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp))
     }
 }

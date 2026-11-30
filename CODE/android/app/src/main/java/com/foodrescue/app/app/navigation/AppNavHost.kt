@@ -175,7 +175,7 @@ private fun SignedInRoutes(profile: CustomerProfile, session: SessionViewModel, 
             onPartner = session::switchToOwner,
             isPartner = session.remote?.let { it.ownedStore != null } ?: RepositoryModule.isStoreOwner(context, account),
             onStaff = if (session.isStaffIdentity) session::switchToStaff else null, notifications = notifications,
-            invitations = invitations, onChangePassword = onChangePassword,
+            invitations = invitations, onChangePassword = onChangePassword, auth = authRepository,
             // Accepting makes the assignment ACTIVE: re-read /accounts/me so the staff role appears without signing in again.
             onInvitationAccepted = { authRepository?.currentSession()?.let(session::signInRemote) })
     } else if (destination == Destinations.OWNER) {
@@ -194,6 +194,9 @@ private fun SignedInRoutes(profile: CustomerProfile, session: SessionViewModel, 
         val revenue: RevenueViewModel = viewModel(key = "owner.revenue:$account", factory = revenueFactory)
         val entitlements = if (authRepository != null) viewModel<com.foodrescue.app.feature.finance.presentation.StoreEntitlementsViewModel>(
             key = "owner.entitlements:$account", factory = remember(account) { RepositoryModule.storeEntitlementsViewModelFactory() }) else null
+        val financeDetails = if (authRepository != null) viewModel<com.foodrescue.app.feature.finance.presentation.OwnerFinanceDetailsViewModel>(
+            key = "owner.financeDetails:$account", factory = remember(account) { RepositoryModule.ownerFinanceDetailsViewModelFactory() }) else null
+        DisposableEffect(financeDetails) { onDispose { financeDetails?.clear() } }
         val ownerLifecycle = LocalLifecycleOwner.current
         LaunchedEffect(boxes, orders, ownerLifecycle) {
             ownerLifecycle.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -211,6 +214,15 @@ private fun SignedInRoutes(profile: CustomerProfile, session: SessionViewModel, 
             onDispose { store.clearTransient(); menu.clearTransient(); boxes.clearTransient(); orders.clear(); employees.clear(); revenue.clear() }
         }
         OwnerRoute(account, store, onChangePassword = onChangePassword,
+            operationsContent = { back ->
+                val ops: StaffPackingViewModel = viewModel(key = "owner.ops:$account", factory = remember(account) { RepositoryModule.staffPackingViewModelFactory(account, ownerOperations = true) })
+                val hand: StaffHandoverViewModel = viewModel(key = "owner.hand:$account", factory = remember(account) { RepositoryModule.staffHandoverViewModelFactory(account, ownerOperations = true) })
+                val cond: StaffBoxConditionViewModel = viewModel(key = "owner.cond:$account", factory = remember(account) { RepositoryModule.staffBoxConditionViewModelFactory(account, ownerOperations = true) })
+                val no: StaffNoShowViewModel = viewModel(key = "owner.no:$account", factory = remember(account) { RepositoryModule.staffNoShowViewModelFactory(account, ownerOperations = true) })
+                DisposableEffect(ops, hand, cond, no) { onDispose { ops.clear(); hand.clear(); cond.clear(); no.clear() } }
+                StaffRoute(ops, hand, cond, no, back, signOut, notifications = notifications, onChangePassword = onChangePassword)
+            },
+            historyAvailable = financeDetails != null, historyContent = { back -> if (financeDetails != null) com.foodrescue.app.feature.finance.presentation.OwnerStoreHistoryScreen(financeDetails, back) },
             notifications = notifications, onOpenOrder = orders::open,
             locationSource = remember(context) { RepositoryModule.locationSource(context) },
             onCustomer = { store.clearTransient(); menu.clearTransient(); boxes.clearTransient(); orders.clear(); employees.clear(); revenue.clear(); session.switchToCustomer() },
@@ -221,7 +233,7 @@ private fun SignedInRoutes(profile: CustomerProfile, session: SessionViewModel, 
             ordersContent = { name -> OwnerOrdersRoute(name, orders) },
             ordersFullscreen = orders.state.page != OwnerOrderPage.LIST,
             employeesContent = { name, back -> EmployeeRoute(name, employees, back) },
-            revenueContent = { name, payout -> com.foodrescue.app.dashboard.owner.OwnerRevenueTabs(entitlements) {
+            revenueContent = { name, payout -> com.foodrescue.app.dashboard.owner.OwnerRevenueTabs(entitlements, financeDetails) {
                 RevenueRoute(name, revenue, store.state.banks, payout) } },
             revenueFullscreen = revenue.state.page != RevenuePage.OVERVIEW,
             summary = OwnerOverviewUiState(sold = orders.state.paidToday.sumOf { it.quantity },

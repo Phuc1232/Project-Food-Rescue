@@ -7,6 +7,7 @@ import retrofit2.http.*
 
 /** Store-side operations used by staff (and owner): menu, batches, boxes, pickup, no-show, inspection. */
 internal interface StoreOpsApi {
+    @GET("api/v1/stores/{s}/profile") suspend fun storeProfile(@Path("s") store: String): com.foodrescue.app.feature.store.data.remote.StoreProfileDto
     @GET("api/v1/staff/assignments") suspend fun assignments(): List<AssignmentDto>
     @POST("api/v1/staff/assignments/{id}/accept") suspend fun acceptAssignment(@Path("id") id: String): AssignmentDto
     @POST("api/v1/staff/assignments/{id}/decline") suspend fun declineAssignment(@Path("id") id: String): AssignmentDto
@@ -15,6 +16,7 @@ internal interface StoreOpsApi {
     @GET("api/v1/stores/{s}/sale-batches/{b}/box-counts") suspend fun counts(@Path("s") store: String, @Path("b") batch: String): BoxCountsDto
     @GET("api/v1/stores/{s}/sale-batches/{b}/boxes") suspend fun boxes(@Path("s") store: String, @Path("b") batch: String): List<BoxDto>
     @POST("api/v1/stores/{s}/sale-batches/{b}/boxes") suspend fun pack(@Path("s") store: String, @Path("b") batch: String, @Body body: BoxPackDto): BoxDetailDto
+    @GET("api/v1/stores/{s}/boxes/{id}/prefill") suspend fun prefill(@Path("s") store: String, @Path("id") box: String): List<PrefillItemDto>
     @GET("api/v1/stores/{s}/boxes/{id}") suspend fun box(@Path("s") store: String, @Path("id") box: String): BoxDetailDto
     @GET("api/v1/stores/{s}/pickup-orders") suspend fun pickupOrders(@Path("s") store: String): List<PickupOrderDto>
     @POST("api/v1/stores/{s}/pickup-codes/verify") suspend fun verify(@Path("s") store: String, @Body body: PickupVerifyDto): PickupVerificationDto
@@ -43,6 +45,7 @@ internal interface StoreOpsApi {
     @Serializable(with = MoneySerializer::class) val sellingPrice: Long, @Serializable(with = MoneySerializer::class) val minimumValue: Long,
     val orderDeadline: String, val pickupStartsAt: String, val pickupEndsAt: String, val safetyWarnings: String = "",
     val status: String, val statusReason: String? = null, val version: Long = 0, val available: Long = 0)
+@Serializable internal data class PrefillItemDto(val menuItemId: String, val quantity: Int, val status: String, @Serializable(with = MoneySerializer::class) val currentUnitPrice: Long)
 @Serializable internal data class BoxCountsDto(val packed: Int = 0, val eligible: Int = 0, val held: Int = 0, val allocated: Int = 0,
     val delivered: Int = 0, val blocked: Int = 0, val awaitingInspection: Int = 0, val ineligible: Int = 0, val available: Int = 0)
 @Serializable internal data class BoxDto(val id: String, val boxCode: String, val batchId: String? = null, val status: String,

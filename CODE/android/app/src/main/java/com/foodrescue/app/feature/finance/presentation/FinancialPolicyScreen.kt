@@ -23,7 +23,7 @@ internal fun FinancialPolicyScreen(state: FinancialPolicyState, onEdit: () -> Un
         if (state.book != null) {
             item { StoreHeroCard("HOA HỒNG ĐANG ÁP DỤNG", revenueRate(state.current.commissionBps)) {
                 Text(if (state.current.version == 0L) "Chính sách ban đầu" else "Phiên bản ${state.current.version}", color = Color.White)
-                Text("Thanh toán 100% qua QR VNPAY", color = Color(0xFFD8E9DD))
+                Text("Thanh toán 100% qua QR payOS", color = Color(0xFFD8E9DD))
             } }
             item { PolicyTermsCard(state.current) }
             item { FoodRescueCard {
@@ -47,9 +47,13 @@ internal fun FinancialPolicyScreen(state: FinancialPolicyState, onEdit: () -> Un
             state.book.versions.asReversed().forEach { policy -> item(key = policy.terms.version) { FoodRescueCard {
                 Text("Phiên bản ${policy.terms.version}", style = MaterialTheme.typography.titleMedium)
                 Text("Hiệu lực ${revenueDate(policy.effectiveAt, "HH:mm · dd/MM/yyyy")}")
-                Text("Hoa hồng ${revenueRate(policy.terms.commissionBps)} · Hoàn khi hủy ${revenueRate(policy.terms.cancellationRefundBps)}")
-                Text("Hạn hủy: trước giờ nhận ${policy.terms.cancellationMinutes} phút")
-                Text("No-show: chờ ${policy.terms.noShowGraceMinutes} phút · hoàn ${revenueRate(policy.terms.noShowRefundBps)}")
+                Text("Hoa hồng ${revenueRate(policy.terms.commissionBps)}")
+                if (policy.terms.serverManaged) {
+                    Text(policy.terms.cancellationTerms); Text(policy.terms.refundTerms)
+                } else {
+                    Text("Hạn hủy: trước giờ nhận ${policy.terms.cancellationMinutes} phút")
+                    Text("No-show: chờ ${policy.terms.noShowGraceMinutes} phút")
+                }
                 Text(policy.reason, style = MaterialTheme.typography.bodyMedium)
                 Text("${policy.actor} · ${revenueDate(policy.publishedAt, "HH:mm · dd/MM/yyyy")}",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -62,11 +66,15 @@ internal fun FinancialPolicyScreen(state: FinancialPolicyState, onEdit: () -> Un
 internal fun PolicyTermsCard(terms: FinancialTerms, modifier: Modifier = Modifier) {
     FoodRescueCard(modifier) {
         StoreSectionTitle("Hủy & hoàn tiền")
+        if (terms.serverManaged) {
+            Text(terms.cancellationTerms); Text(terms.refundTerms)
+        } else {
         StoreValue("Hạn hủy", if (terms.cancellationMinutes == 0) "Trước giờ nhận" else "Trước giờ nhận ${terms.cancellationMinutes} phút")
         StoreValue("Tỷ lệ hoàn khi hủy hợp lệ", revenueRate(terms.cancellationRefundBps))
         HorizontalDivider()
         StoreSectionTitle("Khách không đến nhận")
         StoreValue("Chờ thêm sau giờ nhận kết thúc", "${terms.noShowGraceMinutes} phút")
+        }
         StoreValue("Tỷ lệ hoàn theo chính sách", revenueRate(terms.noShowRefundBps))
         Text("Nhân viên xác minh No-show. Khoản hoàn theo chính sách được chuyển sang hàng chờ xử lý của quản trị viên.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -29,7 +29,7 @@ internal fun MenuEditorScreen(state: MenuUiState, onBack: () -> Unit, onSave: ()
         FoodRescueButton(if (state.busy) "Đang xử lý…" else "Lưu món", { focus.clearFocus(); onSave() }, Modifier.fillMaxWidth(), enabled = !state.busy)
     }) {
         MenuError(state.error)
-        FoodRescueCard {
+        if (state.supportsItemMediaAndUnit) FoodRescueCard {
             MenuPhoto(draft.photo, Modifier.fillMaxWidth().aspectRatio(1.7f))
             Text("Ảnh món ăn", style = MaterialTheme.typography.titleSmall)
             Text("Ảnh giúp bạn nhận diện món nhanh hơn. Tối đa 10 MB.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -42,7 +42,7 @@ internal fun MenuEditorScreen(state: MenuUiState, onBack: () -> Unit, onSave: ()
                 MenuField.DUPLICATE in state.errors -> "Món này đã có cùng nhóm và đơn vị trong menu."
                 else -> null }, keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next))
         MenuChoice("Nhóm món", draft.category, MenuCategory.entries, { it.label }, onCategory, enabled = !state.busy)
-        MenuChoice("Đơn vị tính", draft.unit, MenuUnit.entries, { it.label }, onUnit, enabled = !state.busy)
+        if (state.supportsItemMediaAndUnit) MenuChoice("Đơn vị tính", draft.unit, MenuUnit.entries, { it.label }, onUnit, enabled = !state.busy)
         FoodRescueTextField("Giá niêm yết (đ)", draft.price, onPrice, enabled = !state.busy, placeholder = "25000",
             hint = "Giá cho 1 ${draft.unit.label}. Giá Surprise Box được thiết lập riêng khi tạo hộp.",
             error = if (MenuField.PRICE in state.errors) "Nhập giá nguyên đồng từ 1 đến 999.999.999 đ." else null,

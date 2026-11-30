@@ -17,7 +17,7 @@ import kotlinx.coroutines.flow.collectLatest
 
 @Composable
 internal fun AdminUserDecisionScreen(state: AdminUsersState, onBack: () -> Unit, onReason: (String) -> Unit,
-    onReview: () -> Unit, onConfirm: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+    onReview: () -> Unit, onConfirm: () -> Unit, onDismiss: () -> Unit, modifier: Modifier = Modifier, onOutstandingPlan: (String) -> Unit = {}) {
     val user = state.selected ?: return
     val draft = state.draft ?: return
     val requester = remember { BringIntoViewRequester() }
@@ -51,6 +51,11 @@ internal fun AdminUserDecisionScreen(state: AdminUsersState, onBack: () -> Unit,
             .onFocusChanged { focused = it.isFocused }, enabled = !state.busy, minLines = 4, maxLines = 8,
             label = { Text("Lý do thay đổi trạng thái") }, placeholder = { Text("Nêu căn cứ và nội dung cần thông báo cho người dùng") },
             isError = state.noteError != null, supportingText = { Text(state.noteError ?: "${draft.reason.length}/500 · Lưu trong nhật ký") })
+        if (draft.status == AccountStatus.SUSPENDED && user.pendingOrders > 0) {
+            OutlinedTextField(draft.outstandingPlan, onOutstandingPlan, Modifier.fillMaxWidth(), enabled = !state.busy,
+                label = { Text("Phương án xử lý đơn tồn (bắt buộc)") }, minLines = 3,
+                isError = state.attempted && draft.outstandingPlan.isBlank())
+        }
         state.error?.let {
             AccountError(it, Modifier.bringIntoViewRequester(errorRequester))
             LaunchedEffect(it) { errorRequester.bringIntoView() }
@@ -61,6 +66,7 @@ internal fun AdminUserDecisionScreen(state: AdminUsersState, onBack: () -> Unit,
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(draft.status.action, style = MaterialTheme.typography.titleMedium)
                 Text(user.name); Text(user.email ?: user.reference); Text(draft.reason)
+                if (draft.outstandingPlan.isNotBlank()) Text(draft.outstandingPlan)
                 Text("Thao tác và người xử lý sẽ được lưu vào nhật ký.", style = MaterialTheme.typography.bodySmall)
                 if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             }

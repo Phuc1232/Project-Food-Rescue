@@ -35,7 +35,7 @@ internal data class StoreGovernance(val events: List<StoreRestrictionEvent> = em
 }
 
 internal data class StoreRestrictionDraft(val id: String, val expectedRevision: Long,
-    val action: StoreRestrictionAction, val batch: SaleBatch? = null, val note: String = "")
+    val action: StoreRestrictionAction, val batch: SaleBatch? = null, val note: String = "", val existingOrderHandling: String = "CONTINUE_IF_SAFE")
 internal class StaleStoreSupervision : IllegalStateException()
 internal class RestrictedStoreSale : IllegalStateException()
 

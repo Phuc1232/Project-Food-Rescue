@@ -87,6 +87,9 @@ class RemoteOwnerE2ETest {
         assertTrue(reviews.list().any { it.change.id == pendingChange.id && it.change.status == StoreChangeStatus.PENDING })
         assertEquals(StoreChangeStatus.REJECTED,
             reviews.decide(pendingChange.id, approve = false, reason = "Tên mới chưa khớp giấy đăng ký kinh doanh.").change.status)
+        val refreshedReview = reviews.detail(pendingChange.id)
+        assertEquals(StoreChangeStatus.REJECTED, refreshedReview.change.status)
+        assertTrue(refreshedReview.change.reason!!.contains("chưa khớp"))
         val history = stores.load().profileChanges.single { it.id == pendingChange.id }
         assertEquals(StoreChangeStatus.REJECTED, history.status); assertTrue(history.reason!!.contains("chưa khớp"))
         val validChange = stores.updateProfile(stores.load().profile.copy(name = "Tiệm E2E được duyệt"))
@@ -135,7 +138,8 @@ class RemoteOwnerE2ETest {
         val paid = orders.load().single { it.id == orderId }
         assertEquals(OrderStatus.WAITING_PICKUP, paid.statusAt(System.currentTimeMillis()))
         val after = orders.requestCancellation(OwnerCancellationDraft(orderId, OwnerCancellationReason.STORE_CLOSED, "Cửa hàng đóng cửa đột xuất")).single { it.id == orderId }
-        assertTrue(after.statusAt(System.currentTimeMillis()) in setOf(OrderStatus.CANCELLATION_REQUESTED, OrderStatus.CANCELLED))
+        assertEquals(OrderStatus.CANCELLED, after.statusAt(System.currentTimeMillis()))
+        assertNull(after.ownerCancellation)
 
         val revenue = RemoteRevenueRepository(api(), context).load()
         assertEquals("CHU E2E", revenue.payout!!.holder)

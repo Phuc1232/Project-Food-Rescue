@@ -70,6 +70,7 @@ internal fun CatalogStoreMapScreen(
         if (load == MapLoadState.LOADING) load = MapLoadState.ERROR
     }
     BoxWithConstraints(Modifier.fillMaxSize().background(colors.surfaceContainerLow)) {
+        state.error?.let { Text(it, color = colors.error, modifier = Modifier.align(Alignment.TopCenter)) }
         val landscape = maxWidth > maxHeight
         val panelWidth = if (landscape) maxWidth * .44f else maxWidth
         val cardMaxHeight = if (landscape) (maxHeight - with(density) { topInset.toDp() } - 12.dp).coerceAtLeast(80.dp) else maxHeight * .52f

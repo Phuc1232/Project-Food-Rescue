@@ -84,6 +84,7 @@ private fun StoreChangeReviewDetail(state: StoreChangeReviewUiState, review: Sto
         FoodRescueButton(if (state.busy) "Đang gửi…" else if (state.approve == true) "Xác nhận duyệt" else "Xác nhận từ chối",
             onSubmit, Modifier.fillMaxWidth(), enabled = state.canSubmit)
     }) else null) {
+        if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
         FoodRescueCard {
             Text(review.storeName, style = MaterialTheme.typography.titleMedium)
             StoreValue("Trạng thái", change.status.reviewLabel)

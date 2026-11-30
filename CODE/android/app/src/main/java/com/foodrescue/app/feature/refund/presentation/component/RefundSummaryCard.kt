@@ -21,7 +21,7 @@ internal fun RefundSummaryCard(refund: OrderRefund, onDetails: () -> Unit, modif
         Text(refund.status.label, style = MaterialTheme.typography.titleMedium,
             color = if (refund.status == RefundStatus.FAILED) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
         Text(money(refund.amount), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        Text("QR VNPAY · Phương thức thanh toán ban đầu", style = MaterialTheme.typography.bodySmall)
+        Text("QR payOS · Phương thức thanh toán ban đầu", style = MaterialTheme.typography.bodySmall)
         TextButton(onClick = onDetails, modifier = Modifier.fillMaxWidth()) { Text("Chi tiết hoàn tiền") }
     }
 }

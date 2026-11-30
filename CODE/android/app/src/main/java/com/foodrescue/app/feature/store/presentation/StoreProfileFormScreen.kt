@@ -82,6 +82,7 @@ internal fun StoreProfileFormScreen(state: StoreManagementState, email: String, 
         } else {
             if (!registering || state.step == 0) FoodRescueCard {
                 StoreSectionTitle("Thông tin cửa hàng")
+                if (state.requiresDocuments) Text("Loại hình, người đại diện và email liên hệ chỉ dùng trong bản nháp trên thiết bị, chưa đồng bộ vào hồ sơ cửa hàng. Khu vực được gộp trong địa chỉ.", style = MaterialTheme.typography.bodySmall)
                 StoreFormField(StoreField.NAME, state.draft.name, state, onEdit)
                 StoreChoiceField(StoreField.CATEGORY.label, state.draft.category, storeCategories,
                     { onEdit(StoreField.CATEGORY, it) }, enabled = !state.busy)

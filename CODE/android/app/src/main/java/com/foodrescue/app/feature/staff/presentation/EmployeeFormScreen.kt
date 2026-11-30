@@ -45,7 +45,7 @@ internal fun EmployeeFormScreen(storeName: String, state: EmployeeUiState, onBac
                         error = EmployeeIssue.EMAIL.takeIf { it in state.issues }?.message,
                         hint = if (creating) "Email riêng của nhân viên, dùng để đăng nhập FoodRescue." else "Email được giữ cố định cho tài khoản này.",
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Next))
-                    FoodRescueTextField("Số điện thoại (không bắt buộc)", draft.phone, onPhone, enabled = !state.busy,
+                    if (state.supportsPhone) FoodRescueTextField("Số điện thoại (không bắt buộc)", draft.phone, onPhone, enabled = !state.busy,
                         error = EmployeeIssue.PHONE.takeIf { it in state.issues }?.message,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Done))
                 }

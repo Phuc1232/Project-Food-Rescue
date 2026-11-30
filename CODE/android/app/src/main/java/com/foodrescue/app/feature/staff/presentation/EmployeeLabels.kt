@@ -17,7 +17,7 @@ internal val EmployeePermission.description get() = when (this) {
     EmployeePermission.HAND_OVER -> "Kiểm tra mã nhận và xác nhận giao hộp. Bao gồm quyền xem đơn hàng."
     EmployeePermission.OPERATE_SALES -> "Theo dõi số lượng, tạm dừng và tiếp tục đợt bán đã được mở."
 }
-internal val EmployeeStatus.label get() = if (this == EmployeeStatus.ACTIVE) "Đang hoạt động" else "Đã thu hồi"
+internal val EmployeeStatus.label get() = when (this) { EmployeeStatus.ACTIVE -> "Đang hoạt động"; EmployeeStatus.INVITED -> "Chờ nhận lời mời"; EmployeeStatus.REVOKED -> "Đã thu hồi" }
 internal val EmployeeFilter.label get() = when (this) { EmployeeFilter.ALL -> "Tất cả"; EmployeeFilter.ACTIVE -> "Đang hoạt động"; EmployeeFilter.REVOKED -> "Đã thu hồi" }
 internal val EmployeeIssue.message get() = when (this) {
     EmployeeIssue.NAME -> "Nhập họ tên từ 2 đến 120 ký tự."

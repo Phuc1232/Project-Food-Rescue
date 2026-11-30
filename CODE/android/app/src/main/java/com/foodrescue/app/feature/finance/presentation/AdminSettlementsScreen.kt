@@ -33,7 +33,7 @@ internal fun AdminSettlementsScreen(state: AdminFinanceState, onSearch: (String)
         if (state.snapshot != null) {
             item { StoreHeroCard("CHỜ CHI TRẢ", money(state.ready)) {
                 Text("Đã chi trả ${money(state.paid)}", color = Color(0xFFD8E9DD))
-                Text("QR VNPAY · Thanh toán toàn bộ", color = Color(0xFFCEE5D6), style = MaterialTheme.typography.bodySmall)
+                Text("QR payOS · Thanh toán toàn bộ", color = Color(0xFFCEE5D6), style = MaterialTheme.typography.bodySmall)
             } }
             item { FoodRescueCard {
                 StoreSectionTitle("Giao dịch toàn hệ thống")

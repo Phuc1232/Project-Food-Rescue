@@ -8,6 +8,9 @@ internal data class FinancialTerms(
     val cancellationRefundBps: Int = 10_000,
     val noShowGraceMinutes: Int = 0,
     val noShowRefundBps: Int = 0,
+    val cancellationTerms: String = "",
+    val refundTerms: String = "",
+    val serverManaged: Boolean = false,
 ) {
     init {
         require(version >= 0 && commissionBps in 0..10_000)

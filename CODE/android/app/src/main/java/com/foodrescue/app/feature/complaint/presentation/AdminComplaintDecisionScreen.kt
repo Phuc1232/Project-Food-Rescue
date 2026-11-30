@@ -41,7 +41,7 @@ internal fun AdminComplaintDecisionScreen(state: AdminComplaintsState, onBack: (
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (state.decision == ComplaintReviewAction.REFUND_REQUESTED) FoodRescueCard {
-            Text("Đề nghị hoàn qua VNPAY", style = MaterialTheme.typography.titleMedium)
+            Text("Đề nghị hoàn qua payOS", style = MaterialTheme.typography.titleMedium)
             Text("Tối đa ${money(row.refundableAmount)}", style = MaterialTheme.typography.labelLarge)
             OutlinedTextField(state.amount, onAmount, Modifier.fillMaxWidth(), enabled = !state.busy,
                 label = { Text("Số tiền hoàn (đ)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true,

@@ -56,13 +56,16 @@ internal class FinanceStatisticsViewModel(private val repository: FinanceStatist
 
 internal data class AdminPaymentsUiState(val bucket: PaymentBucket = PaymentBucket.NEEDS_ACTION, val payments: List<AdminPayment> = emptyList(),
     val selectedId: String? = null, val orderCode: String = "", val note: String = "", val loading: Boolean = false,
-    val busy: Boolean = false, val error: String? = null, val notice: String? = null, val loaded: Boolean = false) {
+    val busy: Boolean = false, val error: String? = null, val notice: String? = null, val loaded: Boolean = false,
+    val detailLoading: Boolean = false, val money: PaymentOrderMoney? = null, val ledger: OrderLedger? = null) {
     val selected: AdminPayment? get() = payments.firstOrNull { it.id == selectedId }
-    val canAssign: Boolean get() = !busy && selected?.assignable == true && orderCode.trim().length in 1..64 && note.trim().length in 10..1000
+    val canAssign: Boolean get() = !busy && !detailLoading && selected?.assignable == true && orderCode.trim().length in 1..64 && note.trim().length in 10..1000
 }
 
 /** BR-30: payments that need an administrator (no matching order / under review), assign or reconcile now. */
 internal class AdminPaymentsViewModel(private val repository: AdminPaymentRepository) : ViewModel() {
+    val supportsLedgerReconciliation: Boolean get() = repository.supportsLedgerReconciliation
+    private var detailWork: Job? = null
     var state by mutableStateOf(AdminPaymentsUiState())
         private set
     private var work: Job? = null
@@ -79,8 +82,20 @@ internal class AdminPaymentsViewModel(private val repository: AdminPaymentReposi
         }
     }
     fun bucket(value: PaymentBucket) { if (value != state.bucket) { state = state.copy(bucket = value, selectedId = null); refresh() } }
-    fun open(id: String) { state = state.copy(selectedId = id, orderCode = "", note = "", error = null) }
-    fun back() { if (!state.busy) state = state.copy(selectedId = null, error = null) }
+    fun open(id: String) {
+        if (state.busy) return
+        detailWork?.cancel()
+        state = state.copy(selectedId = id, orderCode = "", note = "", error = null, money = null, ledger = null, detailLoading = true)
+        detailWork = viewModelScope.launch {
+            try {
+                val detail = repository.inspect(id)
+                if (state.selectedId == id) state = state.copy(payments = state.payments.map { if (it.id == id) detail.payment else it }, money = detail.money, ledger = detail.ledger)
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { if (state.selectedId == id) state = state.copy(error = failure.apiErrorOrNull()?.userMessage() ?: "Chưa tải được chi tiết giao dịch và sổ cái.") }
+            finally { if (state.selectedId == id) state = state.copy(detailLoading = false) }
+        }
+    }
+    fun back() { if (!state.busy) { detailWork?.cancel(); state = state.copy(selectedId = null, error = null, detailLoading = false, money = null, ledger = null) } }
     fun orderCode(value: String) { if (!state.busy) state = state.copy(orderCode = value.take(64)) }
     fun note(value: String) { if (!state.busy) state = state.copy(note = value.take(1000)) }
     fun consumeNotice() { state = state.copy(notice = null) }
@@ -119,7 +134,20 @@ internal class AdminPaymentsViewModel(private val repository: AdminPaymentReposi
             refresh()
         }
     }
-    fun clear() { work?.cancel(); state = AdminPaymentsUiState() }
+    fun reconcileLedger() {
+        if (state.busy || !supportsLedgerReconciliation) return
+        state = state.copy(busy = true, error = null)
+        viewModelScope.launch {
+            try {
+                val result = repository.reconcileLedger()
+                state = state.copy(notice = "Đã kiểm tra ${result.scanned} sự kiện · ghi ${result.created} bút toán · ${result.skipped} đã được ghi trước đó")
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { state = state.copy(error = failure.apiErrorOrNull()?.userMessage() ?: "Chưa đối chiếu được sổ cái.") }
+            finally { state = state.copy(busy = false) }
+            state.selectedId?.let(::open) ?: refresh()
+        }
+    }
+    fun clear() { work?.cancel(); detailWork?.cancel(); state = AdminPaymentsUiState() }
 }
 
 internal data class StoreEntitlementsUiState(val status: EntitlementStatus = EntitlementStatus.ALL, val period: StatsPeriod = StatsPeriod.DAYS_30,

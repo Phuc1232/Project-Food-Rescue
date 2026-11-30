@@ -90,7 +90,7 @@ internal fun CancelOrderScreen(
                     color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
                 Text("Đã thanh toán: " + money(order.total), style = MaterialTheme.typography.bodyMedium)
                 Text("Khoản không hoàn: " + money(order.total - quote.amount), style = MaterialTheme.typography.bodyMedium)
-                Text("Hoàn về phương thức thanh toán ban đầu qua VNPAY.", style = MaterialTheme.typography.bodySmall,
+                Text("Hoàn về phương thức thanh toán ban đầu qua payOS.", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             FoodRescueCard {

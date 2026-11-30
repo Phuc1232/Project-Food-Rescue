@@ -25,9 +25,11 @@ internal class MenuValidationException(val fields: Set<MenuField>) : IllegalArgu
 internal class MenuAssetException(val issue: MenuAssetIssue) : Exception()
 
 internal interface MenuRepository {
+    val supportsItemMediaAndUnit: Boolean get() = true
     suspend fun load(): StoreMenu
     suspend fun save(draft: MenuDraft): StoreMenu
     suspend fun setStatus(id: String, status: MenuStatus): StoreMenu
+    suspend fun replaceDocument(id: String, asset: MenuAsset): StoreMenu = addDocument(asset)
     suspend fun addDocument(asset: MenuAsset): StoreMenu
     suspend fun removeDocument(id: String): StoreMenu
 }

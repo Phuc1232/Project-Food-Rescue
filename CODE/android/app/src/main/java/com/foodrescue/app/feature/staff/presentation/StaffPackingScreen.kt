@@ -21,7 +21,7 @@ import com.foodrescue.app.feature.surprisebox.presentation.component.*
 @Composable
 internal fun StaffPackingScreen(state: StaffPackingUiState, onBack: () -> Unit, onQuantity: (String, String) -> Unit,
     onSearch: (String) -> Unit, onSafety: (PackingDraft) -> Unit, onNext: () -> Unit, onComplete: () -> Unit,
-    onUpdateMenu: () -> Unit, onRetry: () -> Unit, onExit: () -> Unit, onDiscard: () -> Unit, modifier: Modifier = Modifier) {
+    onUpdateMenu: () -> Unit, onRetry: () -> Unit, onExit: () -> Unit, onDiscard: () -> Unit, modifier: Modifier = Modifier, onPrefill: () -> Unit = {}) {
     val draft = state.draft
     val batch = state.batch
     val enabled = state.canPrepare && !state.busy
@@ -45,6 +45,7 @@ internal fun StaffPackingScreen(state: StaffPackingUiState, onBack: () -> Unit, 
         PackingValueCard(state)
         when (state.step) {
             0 -> {
+                OutlinedButton(onPrefill, enabled = enabled && state.workspace.boxes.any { it.batchId == draft.batchId }) { Text("Sao chép từ hộp trước") }
                 if (batch != null) FoodRescueCard {
                     Text("Yêu cầu của mẫu hộp", style = MaterialTheme.typography.titleSmall)
                     Text(batch.template.description, style = MaterialTheme.typography.bodyMedium)
@@ -139,7 +140,7 @@ private fun PackingCheck(title: String, description: String, checked: Boolean, e
     }
 }
 @Composable
-internal fun PackingValue(label: String, value: String, modifier: Modifier = Modifier) {
+internal fun PackingValue(label: String, value: String, modifier: Modifier = Modifier, onPrefill: () -> Unit = {}) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text(value, style = MaterialTheme.typography.titleSmall)

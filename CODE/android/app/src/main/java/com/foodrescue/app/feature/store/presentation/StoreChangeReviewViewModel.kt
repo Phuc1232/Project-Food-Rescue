@@ -27,7 +27,7 @@ internal data class StoreChangeReviewUiState(
     val selected: StoreChangeReview? get() = items.firstOrNull { it.change.id == selectedId }
     val pendingCount: Int get() = items.count { it.change.status == StoreChangeStatus.PENDING }
     /** Rejecting needs a reason for the owner; approving may add an optional note. */
-    val canSubmit: Boolean get() = !busy && approve != null && (approve || reason.isNotBlank()) && reason.length <= 2000
+    val canSubmit: Boolean get() = !busy && !loading && approve != null && (approve || reason.isNotBlank()) && reason.length <= 2000
 }
 
 /** Admin queue of store name/address/location change requests (T3.3). */
@@ -44,8 +44,21 @@ internal class StoreChangeReviewViewModel(private val repository: StoreChangeRev
     }
 
     fun pendingOnly(value: Boolean) { state = state.copy(pendingOnly = value) }
-    fun open(id: String) { state = state.copy(selectedId = id, approve = null, reason = "", error = null) }
-    fun prepare(approve: Boolean) { if (state.selected?.change?.status == StoreChangeStatus.PENDING) state = state.copy(approve = approve, error = null) }
+    private var detailWork: kotlinx.coroutines.Job? = null
+    fun open(id: String) {
+        if (state.busy) return
+        detailWork?.cancel()
+        state = state.copy(selectedId = id, approve = null, reason = "", error = null, loading = true)
+        detailWork = viewModelScope.launch {
+            try {
+                val detail = repository.detail(id)
+                if (state.selectedId == id) state = state.copy(items = state.items.filterNot { it.change.id == id } + detail)
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { if (state.selectedId == id) state = state.copy(error = failure.apiErrorOrNull()?.userMessage() ?: READ_ERROR) }
+            finally { if (state.selectedId == id) state = state.copy(loading = false) }
+        }
+    }
+    fun prepare(approve: Boolean) { if (!state.loading && state.error == null && state.selected?.change?.status == StoreChangeStatus.PENDING) state = state.copy(approve = approve, error = null) }
     fun reason(text: String) { state = state.copy(reason = text.take(2000)) }
     fun dismiss() { if (!state.busy) state = state.copy(approve = null, reason = "") }
     fun back() { if (state.busy) return; state = if (state.approve != null) state.copy(approve = null, reason = "") else state.copy(selectedId = null) }
@@ -71,7 +84,7 @@ internal class StoreChangeReviewViewModel(private val repository: StoreChangeRev
         }
     }
 
-    fun clear() { state = StoreChangeReviewUiState() }
+    fun clear() { detailWork?.cancel(); state = StoreChangeReviewUiState() }
 
     private companion object { const val READ_ERROR = "Chưa tải được yêu cầu thay đổi thông tin cửa hàng." }
 }

@@ -12,7 +12,7 @@ s, app = call("/api/v1/partner-applications", "POST", {"storeName": f"Tiệm E2E
     "documents": [{"type": "BUSINESS_REGISTRATION", "fileId": upload(owner, "dkkd.pdf")}, {"type": "FOOD_SAFETY", "fileId": upload(owner, "attp.pdf")}]}, owner)
 assert s == 201, (s, app); store = app["store"]["id"]
 s, b = call(f"/api/v1/admin/partner-applications/{app['current']['id']}/decision", "POST", {"decision": "APPROVE"}, admin); assert s == 200, (s, b)
-zone = zoneinfo.ZoneInfo("Asia/Ho_Chi_Minh"); day = datetime.datetime.now(zone).date() + datetime.timedelta(days=1)
+zone = business_zone(); day = datetime.datetime.now(zone).date() + datetime.timedelta(days=1)
 at = lambda h: datetime.datetime.combine(day, datetime.time(h), zone).astimezone(datetime.timezone.utc).isoformat().replace("+00:00", "Z")
 s, t = call(f"/api/v1/stores/{store}/box-templates", "POST", {"name": "Hộp bánh E2E", "categoryCode": "BAKERY", "description": "Bánh trong ngày",
     "safetyWarnings": "Có gluten", "defaultSellingPrice": 30000, "defaultMinimumValue": 60000}, owner); assert s == 201, (s, t)

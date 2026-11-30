@@ -27,12 +27,13 @@ class CoverImage(val mimeType: String, val size: Long, val stream: InputStream)
 class OfferQueryService(private val jdbc: NamedParameterJdbcTemplate, private val storage: FileStorage, private val clock: Clock) {
     @Transactional(readOnly = true)
     fun search(lat: Double?, lng: Double?, radiusKm: Double?, categoryCode: String?, minPrice: BigDecimal?, maxPrice: BigDecimal?,
-               pickupFrom: Instant?, pickupTo: Instant?, sort: String, page: Int, size: Int): PageResponse<OfferSummary> {
+               pickupFrom: Instant?, pickupTo: Instant?, sort: String, page: Int, size: Int, q: String? = null): PageResponse<OfferSummary> {
         val errors = mutableListOf<FieldViolation>()
         val geo = SearchParams.geo(lat, lng, radiusKm, errors)
         SearchParams.prices(minPrice, maxPrice, errors); SearchParams.window(pickupFrom, pickupTo, errors); SearchParams.page(page, size, errors)
         if (sort !in SORTS) errors += FieldViolation("sort", "One of $SORTS")
         if (sort == "distance" && geo == null) errors += FieldViolation("sort", "distance requires lat and lng")
+        if (q != null && q.trim().length > 100) errors += FieldViolation("q", "At most 100 characters")
         SearchParams.throwIfAny(errors)
 
         val p = MapSqlParameterSource("now", Timestamp.from(clock.instant()))
@@ -42,6 +43,10 @@ class OfferQueryService(private val jdbc: NamedParameterJdbcTemplate, private va
             p.addValue("lat", it.lat).addValue("lng", it.lng).addValue("radius", it.radiusKm)
                 .addValue("minLat", it.lat - it.latDelta).addValue("maxLat", it.lat + it.latDelta)
                 .addValue("minLng", it.lng - it.lngDelta).addValue("maxLng", it.lng + it.lngDelta)
+        }
+        q?.trim()?.takeIf { it.isNotEmpty() }?.let {
+            where += "concat_ws(' ', t.name, s.name, c.name) ILIKE :q ESCAPE '!'"
+            p.addValue("q", "%" + it.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%")
         }
         categoryCode?.let { where += "c.code = :category"; p.addValue("category", it) }
         minPrice?.let { where += "b.selling_price >= :minPrice"; p.addValue("minPrice", it) }

@@ -47,6 +47,7 @@ internal data class BoxReservation(
     val serverPickupCode: String? = null,
     val serverStatus: String? = null,
     val orderCode: String? = null,
+    val refundHistory: List<String> = emptyList(),
 ) {
     init {
         require(id.isNotBlank() && quantity > 0)
@@ -65,7 +66,8 @@ internal data class BoxReservation(
             noShow.employeeId.isNotBlank() && noShow.employeeName.isNotBlank() && noShow.boxIds.size <= quantity &&
             noShow.boxIds.distinct().size == noShow.boxIds.size && noShow.boxIds.none(String::isBlank) &&
             noShow.note.length <= 500 && noShow.note.none { it.isISOControl() && it != '\n' }))
-        require(refund == null || (isPaid && cancelledAtMillis == refund.requestedAtMillis && refund.amount <= total))
+        require(refund == null || (isPaid && (cancelledAtMillis == refund.requestedAtMillis ||
+            (serverStatus == "NO_SHOW" && noShow != null && refund.requestedAtMillis >= createdAtMillis)) && refund.amount <= total))
         require(adminRefunds.distinctBy { it.id }.size == adminRefunds.size)
         require(adminRefunds.isEmpty() || isPaid)
         val reserved = adminRefunds.filter { it.reservesMoney }.fold(refund?.amount ?: 0L) { sum, item -> Math.addExact(sum, item.amount) }

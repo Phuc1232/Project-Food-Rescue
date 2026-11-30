@@ -59,6 +59,25 @@ internal class StaffPackingViewModel(private val saved: SavedStateHandle, privat
         state = state.copy(draft = PackingDraft(UUID.randomUUID().toString(), batch.id), step = 0)
         persistDraft(); navigate(StaffPage.PACKING)
     }
+    fun prefill() {
+        if (!state.canPrepare || state.busy) return
+        val box = state.workspace.boxes.filter { it.batchId == state.draft.batchId }.maxByOrNull { it.packedAt } ?: return
+        val draftId = state.draft.id
+        state = state.copy(busy = true, error = null)
+        viewModelScope.launch {
+            try {
+                val quantities = repository.prefill(box.id)
+                val workspace = repository.load()
+                ensureActive()
+                if (state.draft.id == draftId) {
+                    state = state.copy(workspace = workspace, draft = state.draft.copy(selections = emptyList()), busy = false)
+                    quantities.forEach { (id, count) -> quantity(id, count.toString()) }
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { state = state.copy(error = "Chưa sao chép được hộp. Vui lòng thử lại.") }
+            finally { state = state.copy(busy = false) }
+        }
+    }
     fun resume() { if (state.canPrepare && state.draft.id.isNotEmpty()) navigate(StaffPage.PACKING) }
     fun quantity(id: String, value: String) {
         if (!state.canPrepare || state.busy) return

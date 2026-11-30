@@ -51,7 +51,7 @@ internal fun RefundScreen(state: RefundUiState?, onBack: () -> Unit, onRetry: ()
             Text(status.label, style = MaterialTheme.typography.titleMedium,
                 color = if (status == RefundStatus.FAILED) colors.error else colors.primary)
             Text(money(state.refund.amount), style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold, color = colors.primary)
-            Text("QR VNPAY", style = MaterialTheme.typography.labelLarge)
+            Text("QR payOS", style = MaterialTheme.typography.labelLarge)
             Text("Yêu cầu lúc " + state.requestedAt, style = MaterialTheme.typography.bodySmall)
             if (status != RefundStatus.PROCESSING) Text("Cập nhật lúc " + state.updatedAt, style = MaterialTheme.typography.bodySmall)
         }

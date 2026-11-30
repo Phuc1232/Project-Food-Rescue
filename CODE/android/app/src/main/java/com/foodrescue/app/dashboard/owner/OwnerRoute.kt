@@ -39,9 +39,18 @@ internal fun OwnerRoute(email: String, vm: StoreManagementViewModel, onCustomer:
     revenueContent: @Composable (String, () -> Unit) -> Unit = { _, _ -> },
     revenueFullscreen: Boolean = false,
     summary: OwnerOverviewUiState = OwnerOverviewUiState(),
-    notifications: NotificationsViewModel? = null, onOpenOrder: (String) -> Unit = {}) {
+    notifications: NotificationsViewModel? = null, onOpenOrder: (String) -> Unit = {},
+    operationsContent: @Composable (() -> Unit) -> Unit = {}, historyContent: @Composable (() -> Unit) -> Unit = {}, historyAvailable: Boolean = false) {
     val state = vm.state
     var tab by rememberSaveable { mutableStateOf(OwnerTab.OVERVIEW) }
+    var showHistory by rememberSaveable { mutableStateOf(false) }
+    if (showHistory && historyAvailable) { BackHandler { showHistory = false }; historyContent { showHistory = false }; return }
+    var showOperations by rememberSaveable { mutableStateOf(false) }
+    if (showOperations) {
+        BackHandler { showOperations = false }
+        operationsContent { showOperations = false }
+        return
+    }
     var showNotes by rememberSaveable { mutableStateOf(false) }
     var page by rememberSaveable { mutableStateOf(OwnerPage.ROOT) }
     var locationReturn by rememberSaveable { mutableStateOf(OwnerPage.REGISTER) }
@@ -165,7 +174,7 @@ internal fun OwnerRoute(email: String, vm: StoreManagementViewModel, onCustomer:
                                 { tab = OwnerTab.BOXES }, { tab = OwnerTab.ORDERS }, payout, banks = state.banks)
                             OwnerTab.STORE -> OwnerStoreHubScreen(store, email, { page = OwnerPage.PROFILE }, { page = OwnerPage.REVIEW },
                                 payout, { page = OwnerPage.STAFF }, onCustomer, onLogout, onMenu = { page = OwnerPage.MENU },
-                                onChangePassword = onChangePassword)
+                                onChangePassword = onChangePassword, onOperations = { showOperations = true }, onHistory = if (historyAvailable) ({ showHistory = true }) else null)
                             OwnerTab.BOXES -> boxesContent(store.profile.name, { tab = OwnerTab.OVERVIEW }, { page = OwnerPage.MENU })
                             OwnerTab.ORDERS -> ordersContent(store.profile.name)
                             OwnerTab.REVENUE -> revenueContent(store.profile.name, payout)

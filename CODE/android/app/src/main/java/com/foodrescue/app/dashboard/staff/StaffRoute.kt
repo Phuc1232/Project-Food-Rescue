@@ -45,7 +45,7 @@ internal fun StaffRoute(vm: StaffPackingViewModel, handover: StaffHandoverViewMo
         state.page == StaffPage.PACKING -> key(state.step) {
             StaffPackingScreen(state, vm::back, vm::quantity, vm::search,
                 { vm.safety(it.expiresAt, it.storage, it.foodChecked, it.packagingChecked, it.allergensChecked) }, vm::next, vm::finish,
-                vm::updateMenuSelections, vm::reload, { vm.navigate(StaffPage.OVERVIEW) }, vm::requestDiscard, modifier)
+                vm::updateMenuSelections, vm::reload, { vm.navigate(StaffPage.OVERVIEW) }, vm::requestDiscard, modifier, onPrefill = vm::prefill)
         }
         state.page == StaffPage.DETAIL && state.selectedBox != null -> PackedBoxDetailScreen(checkNotNull(state.selectedBox), state.now,
             vm::back, { vm.navigate(StaffPage.OVERVIEW) }, modifier,
