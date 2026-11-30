@@ -84,7 +84,11 @@ internal class AdminComplaintsViewModel(private val saved: SavedStateHandle,
                     expected = null
                     state = state.copy(cases = state.cases.map { if (it.key == result.key) result else it },
                         decision = null, confirming = false, attempted = false, note = "", amount = "", now = clock(),
-                        notice = if (action == ComplaintReviewAction.RECEIVED) "Đã tiếp nhận khiếu nại" else "Đã lưu kết quả xử lý")
+                        notice = when (action) {
+                            ComplaintReviewAction.RECEIVED -> "Đã tiếp nhận khiếu nại"
+                            ComplaintReviewAction.INFO_REQUESTED -> "Đã gửi yêu cầu bổ sung thông tin"
+                            else -> "Đã lưu kết quả xử lý"
+                        })
                 }
             } catch (cancelled: CancellationException) { throw cancelled
             } catch (error: Exception) {

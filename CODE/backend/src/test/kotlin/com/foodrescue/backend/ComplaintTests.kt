@@ -63,6 +63,23 @@ class ComplaintTests : StoreTestFixtures() {
         for(field in listOf("complaint","order","money","boxes","payments","refundRequests","handover","history")) assertTrue(json(detail).has(field),field)
         assertEquals(0,json(call("/api/v1/admin/complaints?status=CLOSED",token=admin))["totalElements"].asInt())
     }
+    @Test fun `receiving a complaint once does not request evidence`() {
+        val id = complaint()
+        val path = "/api/v1/admin/complaints/$id"
+        assertEquals(403, call("$path/receive", "POST", token=customer).statusCode())
+        assertEquals(listOf(200, 200), concurrently(
+            { call("$path/receive", "POST", token=admin) },
+            { call("$path/receive", "POST", token=admin) }))
+        val customerView = "/api/v1/complaints/$id"
+        assertEquals("INVESTIGATING", json(call(customerView, token=customer))["status"].asString())
+        assertEquals(1, count("select count(*) from audit_log where entity_id=? and action='COMPLAINT_RECEIVED'", UUID.fromString(id)))
+        assertEquals(0, count("select count(*) from notification where event_code='COMPLAINT_INFO_REQUESTED'"))
+        assertEquals(200, call("$path/request-info", "POST", mapOf("note" to "Please attach the box label"), admin).statusCode())
+        val detail = json(call(customerView, token=customer))
+        assertEquals("AWAITING_EVIDENCE", detail["status"].asString())
+        assertEquals("Please attach the box label", detail["requestedInfoNote"].asString())
+        assertTrue(count("select count(*) from notification where event_code='COMPLAINT_INFO_REQUESTED'") > 0)
+    }
     @Test fun `AC-05 request information and supplement evidence`() {
         val id=complaint(); assertEquals(200,call("/api/v1/admin/complaints/$id/request-info","POST",mapOf("note" to "More evidence"),admin).statusCode())
         val r=call("/api/v1/complaints/$id/supplement","POST",mapOf("description" to "Additional details","attachmentIds" to listOf(imageId(customer))),customer)

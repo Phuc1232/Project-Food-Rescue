@@ -40,7 +40,7 @@ internal fun PaymentQrCard(amount: Long, timeRemaining: String, modifier: Modifi
                 Image(qr, "Mã QR thanh toán", Modifier.widthIn(max = qrSide).fillMaxWidth().aspectRatio(1f))
             } else {
                 // Non-payable local QR fixture (offline demo).
-                Image(painterResource(R.drawable.payment_qr), "Mã QR thanh toán payOS",
+                Image(painterResource(R.drawable.payment_qr), "Mã QR thanh toán",
                     Modifier.widthIn(max = qrSide).fillMaxWidth().aspectRatio(1f))
             }
             transferDescription?.let { Text("Nội dung chuyển khoản: $it", style = MaterialTheme.typography.bodySmall) }

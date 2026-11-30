@@ -51,6 +51,7 @@ internal interface AdminApi {
     @GET("api/v1/admin/complaints") suspend fun complaints(@Query("page") page: Int = 0, @Query("size") size: Int = MAX_PAGE_SIZE): PageDto<AdminComplaintSummaryDto>
     @GET("api/v1/admin/complaints/{id}") suspend fun complaint(@Path("id") id: String): AdminComplaintDetailDto
     @POST("api/v1/admin/complaints/{id}/close") suspend fun closeComplaint(@Path("id") id: String): AdminComplaintDetailDto
+    @POST("api/v1/admin/complaints/{id}/receive") suspend fun receiveComplaint(@Path("id") id: String): AdminComplaintDetailDto
     @POST("api/v1/admin/complaints/{id}/request-info") suspend fun requestInfo(@Path("id") id: String, @Body body: NoteDto): AdminComplaintDetailDto
     @POST("api/v1/admin/complaints/{id}/decide") suspend fun decideComplaint(@Path("id") id: String, @Header(IDEMPOTENCY_HEADER) key: String,
         @Body body: ComplaintDecisionDto): AdminComplaintDetailDto

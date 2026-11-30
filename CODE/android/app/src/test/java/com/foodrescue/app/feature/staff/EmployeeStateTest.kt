@@ -24,6 +24,12 @@ class EmployeeStateTest {
         assertEquals(EmployeeStatus.REVOKED, vm.state.accessTarget)
         assertTrue(vm.state.selected!!.effectivePermissions.isEmpty())
     }
+    @Test fun invitedMemberIsExcludedFromBothStatusCounts() {
+        val state = EmployeeUiState(employees = EmployeeStatus.entries.map { member.copy(id = it.name, status = it) })
+        assertEquals(1, state.activeCount)
+        assertEquals(1, state.revokedCount)
+        assertEquals(listOf(EmployeeStatus.REVOKED), state.copy(filter = EmployeeFilter.REVOKED).visible.map { it.status })
+    }
     @Test fun refreshAfterAccountExitCannotRestoreOldEmployees() = runBlocking {
         val repo = Repository(listOf(member)).apply { gate = CompletableDeferred() }
         val vm = EmployeeViewModel(SavedStateHandle(), repo)

@@ -15,7 +15,7 @@ import java.math.BigDecimal
 
 /** Store the signed-in staff member works for, with server permissions mapped to the app's staff permissions. */
 internal class RemoteStoreContext(private val api: StoreOpsApi, private val ownerOperations: Boolean = false, private val session: () -> AccountSession?) {
-    data class Context(val storeId: String, val storeKey: Int, val access: StaffAccess)
+    data class Context(val storeId: String, val storeKey: Int, val access: StaffAccess, val canConfirmNoShow: Boolean)
 
     suspend fun current(): Context {
         val account = checkNotNull(session()) { "Not signed in" }
@@ -24,14 +24,15 @@ internal class RemoteStoreContext(private val api: StoreOpsApi, private val owne
             val key = stableIntId(owned.storeId)
             val employee = StoreEmployee(account.accountId, key, account.profile.name, account.profile.email, "",
                 EmployeePermission.entries.toSet(), EmployeeStatus.ACTIVE, 0, 0, 0, emptyList())
-            return Context(owned.storeId, key, StaffAccess(employee, store.name, store.status == "ACTIVE"))
+            return Context(owned.storeId, key, StaffAccess(employee, store.name, store.status == "ACTIVE"), true)
         }
         val assignment = apiCall { api.assignments() }.firstOrNull { it.status == "ACTIVE" }
             ?: throw ApiException(ApiError.Forbidden("NO_ACTIVE_ASSIGNMENT", "Không có phân công đang hoạt động", null))
         val key = stableIntId(assignment.store.id)
         val employee = StoreEmployee(account.accountId, key, account.profile.name, account.profile.email, "",
             permissionsOf(assignment.permissions), EmployeeStatus.ACTIVE, 0, 0, 0, emptyList())
-        return Context(assignment.store.id, key, StaffAccess(employee, assignment.store.name, assignment.store.status == "ACTIVE"))
+        return Context(assignment.store.id, key, StaffAccess(employee, assignment.store.name, assignment.store.status == "ACTIVE"),
+            "NO_SHOW_CONFIRM" in assignment.permissions)
     }
 
     companion object {

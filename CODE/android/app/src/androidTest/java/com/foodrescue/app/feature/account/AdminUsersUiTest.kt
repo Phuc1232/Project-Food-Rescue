@@ -61,7 +61,7 @@ class AdminUsersUiTest {
                 val state = vm.state
                 LaunchedEffect(vm) { vm.refresh() }
                 when {
-                    state.draft != null -> AdminUserDecisionScreen(state, vm::back, vm::reason, vm::review, vm::confirm, vm::dismiss)
+                    state.draft != null -> AdminUserDecisionScreen(state, vm::back, vm::reason, vm::review, vm::confirm, vm::dismiss, onOutstandingPlan = vm::outstandingPlan)
                     state.selected != null -> AdminUserDetailScreen(state, vm::back, vm::prepare, vm::refresh)
                     else -> AdminShell(AdminTab.USERS, {}, {}) {
                         AdminUsersScreen(state, vm::search, vm::role, vm::status, vm::open, vm::refresh)
@@ -82,6 +82,11 @@ class AdminUsersUiTest {
         compose.onNodeWithText("Lý do thay đổi trạng thái").performScrollTo().performTextInput(note)
         compose.onNodeWithText("Lý do thay đổi trạng thái").assertIsFocused()
         shot("reason-keyboard"); closeSoftKeyboard()
+        val plan = compose.onAllNodesWithText("Phương án xử lý đơn tồn (bắt buộc)")
+        if (plan.fetchSemanticsNodes().isNotEmpty()) {
+            plan.onFirst().performScrollTo().performTextInput("Cửa hàng tiếp tục xử lý các đơn đã thanh toán.")
+            closeSoftKeyboard()
+        }
     }
     private fun shot(name: String) {
         compose.waitForIdle()
@@ -234,7 +239,7 @@ class AdminUsersUiTest {
     }
     @Test fun profileEditorWaitsForPersistenceAndShowsFailureWithoutLeaving() {
         var left = false; val result = CompletableDeferred<Boolean>()
-        compose.setContent { FoodRescueTheme { EditCustomerProfileScreen(user.record.profile!!, { left = true }) { _, _ -> result.await() } } }
+        compose.setContent { FoodRescueTheme { EditCustomerProfileScreen(user.record.profile!!, { left = true }, onSave = { _, _ -> result.await() }) } }
         compose.onNodeWithText("Lưu thay đổi").performClick()
         compose.onNodeWithText("Đang lưu…").assertIsNotEnabled(); assertFalse(left)
         compose.runOnIdle { result.complete(false) }

@@ -27,7 +27,13 @@ internal fun AdminComplaintDecisionScreen(state: AdminComplaintsState, onBack: (
         Text(row.complaint.order.store, color = MaterialTheme.colorScheme.onSurfaceVariant)
         FoodRescueCard {
             Text("Hướng xử lý", style = MaterialTheme.typography.titleMedium)
-            listOf(ComplaintReviewAction.RESOLVED, ComplaintReviewAction.REFUND_REQUESTED, ComplaintReviewAction.REJECTED).forEach { action ->
+            val actions = buildList {
+                add(ComplaintReviewAction.RESOLVED)
+                add(ComplaintReviewAction.REFUND_REQUESTED)
+                add(ComplaintReviewAction.REJECTED)
+                if (row.complaint.server?.status == "INVESTIGATING") add(ComplaintReviewAction.INFO_REQUESTED)
+            }
+            actions.forEach { action ->
                 val enabled = !state.busy && (action != ComplaintReviewAction.REFUND_REQUESTED || row.refundableAmount > 0)
                 Row(Modifier.fillMaxWidth().selectable(state.decision == action, enabled = enabled, role = Role.RadioButton,
                     onClick = { onAction(action) }).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {

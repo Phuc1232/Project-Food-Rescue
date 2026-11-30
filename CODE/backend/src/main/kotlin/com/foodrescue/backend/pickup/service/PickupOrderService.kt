@@ -24,9 +24,13 @@ class PickupOrderService(private val orders: CustomerOrderRepository, private va
     private val authorization: StoreAuthorizationService, private val allocations: BoxAllocationRepository,
     private val sessions: PickupSessionRepository, private val money: OrderMoneyReader, private val clock: Clock) {
     @Transactional(readOnly = true)
-    fun list(actorId: UUID, storeId: UUID, date: LocalDate?, status: OrderStatus?): List<PickupOrderSummaryView> {
+    fun list(actorId: UUID, storeId: UUID, date: LocalDate?, status: OrderStatus?, includeCompleted: Boolean = false): List<PickupOrderSummaryView> {
         authorization.requirePermission(actorId, storeId, "PICKUP_HANDLE")
-        val statuses = listOf(OrderStatus.CONFIRMED, OrderStatus.HANDOVER_IN_PROGRESS)
+        val statuses = buildList {
+            add(OrderStatus.CONFIRMED)
+            add(OrderStatus.HANDOVER_IN_PROGRESS)
+            if (includeCompleted) add(OrderStatus.COMPLETED)
+        }
         if (status != null && status !in statuses) throw ApiException(400, "VALIDATION_ERROR", "Invalid pickup status")
         val zone = ZoneId.of(stores.findById(storeId).orElseThrow().timezone)
         val day = date ?: LocalDate.ofInstant(clock.instant(), zone)
@@ -38,7 +42,7 @@ class PickupOrderService(private val orders: CustomerOrderRepository, private va
                     it.status.name, it.reservedAt, it.releasedAt, it.releaseReason)
             }
             PickupOrderSummaryView(o.id!!, o.orderCode, o.status.name, o.customer.displayName, o.quantity,
-                o.pickupStartsAt, o.pickupEndsAt, o.pickupAddressSnapshot, boxes, money.money(o), active?.id, active?.status?.name)
+                o.pickupStartsAt, o.pickupEndsAt, o.pickupAddressSnapshot, boxes, money.money(o), active?.id, active?.status?.name, o.completedAt)
         }
     }
 }

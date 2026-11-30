@@ -51,6 +51,16 @@ class AdminComplaintService(private val outbox: NotificationOutboxService,
     @Transactional(readOnly=true)
     fun detail(id: UUID)=views.admin(complaints.findById(id).orElse(null) ?: missing())
     @Transactional
+    fun receive(adminId: UUID, id: UUID): AdminComplaintDetail {
+        val complaint = workflow.lock(id)
+        if (complaint.status == ComplaintStatus.INVESTIGATING) return views.admin(complaint)
+        if (complaint.status != ComplaintStatus.OPEN) conflict("INVALID_COMPLAINT_STATUS", "Complaint is not open")
+        complaint.status = ComplaintStatus.INVESTIGATING
+        complaint.handledBy = accounts.getReferenceById(adminId)
+        record(complaint, "COMPLAINT_RECEIVED")
+        return views.admin(complaint)
+    }
+    @Transactional
     fun requestInfo(adminId: UUID,id: UUID,r: ComplaintRequestInfoRequest): AdminComplaintDetail {
         val c=workflow.lock(id)
         if(c.status !in listOf(ComplaintStatus.OPEN,ComplaintStatus.INVESTIGATING)) conflict("INVALID_COMPLAINT_STATUS","Cannot request information in this status")
