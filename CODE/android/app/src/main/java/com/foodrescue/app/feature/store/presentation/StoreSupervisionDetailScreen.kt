@@ -53,7 +53,7 @@ internal fun StoreSupervisionDetailScreen(state: StoreSupervisionState, onBack: 
                                 StoreSectionTitle("Đơn đang cần phục vụ")
                                 Text("${detail.paidOrders} đơn đã thanh toán", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
                                 Text("${detail.activeHolds} đơn đang giữ hộp", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text("Hạn chế quyền bán không hủy đơn đã trả tiền. Các lượt giữ hộp đã xác nhận được tiếp tục thanh toán đến khi hết thời gian giữ.", style = MaterialTheme.typography.bodySmall)
+                                Text("Kiểm tra các đơn đang chờ thanh toán và đơn chờ bàn giao trước khi quyết định tạm ngừng bán.", style = MaterialTheme.typography.bodySmall)
                             } }
                             item { FoodRescueCard {
                                 StoreSectionTitle("Thông tin cửa hàng")

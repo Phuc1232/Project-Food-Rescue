@@ -87,15 +87,18 @@ class SettlementAndPayoutTests : StoreTestFixtures() {
         val bad=draft(clock.time.plusSeconds(3),clock.time.plusSeconds(5));assertEquals(200,bad.statusCode(),bad.body());assertTrue(json(bad)["unresolvedExceptions"].size()>0)
         assertEquals(409,call("$management/settlements/${json(bad)["id"].asString()}/confirm","POST",token=admin).statusCode())
     }
-    @Test fun `AC-09 unverified or changed recipient blocks payout and pending verify`() {
-        val s=confirmed();val a=json(account())["id"].asString();assertEquals(409,payout(s,a).statusCode())
-        assertEquals(200,call("$management/stores/$storeId/payout-accounts/$a/verify","POST",mapOf("expectedVersion" to 1),admin).statusCode())
+    @Test fun `saved recipient is usable immediately and a superseded version cannot be paid`() {
+        val s=confirmed()
+        val saved=json(account())
+        val a=saved["id"].asString()
+        assertTrue(saved["verifiedAt"].isNull)
+        assertEquals(409,payout(s,a,version=2).statusCode())
         val pending=payout(s,a,10000,status="PENDING");assertEquals(201,pending.statusCode(),pending.body());val id=json(pending)["id"].asString()
         account("9876543210");assertTrue(detail(s)["payouts"][0]["recipientSnapshot"].asString().contains("******7890"));assertEquals(1,detail(s)["payouts"][0]["payoutAccountVersion"].asInt());assertEquals(409,payout(s,a,10000,ref="BANK-002").statusCode())
         assertEquals(409,call("$management/payouts/$id/verify","POST",mapOf("transferredAt" to clock.time,"evidenceFileId" to imageId(admin)),admin).statusCode())
     }
     @Test fun `AC-10 partial pending failed verified payouts reserve funds and prevent overpayment`() {
-        val a=verified();val s=confirmed();val pending=payout(s,a,20000,status="PENDING",evidence=false);assertEquals(201,pending.statusCode(),pending.body());val p=json(pending)["id"].asString()
+        val a=json(account())["id"].asString();val s=confirmed();val pending=payout(s,a,20000,status="PENDING",evidence=false);assertEquals(201,pending.statusCode(),pending.body());val p=json(pending)["id"].asString()
         assertEquals(409,payout(s,a,40000,ref="BANK-002").statusCode());assertEquals(409,payout(s,a,1).statusCode())
         assertEquals(200,call("$management/payouts/$p/fail","POST",mapOf("reason" to "Bank rejected"),admin).statusCode())
         assertEquals(201,payout(s,a,20000,ref="BANK-003").statusCode());assertEquals("PARTIALLY_PAID",detail(s)["status"].asString())

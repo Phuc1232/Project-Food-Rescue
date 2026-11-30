@@ -15,6 +15,7 @@ import com.foodrescue.app.feature.staff.data.remote.StoreOpsApi
 import com.foodrescue.app.feature.staff.data.remote.StoreOpsMapping.toMenuItem
 import com.foodrescue.app.feature.staff.data.remote.storeBatches
 import com.foodrescue.app.feature.staff.domain.*
+import com.foodrescue.app.feature.store.data.LocalPayoutBanks
 import com.foodrescue.app.feature.store.domain.*
 import com.foodrescue.app.feature.surprisebox.domain.*
 import kotlinx.coroutines.async
@@ -70,7 +71,7 @@ internal object OwnerMapping {
 internal class RemoteOwnerStoreRepository(
     private val api: OwnerApi, private val context: OwnerContext, private val uploader: FileUploading,
     /** Keeps fields the server does not store (category, contact name, area, e-mail) and unsent drafts on the device. */
-    private val drafts: OwnerStoreRepository,
+    private val drafts: OwnerStoreDrafts,
     override val documentDraft: ApplicationDocumentDraft = ApplicationDocumentDraft(),
 ) : OwnerStoreRepository {
     override suspend fun load(): OwnerStore = coroutineScope {
@@ -102,7 +103,7 @@ internal class RemoteOwnerStoreRepository(
             contactName = local.profile.contactName.ifBlank { name })
         return OwnerStore(merged, status, parseInstantMillisOrNull(application.current.submittedAt),
             application.current.reviewReason.orEmpty(),
-            payout?.let { StorePayoutAccount(it.bankCode, it.accountHolderName, it.accountNumberMasked, verified = it.verifiedAt != null) },
+            payout?.let { StorePayoutAccount(it.bankCode, it.accountHolderName, it.accountNumberMasked) },
             profile?.version ?: application.current.revision.toLong(),
             profileChanges = changes.map { change ->
                 fun StoreChangeValuesDto.values() = StoreChangeValues(this.name, this.address, this.latitude, this.longitude)
@@ -170,7 +171,8 @@ internal class RemoteOwnerStoreRepository(
 
     override suspend fun updatePayout(payout: StorePayoutAccount): OwnerStore {
         val p = payout.normalized()
-        apiCall { api.putPayout(context.requireStore(), PayoutUpsertDto(p.bank, p.number, p.holder)) }
+        val bank = requireNotNull(LocalPayoutBanks.all.findBank(p.bank))
+        apiCall { api.putPayout(context.requireStore(), PayoutUpsertDto(bank.code, p.number, p.holder)) }
         return load()
     }
 
@@ -415,7 +417,7 @@ internal class RemoteRevenueRepository(private val api: OwnerApi, private val co
                 when (s.status) { "DRAFT" -> SettlementStatus.PENDING; "CONFIRMED" -> SettlementStatus.READY; "PARTIALLY_PAID", "PAYING" -> SettlementStatus.PROCESSING
                     "PAID" -> SettlementStatus.PAID; "CANCELLED", "VOID" -> SettlementStatus.VOIDED; else -> SettlementStatus.PROCESSING },
                 updatedAt = parseInstantMillisOrNull(s.confirmedAt))
-        }, payout.await()?.let { StorePayoutAccount(it.bankCode, it.accountHolderName, it.accountNumberMasked, verified = it.verifiedAt != null) },
+        }, payout.await()?.let { StorePayoutAccount(it.bankCode, it.accountHolderName, it.accountNumberMasked) },
             entries.firstOrNull()?.commissionBps ?: 1000, clock())
     }
 }

@@ -68,9 +68,16 @@ class PayOsPaymentGateway(private val properties: PayOsProperties, private val m
             val data = root["data"]
             if (data == null || !data.isObject || !signature.matches(data, root["signature"]?.asString())) throw InvalidSignatureException()
             fun req(f: String) = data[f]?.takeIf { !it.isNull }?.asString() ?: throw InvalidSignatureException()
+            fun senderField(field: String) = data[field]?.takeIf { it.isString }?.asString()?.trim()
+                ?.takeIf { it.isNotEmpty() && it.length <= 180 && it.none(Char::isISOControl) }
+            val bank = senderField("counterAccountBankName") ?: senderField("counterAccountBankId")
+            val holder = senderField("counterAccountName")
+            val number = senderField("counterAccountNumber")?.takeIf { it.matches(Regex("[0-9]{4,34}")) }
+            val sender = if (bank != null && holder != null && number != null)
+                com.foodrescue.backend.payment.dto.SenderBankAccount(bank, holder, number) else null
             return WebhookPayment(req("orderCode").toLongOrNull() ?: throw InvalidSignatureException(), req("amount").toLongOrNull() ?: throw InvalidSignatureException(),
                 req("reference"), data["paymentLinkId"]?.takeIf { !it.isNull }?.asString(), data["code"]?.asString() ?: "",
-                data["transactionDateTime"]?.asString(), data["currency"]?.asString() ?: "VND", root["success"]?.asBoolean() ?: false)
+                data["transactionDateTime"]?.asString(), data["currency"]?.asString() ?: "VND", root["success"]?.asBoolean() ?: false, sender)
         }
     }
 

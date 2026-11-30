@@ -42,7 +42,7 @@ class StorePayoutService(private val payouts: StorePayoutRepository,private val 
     }
     private fun active(s: Settlement,id: UUID,version: Int): StorePayoutAccount {
         val a=accounts.findFirstByStoreIdAndEffectiveUntilIsNull(s.store.id!!) ?: settlementConflict("No active payout account")
-        if(a.id!=id || a.accountVersion!=version || a.verifiedAt==null) settlementConflict("Payout account changed or unverified; verify recipient before payout")
+        if(a.id!=id || a.accountVersion!=version) settlementConflict("Payout account changed; reload the current recipient")
         return a
     }
     private fun committed(id: UUID)=payouts.findAllBySettlementIdOrderByCreatedAtAscIdAsc(id).filter { it.status in setOf(PayoutStatus.PENDING,PayoutStatus.VERIFIED) }.fold(BigDecimal.ZERO) { sum,p -> sum+p.amount }

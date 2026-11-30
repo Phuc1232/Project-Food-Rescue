@@ -94,8 +94,11 @@ class AdminComplaintService(private val outbox: NotificationOutboxService,
         val now=clock.instant()
         if(n!=null) {
             if(r.outcome!=ComplaintOutcome.REJECTED && r.responsibility in listOf(ComplaintResponsibility.STORE,ComplaintResponsibility.SHARED)) n.compensationStatus=CompensationStatus.FORFEITED
-            if(r.outcome==ComplaintOutcome.REJECTED && n.compensationStatus==CompensationStatus.DISPUTED && !complaints.existsByOrderIdAndIdNotAndStatusIn(c.order.id!!,id,ACTIVE))
-                n.compensationStatus=if(n.notificationReceivedAt!=null && n.disputeDeadline!=null && !now.isBefore(n.disputeDeadline)) CompensationStatus.ELIGIBLE else CompensationStatus.HELD
+            if (n.compensationStatus == CompensationStatus.DISPUTED &&
+                !complaints.existsByOrderIdAndIdNotAndStatusIn(c.order.id!!, id, ACTIVE)) {
+                val windowEnded = n.notificationReceivedAt != null && n.disputeDeadline?.let { !now.isBefore(it) } == true
+                n.compensationStatus = if (total.signum() == 0 && windowEnded) CompensationStatus.ELIGIBLE else CompensationStatus.HELD
+            }
         }
         c.handledBy=accounts.getReferenceById(adminId);c.decision=r.reason.trim();c.outcome=r.outcome;c.responsibility=r.responsibility
         c.approvedRefundAmount=total;c.storeAdjustmentAmount=storeAdj.setScale(0);c.commissionAdjustmentAmount=commAdj.setScale(0)

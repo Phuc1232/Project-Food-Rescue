@@ -61,6 +61,17 @@ class AdminFinanceUiTest {
             i.uiAutomation.takeScreenshot().compress(Bitmap.CompressFormat.PNG, 100, it)
         }
     }
+    @Test fun storeWithoutPeriodOpensDraftForThatStore() {
+        val shop = SettlementStoreOption("store-new", "Ngon Shop")
+        val state = AdminFinanceState(snapshot = AdminFinanceSnapshot(eligibleStores = listOf(shop)), canCreate = true)
+        var opened: String? = null
+        content { AdminSettlementsScreen(state, {}, {}, {}, {}, onCreate = { opened = it }) }
+        compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Ngon Shop"))
+        compose.onNodeWithText("Ngon Shop").assertIsDisplayed()
+        compose.onNodeWithText("Lập kỳ").performClick()
+        compose.runOnIdle { assertEquals(shop.storeId, opened) }
+    }
+
     @Test fun settlementListSearchAndFilterHaveExplicitEmptyStates() {
         val item = pending()
         var state by mutableStateOf(AdminFinanceState(snapshot = AdminFinanceSnapshot(listOf(item), loadedAt = now)))

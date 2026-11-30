@@ -3,6 +3,7 @@ package com.foodrescue.app.feature.refund.presentation
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import com.foodrescue.app.core.designsystem.component.*
 import com.foodrescue.app.core.util.money
@@ -13,7 +14,7 @@ import com.foodrescue.app.feature.refund.presentation.component.*
 @Composable
 internal fun AdminRefundDetailScreen(state: AdminRefundsState, onBack: () -> Unit,
     onPrepare: (Boolean) -> Unit, onRefresh: () -> Unit, modifier: Modifier = Modifier,
-    onTransfer: (RefundTransferAction) -> Unit = {}) {
+    onTransfer: (RefundTransferAction) -> Unit = {}, loadRecipient: suspend (String) -> RefundRecipient? = { null }) {
     val row = state.selected ?: return
     val canReject = row.source == RefundSource.STORE_CANCELLATION && row.status == AdminRefundStatus.PENDING
     FoodRescuePage("Chi tiết hoàn tiền", onBack, modifier, footer = if (row.canRecordTransfer) ({
@@ -38,6 +39,7 @@ internal fun AdminRefundDetailScreen(state: AdminRefundsState, onBack: () -> Uni
             Text("Đang chờ kết quả hoàn tiền. Trạng thái sẽ tự cập nhật.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         state.error?.let { RefundError(it, onRefresh, !state.busy) }
+        if (row.canRecordTransfer) key(row.id) { RefundRecipientCard(row, loadRecipient) }
         if (!row.canProcess && row.status == AdminRefundStatus.PENDING) FoodRescueCard {
             Text("Chưa đủ điều kiện xử lý", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.titleMedium)
             Text(if (row.order == null && row.server == null) "Chưa tìm thấy đơn hàng gốc để đối chiếu." else "Khoản đề nghị vượt số tiền còn có thể hoàn hoặc thanh toán chưa được xác nhận.")

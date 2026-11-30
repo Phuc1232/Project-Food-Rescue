@@ -23,11 +23,11 @@ class ManualRefundTests : StoreTestFixtures() {
         batch = openOffer(store, owner, boxes = 6); customer = user("customer@example.test")
     }
     /** A cancelled order paid anyway -> obligation (LATE/CANCELLED); returns (orderId, obligationId). */
-    private fun obligation(q: Int = 2): Pair<UUID, String> {
+    private fun obligation(q: Int = 2, sender: com.foodrescue.backend.payment.dto.SenderBankAccount? = null): Pair<UUID, String> {
         val id = UUID.fromString(json(placeOrder(customer, batch, q))["id"].asString())
         val p = json(call("/api/v1/orders/$id/payment", "POST", null, customer))
         call("/api/v1/orders/$id/cancel", "POST", mapOf("reason" to "x"), customer)
-        call("/api/v1/payments/webhooks/payos", "POST", fake.webhookFor(p["providerOrderCode"].asLong(), p["amount"].asLong()))
+        call("/api/v1/payments/webhooks/payos", "POST", fake.webhookFor(p["providerOrderCode"].asLong(), p["amount"].asLong(), sender = sender))
         return id to jdbc.queryForObject("select id from refund_request where order_id=?", UUID::class.java, id)!!.toString()
     }
     /** A paid (confirmed) order that then owes a refund through the shared obligation service (as T7.3 will). */
@@ -45,6 +45,30 @@ class ManualRefundTests : StoreTestFixtures() {
     private fun confirm(id: String, bank: String = "VCB" + UUID.randomUUID().toString().take(8), token: String = admin, file: String = fileId(admin, "bienlai.pdf")) =
         call("$base/$id/confirm", "POST", mapOf("bankTransactionId" to bank, "transferredAt" to Instant.now().toString(), "evidenceFileId" to file, "note" to "Đã chuyển"), token)
 
+    @Test fun `only the approved refund reveals its own original sender to the admin`() {
+        setup()
+        val source = com.foodrescue.backend.payment.dto.SenderBankAccount("QA BANK", "QA PAYER", "000123456789")
+        val (order, id) = obligation(1, source)
+        val path = "$base/$id/recipient"
+        assertEquals(409, call(path, token = admin).statusCode())
+        assertEquals(200, approve(id, 30000).statusCode())
+        val response = call(path, token = admin)
+        assertEquals(200, response.statusCode())
+        val account = json(response)["account"]
+        assertEquals(source.number, account["number"].asString())
+        assertEquals(source.bank, account["bank"].asString())
+        assertEquals(source.holder, account["holder"].asString())
+        assertTrue(response.headers().firstValue("Cache-Control").orElse("").contains("no-store"))
+        assertEquals(403, call(path, token = customer).statusCode())
+        assertFalse(call(base, token = admin).body().contains(source.number))
+        assertFalse(call("/api/v1/orders/$order/refunds", token = customer).body().contains(source.number))
+        val ciphertext = jdbc.queryForObject("select sender_ciphertext from payment where order_id=?", String::class.java, order)!!
+        assertFalse(ciphertext.contains(source.number))
+        val (_, legacy) = obligation(1)
+        assertEquals(200, approve(legacy, 30000).statusCode())
+        assertTrue(json(call("$base/$legacy/recipient", token = admin))["account"]?.isNull != false)
+    }
+
     @Test fun `AC-01 approval amounts are bounded`() {
         setup(); val (_, id) = obligation(2)
         assertEquals(403, approve(id, 60000, customer).statusCode())
@@ -60,6 +84,10 @@ class ManualRefundTests : StoreTestFixtures() {
         approve(lateId, 60000)
         val r = confirm(lateId, "VCB0001"); assertEquals(200, r.statusCode(), r.body())
         assertEquals("FULFILLED", json(r)["status"].asString()); assertEquals(60000, json(r)["refundedAmount"].asInt())
+        val fulfilled = call("$base?status=FULFILLED&size=1", token = admin)
+        assertEquals(200, fulfilled.statusCode())
+        assertEquals(lateId, json(fulfilled)["content"][0]["id"].asString())
+        assertEquals(409, call("$base/$lateId/recipient", token = admin).statusCode())
         assertEquals("SUCCEEDED", json(r)["attempts"][0]["status"].asString()); assertEquals("VCB0001", json(r)["attempts"][0]["bankTransactionId"].asString())
         assertEquals(1, count("select count(*) from financial_event where type='REFUND_SUCCEEDED' and order_id=?", late))
         assertEquals(0, count("select count(*) from ledger_entry where type='CUSTOMER_REFUND'"))      // late money was never store revenue

@@ -131,7 +131,6 @@ internal fun AdminPaymentsScreen(vm: AdminPaymentsViewModel, modifier: Modifier 
                 moneySummary.payments.forEach { payment -> Text("${payment.reference} · ${money(payment.amount)} · ${payment.status}", style = MaterialTheme.typography.bodySmall) }
             } }
             state.ledger?.let { com.foodrescue.app.feature.finance.presentation.component.OrderLedgerCard(it) }
-            if (vm.supportsLedgerReconciliation) OutlinedButton(vm::reconcileLedger, enabled = !state.busy && !state.detailLoading) { Text("Đối chiếu bút toán sổ cái") }
             if (selected.assignable) {
                 Text("Chỉ gán khi đã đối chiếu nội dung chuyển khoản, số tiền và thời điểm với đơn. Tiền không tự xác nhận đơn: sau khi gán, " +
                     "khoản này vào hàng chờ hoàn tiền (Tài chính → Hoàn tiền) để chuyển trả khách.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -148,10 +147,16 @@ internal fun AdminPaymentsScreen(vm: AdminPaymentsViewModel, modifier: Modifier 
             Text("Giao dịch thanh toán", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
             TextButton(vm::refresh, enabled = !state.loading && !state.busy) { Text("Làm mới") }
         } }
-        item { OutlinedButton(vm::reconcile, Modifier.fillMaxWidth(), enabled = !state.busy) {
-            Text(if (state.busy) "Đang đối soát…" else "Đối soát với payOS ngay")
+        item { FoodRescueCard {
+            Text("Đối soát thanh toán payOS", style = MaterialTheme.typography.titleMedium)
+            Text("Kiểm tra một lượt các yêu cầu thanh toán đang mở trên toàn hệ thống. Nếu liên kết đã hủy hoặc hết hạn, hệ thống có thể cho đơn đang chờ thanh toán hết hạn và trả hộp về kho. Khoản payOS báo đã thu nhưng thiếu thông báo thanh toán sẽ được đánh dấu để kiểm tra.")
+            OutlinedButton(vm::reconcile, Modifier.fillMaxWidth(), enabled = !state.busy) { Text("Đối soát với payOS") }
         } }
-        if (vm.supportsLedgerReconciliation) item { OutlinedButton(vm::reconcileLedger, Modifier.fillMaxWidth(), enabled = !state.busy) { Text("Đối chiếu bút toán sổ cái") } }
+        if (vm.supportsLedgerReconciliation) item { FoodRescueCard {
+            Text("Đối chiếu sổ cái nội bộ", style = MaterialTheme.typography.titleMedium)
+            Text("Quét một lượt sự kiện trên toàn hệ thống và ghi bù bút toán còn thiếu cho đơn hoàn tất, khách không đến nhận hoặc khiếu nại đã đóng. Thao tác này chỉ cập nhật sổ nội bộ.")
+            OutlinedButton(vm::reconcileLedger, Modifier.fillMaxWidth(), enabled = !state.busy) { Text("Kiểm tra và ghi bù bút toán") }
+        } }
         item { Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PaymentBucket.entries.forEach { FilterChip(state.bucket == it, { vm.bucket(it) }, label = { Text(it.label) }) }
         } }

@@ -55,6 +55,8 @@ class ManualRefundService(private val outbox: NotificationOutboxService,
     private val prices: PriceValidator,
     private val history: StoreHistoryRecorder,
     private val views: RefundViews,
+    private val senderCodec: com.foodrescue.backend.finance.service.PayoutAccountCodec,
+    private val mapper: tools.jackson.databind.ObjectMapper,
     private val clock: Clock
 ) {
     @Transactional(readOnly = true)
@@ -66,6 +68,19 @@ class ManualRefundService(private val outbox: NotificationOutboxService,
 
     @Transactional(readOnly = true)
     fun detail(id: UUID): RefundRequestView = views.view(obligations.findById(id).orElse(null) ?: notFound(), true)
+
+    @Transactional
+    fun recipient(adminId: UUID, id: UUID): RefundRecipientView {
+        val request = obligations.findById(id).orElse(null) ?: notFound()
+        if (request.status != RefundRequestStatus.APPROVED) throw conflict("Approve the refund before viewing its destination")
+        val payment = request.payment ?: return RefundRecipientView(null)
+        val encrypted = payment.senderCiphertext ?: return RefundRecipientView(null)
+        val json = senderCodec.decryptRefundSender(payment.id!!, checkNotNull(payment.senderKeyId), encrypted)
+        val account = mapper.readValue(json, SenderBankAccount::class.java)
+        val admin = accounts.findById(adminId).orElse(null) ?: authenticationFailed()
+        history.record(admin, request.order.store, ENTITY, id, "REFUND_RECIPIENT_VIEWED", null, null)
+        return RefundRecipientView(account)
+    }
 
     @Transactional
     fun approve(adminId: UUID, id: UUID, r: RefundApproveRequest): RefundRequestView {

@@ -75,6 +75,10 @@ internal data class DiscoveryUiState(
     val mapPresentation: DiscoveryMapUiState get() {
         val pins = boxes.filter { it.location != null }.groupBy { it.storeId }
             .values.map { offers -> offers.minBy { it.price } }
-        return DiscoveryMapUiState(pins, areaLabel, query, filters.activeCount, point, boxes.size, copy(publicStores = mapStores ?: publicStores).visiblePublicStores, mapError)
+        // Zooming to one store changes the viewport, but the carousel still covers the selected area.
+        // Prefer directory cards, which include the address omitted from lightweight map pins.
+        val stores = (publicStores + mapStores.orEmpty()).distinctBy { it.id }
+        return DiscoveryMapUiState(pins, areaLabel, query, filters.activeCount, point, boxes.size,
+            copy(publicStores = stores).visiblePublicStores, mapError)
     }
 }

@@ -12,9 +12,10 @@ import kotlinx.coroutines.*
 
 internal class AdminFinanceViewModel(private val saved: SavedStateHandle,
     private val repository: AdminSettlementRepository, private val clock: () -> Long = System::currentTimeMillis) : ViewModel() {
-    var state by mutableStateOf(AdminFinanceState(query = saved["finance.query"] ?: "",
+    private fun initialState() = AdminFinanceState(query = saved["finance.query"] ?: "",
         selectedKey = saved["finance.selected"], filter = SettlementStatus.entries.find { it.name == saved.get<String>("finance.filter") },
-        canCreate = repository.canCreateDrafts))
+        canCreate = repository.canCreateDrafts)
+    var state by mutableStateOf(initialState())
         private set
     private var work: Job? = null
     private var generation = 0
@@ -65,12 +66,14 @@ internal class AdminFinanceViewModel(private val saved: SavedStateHandle,
         }
     }
     /** Server mode: pick a store and a period (default: the last 7 days, today included). */
-    fun startDraft() {
+    fun startDraft(storeId: String? = null) {
         if (state.busy || !state.canCreate) return
         run {
             val stores = repository.draftStores(); currentCoroutineContext().ensureActive()
             val day = 86_400_000L; val now = clock()
-            state = state.copy(draft = SettlementDraftForm(stores, state.selected?.serverStoreId ?: stores.singleOrNull()?.storeId,
+            val requested = storeId ?: state.selected?.serverStoreId
+            val selectedStore = if (requested == null) stores.singleOrNull()?.storeId else stores.find { it.storeId == requested }?.storeId
+            state = state.copy(draft = SettlementDraftForm(stores, selectedStore,
                 SettlementDraftForm.text(now - 6 * day), SettlementDraftForm.text(now)))
         }
     }
@@ -82,17 +85,6 @@ internal class AdminFinanceViewModel(private val saved: SavedStateHandle,
         if (state.busy) return
         if (!form.valid) { state = state.copy(draft = form.copy(attempted = true)); return }
         draft(checkNotNull(form.storeId), checkNotNull(form.window), "Đã lập bảng đối soát")
-    }
-    /** UC-42/UC-82: verify the store's current payout account version so payouts can be recorded. */
-    fun verifyAccount(note: String) {
-        val item = state.selected ?: return
-        if (state.busy || item.unverifiedAccount == null) return
-        run {
-            val updated = repository.verifyPayoutAccount(item, note); currentCoroutineContext().ensureActive()
-            val others = state.snapshot?.settlements.orEmpty().filterNot { it.key == updated.key }
-            state = state.copy(notice = "Đã xác minh tài khoản nhận tiền. Có thể ghi nhận chi trả.",
-                snapshot = (state.snapshot ?: AdminFinanceSnapshot()).copy(settlements = others + updated))
-        }
     }
     /** Re-snapshot a DRAFT after the ledger changed (complaint closed, refund done…), then review it again. */
     fun rebuild() {
@@ -129,6 +121,6 @@ internal class AdminFinanceViewModel(private val saved: SavedStateHandle,
     fun clear() {
         generation++; work?.cancel(); work = null
         listOf("query", "selected", "filter").forEach { saved.remove<String>("finance.$it") }
-        state = AdminFinanceState()
+        state = initialState()
     }
 }

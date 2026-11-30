@@ -34,6 +34,16 @@ class PublicStoreDiscoveryTest {
         assertEquals(0, results.shops.single().distanceMeters)
         assertTrue(results.boxes.isEmpty())
     }
+    @Test fun zoomKeepsOtherApprovedStoresAndPreservesDirectoryAddresses() {
+        val other = store.copy(id = 42, name = "Tiệm bánh thứ hai")
+        val city = state.copy(publicStores = listOf(store, other))
+        val nearbyPin = other.copy(location = other.location.copy(address = other.name))
+        assertEquals(listOf(store, other), city.copy(mapStores = listOf(nearbyPin)).mapPresentation.publicStores)
+        assertEquals(listOf(store, other), city.copy(mapStores = emptyList()).mapPresentation.publicStores)
+        assertEquals(listOf(store), city.copy(mapStores = listOf(nearbyPin), query = "an nhien").mapPresentation.publicStores)
+        assertEquals(listOf(store, other), state.copy(mapStores = listOf(other)).mapPresentation.publicStores)
+    }
+
     @Test fun storeWithoutOffersDoesNotMatchPricePickupOrWrongArea() {
         assertTrue(state.copy(filters = DiscoveryFilters(price = PriceRange(0, 100000))).visiblePublicStores.isEmpty())
         assertTrue(state.copy(filters = DiscoveryFilters(pickup = PickupBand.BEFORE_18)).visiblePublicStores.isEmpty())

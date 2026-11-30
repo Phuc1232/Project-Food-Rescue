@@ -15,7 +15,6 @@ import androidx.core.view.WindowCompat
 import com.foodrescue.app.core.designsystem.component.*
 import com.foodrescue.app.core.common.LocationSource
 import com.foodrescue.app.feature.store.domain.StoreReviewStatus
-import com.foodrescue.app.feature.store.domain.StorePayoutAccount
 import com.foodrescue.app.feature.store.presentation.*
 import com.foodrescue.app.feature.store.presentation.component.*
 import kotlinx.coroutines.launch
@@ -89,7 +88,6 @@ internal fun OwnerRoute(email: String, vm: StoreManagementViewModel, onCustomer:
     val registering = store?.status == StoreReviewStatus.DRAFT ||
         (store?.status == StoreReviewStatus.CHANGES_REQUIRED && page == OwnerPage.REGISTER)
     val profileDirty = store != null && state.draft != store.profile
-    val payoutDirty = store != null && state.payoutDraft != (store.payout ?: StorePayoutAccount())
     val leave: () -> Unit = {
         vm.clearTransient()
         when {
@@ -105,7 +103,7 @@ internal fun OwnerRoute(email: String, vm: StoreManagementViewModel, onCustomer:
                 page == OwnerPage.LOCATION -> page = locationReturn
                 registering && state.step > 0 -> vm.previousStep()
                 (registering || page == OwnerPage.EDIT_PROFILE) && profileDirty -> confirmExit = true
-                page == OwnerPage.PAYOUT && payoutDirty -> confirmExit = true
+                page == OwnerPage.PAYOUT && state.payoutChanged -> confirmExit = true
                 else -> leave()
             }
         }
@@ -146,7 +144,7 @@ internal fun OwnerRoute(email: String, vm: StoreManagementViewModel, onCustomer:
                 busy = state.busy, error = state.error, onCancelChange = vm::cancelProfileChange, onReload = { vm.load(force = true) })
             page == OwnerPage.EDIT_PROFILE -> StoreProfileFormScreen(state, email, false, vm::edit, vm::accept, vm::nextStep, back, vm::saveProfile, vm::saveDraft,
                 onChooseLocation = chooseLocation, scrollToAddress = scrollToAddress, onAddressShown = { scrollToAddress = false })
-            page == OwnerPage.PAYOUT -> StorePayoutScreen(state, vm::editPayout, back, vm::validatePayout, vm::savePayout)
+            page == OwnerPage.PAYOUT -> StorePayoutScreen(state, vm::editPayout, back, vm::savePayout)
             page == OwnerPage.MENU -> menuContent(store.profile.name, back)
             page == OwnerPage.ROOT && tab == OwnerTab.BOXES && boxesFullscreen ->
                 boxesContent(store.profile.name, { tab = OwnerTab.OVERVIEW }, { page = OwnerPage.MENU })

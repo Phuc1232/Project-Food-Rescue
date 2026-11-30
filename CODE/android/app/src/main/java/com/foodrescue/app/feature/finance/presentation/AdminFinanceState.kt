@@ -15,6 +15,12 @@ internal data class AdminFinanceState(val snapshot: AdminFinanceSnapshot? = null
     val canCreate: Boolean = false, val draft: SettlementDraftForm? = null,
     val transferredAt: String = "", val evidenceName: String? = null) {
     val selected: ManagedSettlement? get() = snapshot?.settlements?.find { it.key == selectedKey }
+    val storesWithoutPeriod: List<SettlementStoreOption> get() {
+        if (filter != null || snapshot == null) return emptyList()
+        val withPeriods = snapshot.settlements.mapNotNull { it.serverStoreId }.toHashSet()
+        val needle = query.searchKey()
+        return snapshot.eligibleStores.filter { it.storeId !in withPeriods && it.name.searchKey().contains(needle) }
+    }
     val visible: List<ManagedSettlement> get() = snapshot?.settlements.orEmpty().filter {
         (filter == null || it.record.status == filter) &&
             (it.storeName + " " + it.record.id + " " + it.record.transferReference.orEmpty()).searchKey().contains(query.searchKey())
@@ -62,7 +68,7 @@ internal val SettlementAction.label: String get() = when (this) {
 }
 internal val SettlementIssue.message: String get() = when (this) {
     SettlementIssue.STORE -> "Cửa hàng chưa được duyệt."
-    SettlementIssue.BANK -> "Cần tài khoản nhận tiền đã được xác minh trước khi chi trả."
+    SettlementIssue.BANK -> "Cửa hàng cần lưu tài khoản nhận tiền trước khi chi trả."
     SettlementIssue.ORDER_CHANGED -> "Có đơn đang khiếu nại, hoàn tiền hoặc đã thay đổi. Hủy kỳ chưa chi để lập lại số tiền chính xác."
     SettlementIssue.ADJUSTMENT -> "Còn khoản hoàn của kỳ đã chi cần bù trừ. Xác nhận kỳ có khoản điều chỉnh trước khi chi trả."
     SettlementIssue.AMOUNT -> "Doanh thu chưa đủ bù trừ khoản hoàn từ kỳ trước."

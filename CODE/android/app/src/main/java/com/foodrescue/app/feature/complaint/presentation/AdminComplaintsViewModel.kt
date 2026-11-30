@@ -58,28 +58,33 @@ internal class AdminComplaintsViewModel(private val saved: SavedStateHandle,
         if (action == ComplaintReviewAction.REFUND_REQUESTED && row.refundableAmount <= 0) return
         expected = row
         state = state.copy(decision = action, note = if (state.decision == null) "" else state.note,
+            liability = state.liability.takeIf { state.decision != null && action.requiresLiability },
             amount = if (state.decision == null) "" else state.amount, attempted = false, error = null)
     }
     fun note(value: String) { if (!state.busy) state = state.copy(note = value.take(MAX_REVIEW_RESPONSE), attempted = false) }
     fun amount(value: String) { if (!state.busy) state = state.copy(amount = value.filter { it in '0'..'9' }.take(15), attempted = false) }
+    fun liability(value: ComplaintLiability) {
+        if (!state.busy && state.needsLiability) state = state.copy(liability = value)
+    }
     fun prepareConfirmation() {
         if (state.busy || state.decision == null) return
         state = state.copy(attempted = true)
-        if (state.noteError == null && state.amountError == null) state = state.copy(confirming = true)
+        if (state.noteError == null && state.amountError == null && !state.missingLiability) state = state.copy(confirming = true)
     }
     fun dismissConfirmation() { if (!state.busy) state = state.copy(confirming = false) }
     fun confirm() {
         val row = expected ?: return
         val action = state.decision ?: return
-        if (!state.confirming || state.busy || !validComplaintResponse(state.note) || state.amountError != null) return
+        if (!state.confirming || state.busy || !validComplaintResponse(state.note) || state.amountError != null || state.missingLiability) return
         save(row, action, state.note, if (action == ComplaintReviewAction.REFUND_REQUESTED) state.amount.toLongOrNull() ?: 0 else 0)
     }
     private fun save(row: ComplaintReviewCase, action: ComplaintReviewAction, note: String, amount: Long) {
         val owner = generation
+        val liability = state.liability.takeIf { action.requiresLiability }
         state = state.copy(busy = true, error = null)
         work = viewModelScope.launch {
             try {
-                val result = repository.review(row, action, note, amount)
+                val result = repository.review(row, action, note, amount, liability)
                 if (owner == generation) {
                     expected = null
                     state = state.copy(cases = state.cases.map { if (it.key == result.key) result else it },

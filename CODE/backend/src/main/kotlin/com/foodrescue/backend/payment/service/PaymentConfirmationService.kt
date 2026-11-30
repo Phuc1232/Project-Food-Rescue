@@ -54,6 +54,8 @@ class PaymentConfirmationService(private val outbox: NotificationOutboxService,
     private val obligations: RefundObligationService,
     private val history: StoreHistoryRecorder,
     private val pickupCodes: PickupCodeIssuer,
+    private val senderCodec: com.foodrescue.backend.finance.service.PayoutAccountCodec,
+    private val mapper: tools.jackson.databind.ObjectMapper,
     private val clock: Clock
 ) {
     private val log = LoggerFactory.getLogger(PaymentConfirmationService::class.java)
@@ -74,6 +76,10 @@ class PaymentConfirmationService(private val outbox: NotificationOutboxService,
         val amount = BigDecimal(w.amount)
         val payment = payments.saveAndFlush(Payment(request, order, provider, w.reference, amount, w.currency.ifBlank { "VND" },
             PaymentStatus.RECEIVED, null, now))
+        w.sender?.let { sender ->
+            payment.senderCiphertext = senderCodec.encryptRefundSender(payment.id!!, mapper.writeValueAsString(sender))
+            payment.senderKeyId = senderCodec.activeKeyId
+        }
         if (order == null) return review(payment, "unknown order code ${w.orderCode}")
 
         if (order.status == OrderStatus.PENDING_PAYMENT && order.holdExpiresAt.isBefore(now))

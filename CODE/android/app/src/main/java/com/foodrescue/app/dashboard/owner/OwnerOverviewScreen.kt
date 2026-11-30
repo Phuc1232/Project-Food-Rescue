@@ -32,7 +32,7 @@ internal fun OwnerOverviewScreen(store: OwnerStore, summary: OwnerOverviewUiStat
     banks: List<PayoutBank> = emptyList()) {
     val colors = MaterialTheme.colorScheme
     val steps = listOf(store.status == StoreReviewStatus.APPROVED, store.profile.location != null,
-        store.payout?.validationErrors(banks)?.isEmpty() == true)
+        store.payout != null)
     val complete = steps.count { it }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(top = 8.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(24.dp)) {
@@ -110,7 +110,7 @@ internal fun OwnerOverviewScreen(store: OwnerStore, summary: OwnerOverviewUiStat
                 Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
                     BankLogo(banks.findBank(account.bank))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(account.bank, style = MaterialTheme.typography.titleSmall)
+                        Text(banks.findBank(account.bank)?.name ?: account.bank, style = MaterialTheme.typography.titleSmall)
                         Text(account.maskedNumber, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
                     }
                     FoodRescueGlyph(FoodRescueIcon.ARROW, tint = colors.primary)

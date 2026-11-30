@@ -11248,7 +11248,7 @@
         "tags": [
           "Store finance"
         ],
-        "description": "Whole VND; UTC periods with exclusive periodEndsAt for entries. Negative periods require recovery. Owner/list responses contain masked account numbers only. ADMIN reveal is audited. Confirm returns 409 if snapshot changed or exceptions remain. Payouts require a current verified account and evidence for VERIFIED; transferReference is globally unique.",
+        "description": "Whole VND; UTC periods with exclusive periodEndsAt for entries. Negative periods require recovery. Owner/list responses contain masked account numbers only. ADMIN reveal is audited. Confirm returns 409 if snapshot changed or exceptions remain. Payouts require the current account version saved by the store and evidence for VERIFIED; transferReference is globally unique.",
         "security": [
           {
             "bearerAuth": []
@@ -11310,7 +11310,7 @@
         "tags": [
           "Store finance"
         ],
-        "description": "Whole VND; UTC periods with exclusive periodEndsAt for entries. Negative periods require recovery. Owner/list responses contain masked account numbers only. ADMIN reveal is audited. Confirm returns 409 if snapshot changed or exceptions remain. Payouts require a current verified account and evidence for VERIFIED; transferReference is globally unique.",
+        "description": "Whole VND; UTC periods with exclusive periodEndsAt for entries. Negative periods require recovery. Owner/list responses contain masked account numbers only. ADMIN reveal is audited. Confirm returns 409 if snapshot changed or exceptions remain. Payouts require the current account version saved by the store and evidence for VERIFIED; transferReference is globally unique.",
         "security": [
           {
             "bearerAuth": []
@@ -11393,7 +11393,7 @@
         "tags": [
           "Store finance"
         ],
-        "description": "Whole VND; UTC periods with exclusive periodEndsAt for entries. Negative periods require recovery. Owner/list responses contain masked account numbers only. ADMIN reveal is audited. Confirm returns 409 if snapshot changed or exceptions remain. Payouts require a current verified account and evidence for VERIFIED; transferReference is globally unique.",
+        "description": "Whole VND; UTC periods with exclusive periodEndsAt for entries. Negative periods require recovery. Owner/list responses contain masked account numbers only. ADMIN reveal is audited. Confirm returns 409 if snapshot changed or exceptions remain. Payouts require the current account version saved by the store and evidence for VERIFIED; transferReference is globally unique.",
         "security": [
           {
             "bearerAuth": []
@@ -11520,7 +11520,7 @@
         "tags": [
           "Store finance"
         ],
-        "description": "Whole VND; UTC periods with exclusive periodEndsAt for entries. Negative periods require recovery. Owner/list responses contain masked account numbers only. ADMIN reveal is audited. Confirm returns 409 if snapshot changed or exceptions remain. Payouts require a current verified account and evidence for VERIFIED; transferReference is globally unique.",
+        "description": "Whole VND; UTC periods with exclusive periodEndsAt for entries. Negative periods require recovery. Owner/list responses contain masked account numbers only. ADMIN reveal is audited. Confirm returns 409 if snapshot changed or exceptions remain. Payouts require the current account version saved by the store and evidence for VERIFIED; transferReference is globally unique.",
         "security": [
           {
             "bearerAuth": []
@@ -11606,7 +11606,7 @@
         "tags": [
           "Admin finance"
         ],
-        "description": "Whole VND; UTC periods with exclusive periodEndsAt for entries. Negative periods require recovery. Owner/list responses contain masked account numbers only. ADMIN reveal is audited. Confirm returns 409 if snapshot changed or exceptions remain. Payouts require a current verified account and evidence for VERIFIED; transferReference is globally unique.",
+        "description": "Whole VND; UTC periods with exclusive periodEndsAt for entries. Negative periods require recovery. Owner/list responses contain masked account numbers only. ADMIN reveal is audited. Confirm returns 409 if snapshot changed or exceptions remain. Payouts require the current account version saved by the store and evidence for VERIFIED; transferReference is globally unique.",
         "security": [
           {
             "bearerAuth": []
@@ -11668,7 +11668,7 @@
         "tags": [
           "Admin finance"
         ],
-        "description": "Whole VND; UTC periods with exclusive periodEndsAt for entries. Negative periods require recovery. Owner/list responses contain masked account numbers only. ADMIN reveal is audited. Confirm returns 409 if snapshot changed or exceptions remain. Payouts require a current verified account and evidence for VERIFIED; transferReference is globally unique.",
+        "description": "Whole VND; UTC periods with exclusive periodEndsAt for entries. Negative periods require recovery. Owner/list responses contain masked account numbers only. ADMIN reveal is audited. Confirm returns 409 if snapshot changed or exceptions remain. Payouts require the current account version saved by the store and evidence for VERIFIED; transferReference is globally unique.",
         "security": [
           {
             "bearerAuth": []
@@ -11735,7 +11735,7 @@
         "tags": [
           "Admin finance"
         ],
-        "description": "Whole VND; UTC periods with exclusive periodEndsAt for entries. Negative periods require recovery. Owner/list responses contain masked account numbers only. ADMIN reveal is audited. Confirm returns 409 if snapshot changed or exceptions remain. Payouts require a current verified account and evidence for VERIFIED; transferReference is globally unique.",
+        "description": "Whole VND; UTC periods with exclusive periodEndsAt for entries. Negative periods require recovery. Owner/list responses contain masked account numbers only. ADMIN reveal is audited. Confirm returns 409 if snapshot changed or exceptions remain. Payouts require the current account version saved by the store and evidence for VERIFIED; transferReference is globally unique.",
         "security": [
           {
             "bearerAuth": []
@@ -11826,7 +11826,7 @@
         "tags": [
           "Admin finance"
         ],
-        "description": "Whole VND; UTC periods with exclusive periodEndsAt for entries. Negative periods require recovery. Owner/list responses contain masked account numbers only. ADMIN reveal is audited. Confirm returns 409 if snapshot changed or exceptions remain. Payouts require a current verified account and evidence for VERIFIED; transferReference is globally unique.",
+        "description": "Whole VND; UTC periods with exclusive periodEndsAt for entries. Negative periods require recovery. Owner/list responses contain masked account numbers only. ADMIN reveal is audited. Confirm returns 409 if snapshot changed or exceptions remain. Payouts require the current account version saved by the store and evidence for VERIFIED; transferReference is globally unique.",
         "security": [
           {
             "bearerAuth": []
@@ -11908,7 +11908,7 @@
         "tags": [
           "Admin finance"
         ],
-        "description": "Whole VND; UTC periods with exclusive periodEndsAt for entries. Negative periods require recovery. Owner/list responses contain masked account numbers only. ADMIN reveal is audited. Confirm returns 409 if snapshot changed or exceptions remain. Payouts require a current verified account and evidence for VERIFIED; transferReference is globally unique.",
+        "description": "Whole VND; UTC periods with exclusive periodEndsAt for entries. Negative periods require recovery. Owner/list responses contain masked account numbers only. ADMIN reveal is audited. Confirm returns 409 if snapshot changed or exceptions remain. Payouts require the current account version saved by the store and evidence for VERIFIED; transferReference is globally unique.",
         "security": [
           {
             "bearerAuth": []
@@ -11985,7 +11985,7 @@
         "tags": [
           "Admin finance"
         ],
-        "description": "Whole VND; UTC periods with exclusive periodEndsAt for entries. Negative periods require recovery. Owner/list responses contain masked account numbers only. ADMIN reveal is audited. Confirm returns 409 if snapshot changed or exceptions remain. Payouts require a current verified account and evidence for VERIFIED; transferReference is globally unique.",
+        "description": "Whole VND; UTC periods with exclusive periodEndsAt for entries. Negative periods require recovery. Owner/list responses contain masked account numbers only. ADMIN reveal is audited. Confirm returns 409 if snapshot changed or exceptions remain. Payouts require the current account version saved by the store and evidence for VERIFIED; transferReference is globally unique.",
         "security": [
           {
             "bearerAuth": []
@@ -12074,7 +12074,7 @@
         "tags": [
           "Admin finance"
         ],
-        "description": "Whole VND; UTC periods with exclusive periodEndsAt for entries. Negative periods require recovery. Owner/list responses contain masked account numbers only. ADMIN reveal is audited. Confirm returns 409 if snapshot changed or exceptions remain. Payouts require a current verified account and evidence for VERIFIED; transferReference is globally unique.",
+        "description": "Whole VND; UTC periods with exclusive periodEndsAt for entries. Negative periods require recovery. Owner/list responses contain masked account numbers only. ADMIN reveal is audited. Confirm returns 409 if snapshot changed or exceptions remain. Payouts require the current account version saved by the store and evidence for VERIFIED; transferReference is globally unique.",
         "security": [
           {
             "bearerAuth": []
@@ -12158,7 +12158,7 @@
         "tags": [
           "Admin finance"
         ],
-        "description": "Whole VND; UTC periods with exclusive periodEndsAt for entries. Negative periods require recovery. Owner/list responses contain masked account numbers only. ADMIN reveal is audited. Confirm returns 409 if snapshot changed or exceptions remain. Payouts require a current verified account and evidence for VERIFIED; transferReference is globally unique.",
+        "description": "Whole VND; UTC periods with exclusive periodEndsAt for entries. Negative periods require recovery. Owner/list responses contain masked account numbers only. ADMIN reveal is audited. Confirm returns 409 if snapshot changed or exceptions remain. Payouts require the current account version saved by the store and evidence for VERIFIED; transferReference is globally unique.",
         "security": [
           {
             "bearerAuth": []
@@ -12241,7 +12241,7 @@
         "tags": [
           "Admin finance"
         ],
-        "description": "Whole VND; UTC periods with exclusive periodEndsAt for entries. Negative periods require recovery. Owner/list responses contain masked account numbers only. ADMIN reveal is audited. Confirm returns 409 if snapshot changed or exceptions remain. Payouts require a current verified account and evidence for VERIFIED; transferReference is globally unique.",
+        "description": "Whole VND; UTC periods with exclusive periodEndsAt for entries. Negative periods require recovery. Owner/list responses contain masked account numbers only. ADMIN reveal is audited. Confirm returns 409 if snapshot changed or exceptions remain. Payouts require the current account version saved by the store and evidence for VERIFIED; transferReference is globally unique.",
         "security": [
           {
             "bearerAuth": []
@@ -12367,7 +12367,7 @@
         "tags": [
           "Admin finance"
         ],
-        "description": "Whole VND; UTC periods with exclusive periodEndsAt for entries. Negative periods require recovery. Owner/list responses contain masked account numbers only. ADMIN reveal is audited. Confirm returns 409 if snapshot changed or exceptions remain. Payouts require a current verified account and evidence for VERIFIED; transferReference is globally unique.",
+        "description": "Whole VND; UTC periods with exclusive periodEndsAt for entries. Negative periods require recovery. Owner/list responses contain masked account numbers only. ADMIN reveal is audited. Confirm returns 409 if snapshot changed or exceptions remain. Payouts require the current account version saved by the store and evidence for VERIFIED; transferReference is globally unique.",
         "security": [
           {
             "bearerAuth": []
