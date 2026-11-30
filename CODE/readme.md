@@ -35,6 +35,8 @@ Emulator mặc định gọi `http://10.0.2.2:8080/`. Cấu trúc mã gồm `app
 
 ### Điện thoại thật qua ADB
 
+Chế độ này dùng để phát triển trên máy của từng người. Để phát hành APK dùng qua Internet, triển khai backend ở một địa chỉ HTTPS mà các thiết bị truy cập được, rồi đặt `API_BASE_URL` thành URL đó khi build bản release.
+
 Chạy backend trên máy tính ở cổng 8080. Bật USB debugging trên điện thoại và kết nối bằng ADB. Trong `CODE/android`, dùng serial của điện thoại ở dòng có trạng thái `device` để chuyển tiếp cổng và cài APK debug.
 
 ```powershell
