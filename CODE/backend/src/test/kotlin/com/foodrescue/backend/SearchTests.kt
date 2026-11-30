@@ -117,6 +117,42 @@ class SearchTests : StoreTestFixtures() {
         assertEquals(400, call("/api/v1/store-map?minLat=10", token = customer).statusCode())
     }
 
+    @Test fun `district filters stores pins and sellable boxes before pagination`() {
+        setup()
+        val bakery = shop("Z Cô Ba", "owner@example.test", 10.7769, 106.7009)
+        val other = shop("A Bakery", "next@example.test", 10.777, 106.701)
+        val batch = offer(bakery)
+        offer(other)
+        fun address(id: String, value: String) {
+            jdbc.update("UPDATE store SET address=? WHERE id=?", value, UUID.fromString(id))
+        }
+        address(bakery, "12 Lê Lợi, Q.1, TP.HCM")
+        address(other, "20 Lê Lợi, Quận 10, TP.HCM")
+        assertEquals(listOf(batch), ids("districtCode=Q1&size=1"))
+        assertEquals(2, ids(nearQ).size)
+        val stores = json(call("/api/v1/store-search?districtCode=Q1&size=1", token = customer))
+        assertEquals(1, stores["totalElements"].asInt())
+        assertEquals(bakery, stores["content"][0]["id"].asString())
+        val pins = items(json(call("/api/v1/store-map?minLat=10.7&maxLat=10.8&minLng=106.6&maxLng=106.8&districtCode=Q1", token = customer)))
+        assertEquals(listOf(bakery), pins.map { it["id"].asString() })
+        assertEquals("Q1", pins.single()["districtCode"].asString())
+        jdbc.update("UPDATE physical_box SET status='RESERVED' WHERE current_batch_id=?", UUID.fromString(batch))
+        assertTrue(ids("districtCode=Q1").isEmpty())
+        assertEquals(0, json(call("/api/v1/store-search?districtCode=Q1", token = customer))["content"][0]["openOffers"].asInt())
+        address(bakery, "12 Đường Quận 1, Phường Bến Thành")
+        assertTrue(items(json(call("/api/v1/store-search?districtCode=Q1", token = customer))["content"]).isEmpty())
+        assertEquals(2, json(call("/api/v1/store-search", token = customer))["totalElements"].asInt())
+    }
+
+    @Test fun `district address aliases require an unambiguous complete component`() {
+        fun code(address: String) = jdbc.queryForObject("select foodrescue_district_code(?)", String::class.java, address)
+        assertEquals("Q11", code("12 abc, QUẬN 11, TP.HCM"))
+        assertEquals("THU_DUC", code("12 abc, TP. Thủ Đức"))
+        assertEquals("BINH_THANH", code("x, Q. Binh Thanh"))
+        assertNull(code("12 Đường Quận 1"))
+        assertNull(code("12 abc, Q.1, Quận 10"))
+    }
+
     @Test fun `AC-07 cover and authentication`() {
         setup()
         val s = shop("Gần", "owner@example.test", 10.7769, 106.7009)

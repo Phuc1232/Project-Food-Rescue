@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- AC-04,05 (T9.2): Secret-safe stdout; production wins when profiles are mixed. -->
+<configuration>
+    <springProfile name="prod | !(dev | test)">
+        <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+            <encoder class="com.foodrescue.backend.monitoring.logging.SafeLogEncoder">
+                <json>true</json>
+            </encoder>
+        </appender>
+    </springProfile>
+    <springProfile name="!prod &amp; (dev | test)">
+        <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+            <encoder class="com.foodrescue.backend.monitoring.logging.SafeLogEncoder">
+                <json>false</json>
+            </encoder>
+        </appender>
+    </springProfile>
+    <root level="INFO"><appender-ref ref="CONSOLE"/></root>
+</configuration>

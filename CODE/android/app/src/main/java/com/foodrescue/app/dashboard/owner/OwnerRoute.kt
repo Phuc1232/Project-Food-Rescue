@@ -54,6 +54,7 @@ internal fun OwnerRoute(email: String, vm: StoreManagementViewModel, onCustomer:
     var showNotes by rememberSaveable { mutableStateOf(false) }
     var page by rememberSaveable { mutableStateOf(OwnerPage.ROOT) }
     var locationReturn by rememberSaveable { mutableStateOf(OwnerPage.REGISTER) }
+    var scrollToAddress by rememberSaveable { mutableStateOf(false) }
     var payoutReturn by rememberSaveable { mutableStateOf(OwnerTab.STORE) }
     val chooseLocation: () -> Unit = { locationReturn = page; page = OwnerPage.LOCATION }
     var confirmExit by rememberSaveable { mutableStateOf(false) }
@@ -131,14 +132,20 @@ internal fun OwnerRoute(email: String, vm: StoreManagementViewModel, onCustomer:
                 }
             }
             page == OwnerPage.LOCATION -> StoreLocationPickerRoute(state.draft.location, state.draft.fullAddress, locationSource,
-                back, { vm.selectLocation(it); page = locationReturn })
+                back, { vm.selectLocation(it); page = locationReturn }, street = state.draft.address, ward = state.draft.area,
+                district = state.draft.district, onEditAddress = {
+                    if (locationReturn != OwnerPage.EDIT_PROFILE) vm.editRegistrationAddress()
+                    scrollToAddress = true
+                    page = locationReturn
+                })
             registering -> StoreProfileFormScreen(state, email, true, vm::edit, vm::accept, vm::nextStep, back, vm::submit, vm::saveDraft,
-                onChooseLocation = chooseLocation, onAttachDocument = vm::attachDocument)
+                onChooseLocation = chooseLocation, onAttachDocument = vm::attachDocument,
+                scrollToAddress = scrollToAddress, onAddressShown = { scrollToAddress = false })
             !approved || page == OwnerPage.REVIEW -> StoreReviewScreen(store, email, back, { vm.beginProfileEdit(); page = OwnerPage.REGISTER })
             page == OwnerPage.PROFILE -> OwnerStoreProfileScreen(store, email, back, { vm.beginProfileEdit(); page = OwnerPage.EDIT_PROFILE },
                 busy = state.busy, error = state.error, onCancelChange = vm::cancelProfileChange, onReload = { vm.load(force = true) })
             page == OwnerPage.EDIT_PROFILE -> StoreProfileFormScreen(state, email, false, vm::edit, vm::accept, vm::nextStep, back, vm::saveProfile, vm::saveDraft,
-                onChooseLocation = chooseLocation)
+                onChooseLocation = chooseLocation, scrollToAddress = scrollToAddress, onAddressShown = { scrollToAddress = false })
             page == OwnerPage.PAYOUT -> StorePayoutScreen(state, vm::editPayout, back, vm::validatePayout, vm::savePayout)
             page == OwnerPage.MENU -> menuContent(store.profile.name, back)
             page == OwnerPage.ROOT && tab == OwnerTab.BOXES && boxesFullscreen ->

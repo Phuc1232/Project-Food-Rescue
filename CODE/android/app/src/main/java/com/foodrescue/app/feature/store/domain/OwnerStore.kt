@@ -1,10 +1,13 @@
 package com.foodrescue.app.feature.store.domain
 
+import com.foodrescue.geography.HcmWards
+import com.foodrescue.app.core.common.StoreDistricts
+import com.foodrescue.app.core.util.searchKey
 import com.foodrescue.app.core.common.GeoPoint
 import com.foodrescue.app.core.common.PickupLocation
 
 internal enum class StoreReviewStatus { DRAFT, PENDING, APPROVED, CHANGES_REQUIRED }
-internal enum class StoreField { NAME, CATEGORY, CONTACT, PHONE, ADDRESS, AREA, DESCRIPTION, OPEN, CLOSE, LOCATION, EMAIL }
+internal enum class StoreField { NAME, CATEGORY, CONTACT, PHONE, ADDRESS, AREA, DESCRIPTION, OPEN, CLOSE, LOCATION, EMAIL, DISTRICT }
 internal enum class PayoutField { BANK, HOLDER, NUMBER }
 
 internal data class OwnerStoreProfile(
@@ -19,12 +22,30 @@ internal data class OwnerStoreProfile(
     val closesAt: String = "21:00",
     val location: GeoPoint? = null,
     val contactEmail: String = "",
+    val district: String = "",
 ) {
-    val fullAddress: String get() = listOf(address, area, "TP. Hồ Chí Minh").filter { it.isNotBlank() }.joinToString(", ")
+    val fullAddress: String get() = listOf(address, area, district, "TP. Hồ Chí Minh").filter { it.isNotBlank() }.distinct().joinToString(", ")
     val pickupLocation: PickupLocation? get() = location?.let { PickupLocation(it.latitude, it.longitude, fullAddress) }
     fun normalized() = copy(name = name.trim(), contactName = contactName.trim(), phone = phone.trim(),
         address = address.trim(), area = area.trim(), description = description.trim(),
         opensAt = opensAt.trim(), closesAt = closesAt.trim(), contactEmail = contactEmail.trim())
+}
+
+/** The API's address includes the ward (if known), familiar district and city. */
+internal data class StoreAddressFields(val street: String, val ward: String, val district: String) {
+    companion object {
+        fun from(address: String): StoreAddressFields {
+            val district = address.split(',').map(String::trim).lastOrNull { it in HcmWards.districts }
+                ?: StoreDistricts.fromAddress(address).orEmpty()
+            val parts = address.split(',').map(String::trim).filter { part ->
+                part.isNotBlank() && (district.isEmpty() || (part != district && StoreDistricts.component(part) != district)) &&
+                    part.searchKey().replace(Regex("[. ]"), "") !in setOf("tphcm", "tphochiminh", "thanhphohochiminh", "hochiminh")
+            }
+            val ward = if (parts.size > 1) parts.last() else ""
+            val street = if (parts.size > 1) parts.dropLast(1) else parts
+            return StoreAddressFields(street.joinToString(", "), ward, district)
+        }
+    }
 }
 
 internal data class StorePayoutAccount(val bank: String = "", val holder: String = "", val number: String = "",

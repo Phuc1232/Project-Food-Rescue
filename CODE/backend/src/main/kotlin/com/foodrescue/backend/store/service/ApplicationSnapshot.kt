@@ -9,7 +9,7 @@ import java.util.UUID
 data class ApplicationSnapshot(
     val storeName: String, val address: String, val latitude: BigDecimal, val longitude: BigDecimal, val timezone: String,
     val contactPhone: String, val businessDescription: String?, val openingHours: List<OpeningHourView>,
-    val documents: List<SnapshotDocument>
+    val documents: List<SnapshotDocument>, val wardCode: String? = null, val legacyDistrict: String? = null
 )
 
 data class SnapshotDocument(val type: String, val fileId: UUID)

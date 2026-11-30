@@ -8,6 +8,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.foodrescue.app.feature.store.domain.*
 import com.foodrescue.app.core.common.GeoPoint
+import com.foodrescue.app.core.network.ApiException
+import com.foodrescue.app.core.network.ApiError
+import com.foodrescue.app.core.network.userMessage
+import com.foodrescue.geography.HcmWards
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -26,16 +30,18 @@ internal class StoreManagementViewModel(
         viewModelScope.launch {
             try {
                 val store = repository.load()
-                val form = savedState.get<ArrayList<String>>("store.form")?.takeIf { it.size in listOf(9, 11, 12) }
+                val form = savedState.get<ArrayList<String>>("store.form")?.takeIf { it.size in listOf(9, 11, 12, 13) }
                 val draft = form?.let {
                     val point = if (it.size == 9) store.profile.location else runCatching {
                         GeoPoint(it[9].toDouble(), it[10].toDouble())
                     }.getOrNull()
-                    OwnerStoreProfile(it[0], it[1], it[2], it[3], it[4], it[5], it[6], it[7], it[8], point, it.getOrNull(11) ?: store.profile.contactEmail)
+                    OwnerStoreProfile(it[0], it[1], it[2], it[3], it[4], it[5], it[6], it[7], it[8], point, it.getOrNull(11) ?: store.profile.contactEmail, it.getOrNull(12) ?: store.profile.district)
                 }
                     ?: store.profile
                 val bank = savedState.get<ArrayList<String>>("store.bank")?.takeIf { it.size == 3 }
+                val documents = repository.documentDraft?.entries.orEmpty()
                 state = state.copy(store = store, draft = draft,
+                    documents = documents.mapValues { it.value.uri }, uploaded = documents.filterValues { it.fileId != null }.keys,
                     payoutDraft = bank?.let { StorePayoutAccount(it[0], it[1], it[2]) } ?: store.payout ?: StorePayoutAccount(),
                     step = (savedState.get<Int>("store.step") ?: 0).coerceIn(0, 2),
                     accepted = savedState["store.accepted"] ?: false, loading = false, busy = false)
@@ -66,6 +72,8 @@ internal class StoreManagementViewModel(
             StoreField.CONTACT -> draft.copy(contactName = value)
             StoreField.PHONE -> draft.copy(phone = value.take(13))
             StoreField.ADDRESS -> draft.copy(address = value, location = draft.location.takeIf { value.trim() == draft.address.trim() })
+            StoreField.DISTRICT -> draft.copy(district = value,
+                area = draft.area.takeIf { HcmWards.find(it, value) != null || value == draft.district }.orEmpty(), location = draft.location.takeIf { value == draft.district })
             StoreField.AREA -> draft.copy(area = value, location = draft.location.takeIf { value.trim() == draft.area.trim() })
             StoreField.DESCRIPTION -> draft.copy(description = value)
             StoreField.OPEN -> draft.copy(opensAt = value.take(5))
@@ -100,20 +108,28 @@ internal class StoreManagementViewModel(
     }
 
     fun previousStep() { if (!state.busy) setStep((state.step - 1).coerceAtLeast(0)) }
+    fun editRegistrationAddress() { if (!state.busy) setStep(1) }
     fun nextStep() {
         if (state.busy) return
         val relevant = if (state.step == 0) setOf(StoreField.NAME, StoreField.CATEGORY, StoreField.DESCRIPTION)
             else StoreField.entries.toSet() - setOf(StoreField.NAME, StoreField.CATEGORY, StoreField.DESCRIPTION)
-        val errors = state.draft.validationErrors().intersect(relevant)
+        // A draft can reach review before the owner has confirmed its pickup pin.
+        val errors = registrationErrors().intersect(relevant) - StoreField.LOCATION
         state = state.copy(errors = errors)
         if (errors.isEmpty()) setStep((state.step + 1).coerceAtMost(2))
     }
     private fun setStep(step: Int) { state = state.copy(step = step); savedState["store.step"] = step }
 
-    fun saveDraft() = perform(StoreSaved.DRAFT) { repository.saveDraft(state.draft) }
+    fun saveDraft() = perform(StoreSaved.DRAFT) {
+        val local = repository.saveDraft(state.draft)
+        state.store?.copy(profile = local.profile) ?: local
+    }
+    private fun registrationErrors() = state.draft.validationErrors() +
+        if (state.requiresDocuments && HcmWards.find(state.draft.area, state.draft.district) == null) setOf(StoreField.AREA) else emptySet()
+
     fun submit() {
-        val errors = state.draft.validationErrors()
-        state = state.copy(errors = errors, acceptanceError = !state.accepted)
+        val errors = registrationErrors()
+        state = state.copy(errors = errors, acceptanceError = errors.isEmpty() && !state.accepted)
         if (errors.isNotEmpty()) { setStep(if (StoreField.NAME in errors || StoreField.CATEGORY in errors) 0 else 1); return }
         if (!state.accepted) return
         if (state.requiresDocuments && !state.documents.keys.containsAll(requiredStoreDocuments.keys)) {
@@ -122,7 +138,10 @@ internal class StoreManagementViewModel(
         perform(StoreSaved.APPLICATION) { repository.submit(state.draft, state.documents) }
     }
     fun attachDocument(type: String, uri: String) {
-        if (!state.busy && type in requiredStoreDocuments) state = state.copy(documents = state.documents + (type to uri), error = null)
+        if (state.busy || type !in requiredStoreDocuments) return
+        repository.documentDraft?.select(type, uri)
+        state = state.copy(documents = state.documents + (type to uri), uploaded = state.uploaded - type,
+            documentErrors = state.documentErrors - type, error = null)
     }
     fun saveProfile() {
         val errors = state.draft.validationErrors()
@@ -148,6 +167,45 @@ internal class StoreManagementViewModel(
         savedState.remove<Int>("store.step")
         savedState.remove<Boolean>("store.accepted")
     }
+    private fun submissionFailure(error: Throwable, uploadType: String? = null) {
+        val api = (error as? ApiException)?.error
+        val fields = (api as? ApiError.Validation)?.fields.orEmpty()
+        val invalid = fields.mapNotNull { violation ->
+            when (violation.field.substringBefore('[').substringBefore('.')) {
+                "storeName" -> StoreField.NAME
+                "businessDescription" -> StoreField.DESCRIPTION
+                "latitude", "longitude" -> StoreField.LOCATION
+                "address" -> StoreField.ADDRESS
+                "wardCode" -> StoreField.AREA
+                "legacyDistrict" -> StoreField.DISTRICT
+                "contactPhone" -> StoreField.PHONE
+                "openingHours" -> if (violation.field.endsWith("opensAt")) StoreField.OPEN else StoreField.CLOSE
+                else -> null
+            }
+        }.toSet()
+        val documentTypes = state.documents.keys.toList()
+        val badDocs = fields.filter { it.field.startsWith("documents") }.flatMap { violation ->
+            val index = violation.field.substringAfter('[', "").substringBefore(']').toIntOrNull()
+            index?.let { documentTypes.getOrNull(it) }?.let(::listOf) ?: documentTypes
+        }.toSet() + listOfNotNull(uploadType.takeIf { api == null || api is ApiError.Validation })
+        val message = when {
+            api is ApiError.RateLimited -> api.userMessage()
+            uploadType != null && (api == null || api is ApiError.Validation) ->
+                "Kiểm tra " + requiredStoreDocuments[uploadType] + ". Chọn tệp JPEG, PNG, WebP hoặc PDF đọc được, tối đa 10 MB."
+            invalid.isNotEmpty() -> "Cần kiểm tra lại " + invalid.joinToString(", ") { it.label.lowercase() } + "."
+            badDocs.isNotEmpty() && api is ApiError.Validation -> "Kiểm tra giấy tờ được đánh dấu rồi gửi lại."
+            else -> api?.userMessage() ?: "Chưa gửi được hồ sơ. Vui lòng thử lại."
+        }
+        val step = when {
+            invalid.any { it in setOf(StoreField.NAME, StoreField.DESCRIPTION) } -> 0
+            invalid.isNotEmpty() -> 1
+            else -> 2
+        }
+        state = state.copy(busy = false, errors = invalid, documentErrors = badDocs, error = message,
+            uploaded = repository.documentDraft?.entries.orEmpty().filterValues { it.fileId != null }.keys)
+        setStep(step)
+    }
+
     private fun perform(kind: StoreSaved, action: suspend () -> OwnerStore) {
         if (state.busy || state.store == null) return
         state = state.copy(busy = true, error = null)
@@ -155,6 +213,7 @@ internal class StoreManagementViewModel(
             try {
                 val store = action()
                 state = state.copy(store = store, busy = false, saved = kind)
+                if (kind == StoreSaved.APPLICATION) state = state.copy(documents = emptyMap(), uploaded = emptySet(), documentErrors = emptySet())
                 if (kind != StoreSaved.DRAFT) {
                     savedState.remove<ArrayList<String>>("store.form")
                     savedState.remove<ArrayList<String>>("store.bank")
@@ -162,6 +221,11 @@ internal class StoreManagementViewModel(
                     savedState.remove<Boolean>("store.accepted")
                 }
             } catch (error: CancellationException) { throw error
+            } catch (failure: ApplicationUploadFailure) {
+                submissionFailure(failure.cause ?: failure, failure.type)
+            } catch (failure: ApiException) {
+                if (kind == StoreSaved.APPLICATION) submissionFailure(failure)
+                else state = state.copy(busy = false, error = failure.error.userMessage())
             } catch (_: PendingStoreProfileChange) { state = state.copy(busy = false,
                 error = "Đã có yêu cầu đổi thông tin đang chờ duyệt. Xem hoặc hủy yêu cầu đó trước khi gửi thay đổi mới.")
             } catch (_: Exception) { state = state.copy(busy = false, error = "Chưa lưu được thông tin. Nội dung của bạn vẫn được giữ lại, vui lòng thử lại.") }
@@ -170,7 +234,7 @@ internal class StoreManagementViewModel(
     private fun rememberDraft() {
         val d = state.draft
         savedState["store.form"] = arrayListOf(d.name, d.category, d.contactName, d.phone, d.address, d.area, d.description,
-            d.opensAt, d.closesAt, d.location?.latitude?.toString().orEmpty(), d.location?.longitude?.toString().orEmpty(), d.contactEmail)
+            d.opensAt, d.closesAt, d.location?.latitude?.toString().orEmpty(), d.location?.longitude?.toString().orEmpty(), d.contactEmail, d.district)
     }
     private fun rememberPayout() {
         val d = state.payoutDraft

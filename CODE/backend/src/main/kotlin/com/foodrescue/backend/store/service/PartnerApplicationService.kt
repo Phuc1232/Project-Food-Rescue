@@ -21,6 +21,7 @@ import com.foodrescue.backend.store.repository.StoreOpeningHourRepository
 import com.foodrescue.backend.store.repository.StoreRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import com.foodrescue.geography.HcmWards
 import java.time.Clock
 import java.time.ZoneId
 import java.util.UUID
@@ -54,7 +55,13 @@ class PartnerApplicationService(
         val timezone = request.timezone?.trim().takeUnless { it.isNullOrEmpty() } ?: DEFAULT_ZONE
         val (shifts, hourErrors) = hoursValidator.validate(request.openingHours!!)
         val (documents, documentErrors) = documentValidator.validate(request.documents!!, applicantId)
-        val errors = hourErrors + documentErrors + listOfNotNull(
+        // Existing clients send one formatted address. Recognize canonical wards while accepting legacy free text.
+        val addressParts = request.address.orEmpty().split(',').map(String::trim).drop(1)
+        val ward = HcmWards.entries.singleOrNull { it.name in addressParts }
+        val district = addressParts.lastOrNull { it in HcmWards.districts }
+        val addressErrors = if (ward != null && district != null && district !in ward.districts)
+            listOf(FieldViolation("legacyDistrict", "District does not match ward")) else emptyList()
+        val errors = addressErrors + hourErrors + documentErrors + listOfNotNull(
             FieldViolation("timezone", "Unknown timezone").takeUnless { validZone(timezone) })
         if (errors.isNotEmpty()) throw ApiException(400, "VALIDATION_FAILED", "Invalid request", errors)
 
@@ -72,7 +79,7 @@ class PartnerApplicationService(
             description,
             shifts.map { OpeningHourView(it.dayOfWeek, it.shiftNumber, it.opensAt.format(PartnerApplicationViews.HH_MM),
                 it.closesAt.format(PartnerApplicationViews.HH_MM), it.closesNextDay) },
-            documents.map { SnapshotDocument(it.type.name, it.file.id!!) })
+            documents.map { SnapshotDocument(it.type.name, it.file.id!!) }, ward?.code, district)
         val application = applications.saveAndFlush(PartnerApplication(store, applicant, (latest?.revision ?: 0) + 1,
             views.toJson(snapshot), ApplicationStatus.SUBMITTED, submittedAt = clock.instant()))
         attachments.saveAll(documents.map { Attachment(it.file, partnerApplication = application) })

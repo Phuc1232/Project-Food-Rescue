@@ -1,0 +1,36 @@
+server:
+  forward-headers-strategy: none
+  error:
+    include-message: never
+    include-stacktrace: never
+logging:
+  level:
+    root: ${LOG_LEVEL:INFO}
+
+spring:
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USER}
+    password: ${DB_PASSWORD}
+  mail:
+    host: ${MAIL_HOST}
+    port: ${MAIL_PORT}
+    properties:
+      mail.smtp.starttls.enable: true
+      mail.smtp.starttls.required: true
+auth:
+  action-base-url: ${AUTH_ACTION_BASE_URL}
+  mail-from: ${MAIL_FROM}
+  jwt:
+    issuer: ${JWT_ISSUER}
+    audience: ${JWT_AUDIENCE}
+files:
+  # Required in production: a persistent volume outside the source tree (roadmap D4).
+  storage-dir: ${FILE_STORAGE_DIR}
+# T6.1: production always uses payOS; missing keys stop the application at startup.
+payment:
+  gateway: payos
+# Where payOS sends the customer back after paying / cancelling: required in production (no localhost default), HTTPS checked at startup.
+payos:
+  return-url: ${PAYOS_RETURN_URL}
+  cancel-url: ${PAYOS_CANCEL_URL}

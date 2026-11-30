@@ -73,6 +73,10 @@ internal fun CustomerRoute(
     var viewport by rememberSaveable { mutableStateOf(emptyList<Double>()) }
     val pages = rememberSaveableStateHolder()
     val state = vm.state
+    LaunchedEffect(state.point, locationSource) {
+        val point = state.point ?: return@LaunchedEffect
+        if (vm.state.gpsArea == null) vm.resolvedArea(point, locationSource.areaName(point))
+    }
     val bookingState = booking.state
     val colors = MaterialTheme.colorScheme
     val keyboard = LocalSoftwareKeyboardController.current

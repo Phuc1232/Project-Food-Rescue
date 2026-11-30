@@ -16,7 +16,10 @@ extra["jackson-bom.version"] = "3.1.7"
 
 repositories { mavenCentral() }
 
+sourceSets.main { resources.srcDir("geography/resources") }
+
 kotlin {
+    sourceSets.main { kotlin.srcDir("geography/kotlin") }
     jvmToolchain(21)
     compilerOptions {
         freeCompilerArgs.addAll("-Xjsr305=strict", "-Xannotation-default-target=param-property")

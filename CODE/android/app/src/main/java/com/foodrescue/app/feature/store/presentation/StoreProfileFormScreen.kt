@@ -2,6 +2,8 @@ package com.foodrescue.app.feature.store.presentation
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -17,6 +19,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.foodrescue.app.core.designsystem.component.*
+import com.foodrescue.app.core.designsystem.component.map.*
+import com.foodrescue.geography.HcmWards
 import com.foodrescue.app.feature.store.domain.*
 import com.foodrescue.app.feature.store.presentation.component.*
 
@@ -24,24 +28,35 @@ import com.foodrescue.app.feature.store.presentation.component.*
 internal fun StoreProfileFormScreen(state: StoreManagementState, email: String, registering: Boolean,
     onEdit: (StoreField, String) -> Unit, onAccept: (Boolean) -> Unit, onNext: () -> Unit,
     onBack: () -> Unit, onSave: () -> Unit, onSaveDraft: () -> Unit, modifier: Modifier = Modifier,
-    onChooseLocation: () -> Unit = {}, onAttachDocument: (String, String) -> Unit = { _, _ -> }) {
-    var pendingType by remember { mutableStateOf<String?>(null) }
+    onChooseLocation: () -> Unit = {}, onAttachDocument: (String, String) -> Unit = { _, _ -> },
+    scrollToAddress: Boolean = false, onAddressShown: () -> Unit = {}) {
+    val resolver = androidx.compose.ui.platform.LocalContext.current.contentResolver
+    var pendingType by rememberSaveable { mutableStateOf<String?>(null) }
     val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
-        val type = pendingType; if (uri != null && type != null) onAttachDocument(type, uri.toString()); pendingType = null
+        val type = pendingType
+        if (uri != null && type != null) {
+            try { resolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            catch (_: SecurityException) { /* Some providers only grant access for this session. */ }
+            onAttachDocument(type, uri.toString())
+        }
+        pendingType = null
     }
     val review = registering && state.step == 2
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
     fun finishInput(action: () -> Unit) { focus.clearFocus(); keyboard?.hide(); action() }
     FoodRescuePage(if (registering) "Đăng ký đối tác" else "Chỉnh sửa cửa hàng", onBack, modifier, footer = {
-        if (state.errors.isNotEmpty() || state.acceptanceError) {
-            Text(if (state.acceptanceError) "Vui lòng xác nhận thông tin trước khi gửi." else "Kiểm tra lại các thông tin được đánh dấu.",
-                color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(bottom = 8.dp))
+        Column(Modifier.imePadding()) {
+            if (state.errors.isNotEmpty() || state.acceptanceError) {
+                Text(if (state.acceptanceError) "Vui lòng xác nhận thông tin trước khi gửi." else "Kiểm tra lại các thông tin được đánh dấu.",
+                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(bottom = 8.dp))
+            }
+            FoodRescueButton(if (state.busy) "Đang lưu…" else if (!registering) "Lưu thay đổi" else if (review) "Gửi hồ sơ" else "Tiếp tục",
+                { finishInput(if (registering && !review) onNext else onSave) }, Modifier.fillMaxWidth(), enabled = !state.busy)
+            if (registering) TextButton(onClick = { finishInput(onSaveDraft) }, enabled = !state.busy,
+                modifier = Modifier.fillMaxWidth()) { Text("Lưu nháp và quay lại") }
         }
-        FoodRescueButton(if (state.busy) "Đang lưu…" else if (!registering) "Lưu thay đổi" else if (review) "Gửi hồ sơ" else "Tiếp tục",
-            { finishInput(if (registering && !review) onNext else onSave) }, Modifier.fillMaxWidth(), enabled = !state.busy)
-        if (registering && !review) TextButton(onClick = { finishInput(onSaveDraft) }, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) { Text("Lưu nháp và quay lại") }
     }) {
         if (registering) {
             val titles = listOf("Cửa hàng của bạn", "Liên hệ & địa điểm", "Kiểm tra hồ sơ")
@@ -63,12 +78,33 @@ internal fun StoreProfileFormScreen(state: StoreManagementState, email: String, 
             }
         }
         if (review) {
+            FoodRescueCard {
+                StoreSectionTitle("Vị trí nhận hàng")
+                val pickup = state.draft.pickupLocation?.takeIf { it.latitude in -85.0..85.0 }
+                if (pickup == null) Text("Chưa có ghim. Hãy chọn vị trí trước khi gửi hồ sơ.")
+                else key(pickup) {
+                    var load by remember { mutableStateOf(MapLoadState.LOADING) }
+                    var retry by remember { mutableIntStateOf(0) }
+                    NativeLocationMap(listOf(LocationMapPin(1, pickup, "Cửa hàng")), 1, 0, retry, 0, 0,
+                        listOf(pickup.latitude, pickup.longitude, 16.0, 0.0), {}, {}, { load = it },
+                        Modifier.fillMaxWidth().height(152.dp), mode = LocationMapMode.PREVIEW)
+                    if (load == MapLoadState.ERROR) TextButton({ retry++ }) { Text("Tải lại bản đồ") }
+                }
+                OutlinedButton(onChooseLocation, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (pickup == null) "Chọn vị trí trên bản đồ" else "Sửa vị trí")
+                }
+            }
             FoodRescueCard { StoreSectionTitle(state.draft.name); StoreProfileValues(state.draft, email) }
             if (state.requiresDocuments) FoodRescueCard {
                 StoreSectionTitle("Giấy tờ đính kèm")
                 Text("Ảnh (JPEG/PNG/WebP) hoặc PDF, tối đa 10 MB mỗi tệp.", style = MaterialTheme.typography.bodySmall)
                 requiredStoreDocuments.forEach { (type, label) ->
-                    StoreValue(label, if (type in state.documents) "Đã chọn tệp" else "Chưa chọn")
+                    StoreValue(label, when (type) {
+                        in state.uploaded -> "Đã tải lên"
+                        in state.documents -> "Đã chọn tệp"
+                        else -> "Chưa chọn"
+                    })
+                    if (type in state.documentErrors) Text("Kiểm tra giấy tờ này.", color = MaterialTheme.colorScheme.error)
                     OutlinedButton(onClick = { pendingType = type; runCatching { picker.launch(arrayOf("image/*", "application/pdf")) } },
                         enabled = !state.busy, modifier = Modifier.fillMaxWidth()) { Text(if (type in state.documents) "Chọn lại" else "Chọn tệp") }
                 }
@@ -82,14 +118,14 @@ internal fun StoreProfileFormScreen(state: StoreManagementState, email: String, 
         } else {
             if (!registering || state.step == 0) FoodRescueCard {
                 StoreSectionTitle("Thông tin cửa hàng")
-                if (state.requiresDocuments) Text("Loại hình, người đại diện và email liên hệ chỉ dùng trong bản nháp trên thiết bị, chưa đồng bộ vào hồ sơ cửa hàng. Khu vực được gộp trong địa chỉ.", style = MaterialTheme.typography.bodySmall)
+                if (state.requiresDocuments) Text("Loại hình, người đại diện và email liên hệ chỉ dùng trong bản nháp trên thiết bị, chưa đồng bộ vào hồ sơ cửa hàng.", style = MaterialTheme.typography.bodySmall)
                 StoreFormField(StoreField.NAME, state.draft.name, state, onEdit)
                 StoreChoiceField(StoreField.CATEGORY.label, state.draft.category, storeCategories,
                     { onEdit(StoreField.CATEGORY, it) }, enabled = !state.busy)
                 OutlinedTextField(state.draft.description, { onEdit(StoreField.DESCRIPTION, it) },
                     modifier = Modifier.fillMaxWidth(), label = { Text(StoreField.DESCRIPTION.label) },
                     minLines = 3, maxLines = 6, enabled = !state.busy, shape = RoundedCornerShape(12.dp),
-                    supportingText = { Text(state.draft.description.length.toString() + "/500") })
+                    isError = StoreField.DESCRIPTION in state.errors, supportingText = { Text(state.draft.description.length.toString() + "/500") })
             }
             if (!registering || state.step == 1) {
                 FoodRescueCard {
@@ -101,14 +137,31 @@ internal fun StoreProfileFormScreen(state: StoreManagementState, email: String, 
                 }
                 FoodRescueCard {
                     StoreSectionTitle("Địa điểm nhận hàng")
-                    StoreFormField(StoreField.ADDRESS, state.draft.address, state, onEdit)
-                    StoreFormField(StoreField.AREA, state.draft.area, state, onEdit)
+                    val addressField = remember { BringIntoViewRequester() }
+                    val locationButton = remember { BringIntoViewRequester() }
+                    val locationError = StoreField.LOCATION in state.errors
+                    LaunchedEffect(scrollToAddress, locationError) {
+                        if (scrollToAddress) {
+                            addressField.bringIntoView()
+                            onAddressShown()
+                        } else if (locationError) locationButton.bringIntoView()
+                    }
+                    Box(Modifier.bringIntoViewRequester(addressField)) {
+                        StoreFormField(StoreField.ADDRESS, state.draft.address, state, onEdit)
+                    }
+                    val allAreas = "Tất cả khu vực"
+                    StoreChoiceField(StoreField.DISTRICT.label, state.draft.district, listOf(allAreas) + (com.foodrescue.app.core.common.StoreDistricts.labels + HcmWards.districts).distinct(),
+                        { onEdit(StoreField.DISTRICT, if (it == allAreas) "" else it) }, enabled = !state.busy,
+                        error = StoreField.DISTRICT.errorText.takeIf { StoreField.DISTRICT in state.errors })
+                    StoreChoiceField(StoreField.AREA.label, state.draft.area, HcmWards.choices(state.draft.district).map { it.name },
+                        { onEdit(StoreField.AREA, it) }, enabled = !state.busy,
+                        error = StoreField.AREA.errorText.takeIf { StoreField.AREA in state.errors })
                     StoreValue("Tỉnh / thành phố", "TP. Hồ Chí Minh")
                     StoreValue("Vị trí trên bản đồ", if (state.draft.location == null) "Chưa chọn vị trí" else "Đã ghim vị trí cửa hàng")
                     if (StoreField.LOCATION in state.errors) Text(StoreField.LOCATION.errorText,
                         color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                     OutlinedButton(onClick = { finishInput(onChooseLocation) }, enabled = !state.busy,
-                        modifier = Modifier.fillMaxWidth()) {
+                        modifier = Modifier.fillMaxWidth().bringIntoViewRequester(locationButton)) {
                         FoodRescueGlyph(FoodRescueIcon.PIN)
                         Text(if (state.draft.location == null) "Chọn vị trí trên bản đồ" else "Điều chỉnh vị trí", Modifier.padding(start = 8.dp))
                     }
@@ -137,10 +190,12 @@ private fun StoreFormField(field: StoreField, value: String, state: StoreManagem
 internal fun StoreChoiceField(label: String, value: String, choices: List<String>, onChoose: (String) -> Unit,
     enabled: Boolean = true, error: String? = null) {
     var expanded by rememberSaveable { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(label, style = MaterialTheme.typography.labelLarge)
         Box {
-            OutlinedButton(onClick = { expanded = true }, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
+            OutlinedButton(onClick = { focus.clearFocus(); keyboard?.hide(); expanded = true }, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                 shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(14.dp)) {
                 Text(value.ifBlank { "Chọn " + label.lowercase() }, Modifier.weight(1f))
                 FoodRescueGlyph(FoodRescueIcon.CHEVRON)

@@ -49,7 +49,7 @@ internal fun CatalogDiscoveryScreen(s: DiscoveryListUiState, searchMode: Boolean
                             Column(Modifier.weight(1f)) {
                                 Text("KHU VỰC NHẬN HỘP", fontSize = 9.sp, lineHeight = 14.sp, letterSpacing = 1.sp, color = colors.onSurfaceVariant, fontWeight = FontWeight.Medium)
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(s.district, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(s.district, fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f, fill = false), maxLines = 2, overflow = TextOverflow.Ellipsis)
                                     FoodRescueGlyph(FoodRescueIcon.CHEVRON, Modifier.size(17.dp))
                                 }
                             }
@@ -140,7 +140,7 @@ private fun StoreResult(box: DiscoveryShop, onClick: () -> Unit) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(box.name, style = MaterialTheme.typography.titleSmall)
                 Text(box.area + if (box.distanceMeters >= 0) " · ${distance(box.distanceMeters)}" else "", style = MaterialTheme.typography.bodySmall)
-                Text(if (box.count == 0L) "Chưa có đợt bán" else "${box.count} lựa chọn · Từ ${money(box.fromPrice)}",
+                Text(if (box.count == 0L) "Chưa có hộp mở bán" else "${box.count} lựa chọn · Từ ${money(box.fromPrice)}",
                     style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             }
         }

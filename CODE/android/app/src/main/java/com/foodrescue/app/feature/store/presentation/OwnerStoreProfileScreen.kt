@@ -41,7 +41,7 @@ internal fun StoreProfileValues(profile: OwnerStoreProfile, email: String) {
     StoreValue("Email đăng nhập", email)
     if (profile.contactEmail.isNotBlank()) StoreValue("Email liên hệ cửa hàng", profile.contactEmail)
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-    StoreValue("Địa điểm", profile.address + ", " + profile.area + ", TP. Hồ Chí Minh")
+    StoreValue("Địa điểm", profile.fullAddress)
     StoreValue("Vị trí trên bản đồ", if (profile.location == null) "Chưa chọn vị trí" else "Đã ghim vị trí cửa hàng")
     StoreValue("Giờ hoạt động", profile.opensAt + " – " + profile.closesAt +
         if (profile.closesAt < profile.opensAt) " (ngày hôm sau)" else "")
