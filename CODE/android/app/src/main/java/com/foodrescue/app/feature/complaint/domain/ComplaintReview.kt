@@ -5,7 +5,7 @@ import com.foodrescue.app.feature.order.domain.OrderStatus
 import com.foodrescue.app.feature.order.domain.statusAt
 import com.foodrescue.app.feature.surprisebox.domain.PackedBox
 
-internal enum class ComplaintReviewAction { RECEIVED, RESOLVED, REJECTED, REFUND_REQUESTED }
+internal enum class ComplaintReviewAction { RECEIVED, RESOLVED, REJECTED, REFUND_REQUESTED, INFO_REQUESTED }
 internal data class ComplaintReviewEvent(val action: ComplaintReviewAction, val actor: String,
     val atMillis: Long, val note: String = "", val refundAmount: Long = 0,
     val orderStatus: OrderStatus? = null, val paidAmount: Long = 0)
@@ -68,7 +68,7 @@ internal fun CustomerComplaint.review(expectedRevision: Long, action: ComplaintR
         } else require(refundAmount == 0L)
     }
     val nextStatus = when (action) {
-        ComplaintReviewAction.RECEIVED -> ComplaintStatus.IN_REVIEW
+        ComplaintReviewAction.RECEIVED, ComplaintReviewAction.INFO_REQUESTED -> ComplaintStatus.IN_REVIEW
         ComplaintReviewAction.REJECTED -> ComplaintStatus.REJECTED
         ComplaintReviewAction.RESOLVED, ComplaintReviewAction.REFUND_REQUESTED -> ComplaintStatus.RESOLVED
     }

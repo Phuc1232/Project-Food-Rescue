@@ -10,6 +10,7 @@ import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
+import mockwebserver3.SocketEffect
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
@@ -93,6 +94,25 @@ class NetworkStackTest {
         assertEquals(ApiError.Conflict("SOLD_OUT", "Hết hộp", "req-9"), error)
         assertEquals("key-1", server.takeRequest().headers[IDEMPOTENCY_HEADER])
         assertTrue(error!!.userMessage().contains("req-9"))
+    }
+
+    @Test fun `a closed socket retries a read once and never replays an order`() = runBlocking {
+        val reads = AtomicInteger()
+        val orders = AtomicInteger()
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest): MockResponse {
+                val closed = MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build()
+                if (request.method == "POST") {
+                    orders.incrementAndGet()
+                    return closed
+                }
+                return if (reads.incrementAndGet() == 1) closed else MockResponse.Builder().body("""{"name":"ok"}""").build()
+            }
+        }
+        assertEquals(Thing("ok"), api.thing())
+        assertEquals(2, reads.get())
+        assertTrue(runCatching { api.place("once") }.exceptionOrNull() is java.io.IOException)
+        assertEquals(1, orders.get())
     }
 
     @Test fun `offline maps to network error`() = runBlocking {

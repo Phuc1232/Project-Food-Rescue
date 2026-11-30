@@ -16,5 +16,6 @@ import java.util.UUID
 class StorePickupOrderController(private val service: PickupOrderService, private val current: CurrentAccount) {
     @GetMapping("/pickup-orders")
     fun list(@PathVariable storeId: UUID, @RequestParam(required = false) date: LocalDate?,
-             @RequestParam(required = false) status: OrderStatus?) = service.list(current.get().accountId, storeId, date, status)
+             @RequestParam(required = false) status: OrderStatus?, @RequestParam(defaultValue = "false") includeCompleted: Boolean) =
+        service.list(current.get().accountId, storeId, date, status, includeCompleted)
 }

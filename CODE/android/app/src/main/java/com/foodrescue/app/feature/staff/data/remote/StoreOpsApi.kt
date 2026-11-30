@@ -18,7 +18,8 @@ internal interface StoreOpsApi {
     @POST("api/v1/stores/{s}/sale-batches/{b}/boxes") suspend fun pack(@Path("s") store: String, @Path("b") batch: String, @Body body: BoxPackDto): BoxDetailDto
     @GET("api/v1/stores/{s}/boxes/{id}/prefill") suspend fun prefill(@Path("s") store: String, @Path("id") box: String): List<PrefillItemDto>
     @GET("api/v1/stores/{s}/boxes/{id}") suspend fun box(@Path("s") store: String, @Path("id") box: String): BoxDetailDto
-    @GET("api/v1/stores/{s}/pickup-orders") suspend fun pickupOrders(@Path("s") store: String): List<PickupOrderDto>
+    @GET("api/v1/stores/{s}/pickup-orders") suspend fun pickupOrders(@Path("s") store: String,
+        @Query("includeCompleted") includeCompleted: Boolean? = null): List<PickupOrderDto>
     @POST("api/v1/stores/{s}/pickup-codes/verify") suspend fun verify(@Path("s") store: String, @Body body: PickupVerifyDto): PickupVerificationDto
     @POST("api/v1/stores/{s}/orders/{o}/pickup-sessions/start") suspend fun startSession(@Path("s") store: String, @Path("o") order: String,
         @Header(IDEMPOTENCY_HEADER) key: String): PickupSessionDto
@@ -65,7 +66,7 @@ internal interface StoreOpsApi {
 @Serializable internal data class AllocatedBoxDto(val boxId: String, val boxCode: String = "", val boxStatus: String = "", val allocationStatus: String = "")
 @Serializable internal data class PickupOrderDto(val orderId: String, val orderCode: String, val status: String, val customerName: String? = null,
     val quantity: Int, val pickupStartsAt: String, val pickupEndsAt: String, val pickupAddress: String = "",
-    val boxes: List<AllocatedBoxDto> = emptyList(), val money: MoneyDto = MoneyDto(), val activeSessionId: String? = null)
+    val boxes: List<AllocatedBoxDto> = emptyList(), val money: MoneyDto = MoneyDto(), val activeSessionId: String? = null, val completedAt: String? = null)
 @Serializable internal data class PickupVerifyDto(val code: String)
 @Serializable internal data class PickupVerificationDto(val orderId: String, val orderCode: String, val orderStatus: String, val quantity: Int,
     val boxes: List<AllocatedBoxDto> = emptyList())
@@ -74,9 +75,10 @@ internal interface StoreOpsApi {
 @Serializable internal data class IncidentViewDto(val id: String, val orderId: String, val reason: String, val occurredAt: String, val actorId: String = "")
 @Serializable internal data class OverdueOrderDto(val orderId: String, val orderCode: String, val status: String, val customerDisplayName: String = "",
     val quantity: Int, val pickupStartsAt: String, val pickupEndsAt: String, val boxes: List<AllocatedBoxDto> = emptyList(),
-    val money: MoneyDto = MoneyDto(), val incidents: List<IncidentViewDto> = emptyList(), val customerArrivedIncident: Boolean = false)
+    val money: MoneyDto = MoneyDto(), val incidents: List<IncidentViewDto> = emptyList(), val customerArrivedIncident: Boolean = false,
+    val noShowCase: NoShowCaseDto? = null)
 @Serializable internal data class NoShowConfirmDto(val storeOpenedOnTime: Boolean, val boxesReadyAndCompliant: Boolean, val evidence: String)
-@Serializable internal data class NoShowCaseDto(val id: String, val orderId: String, val verifiedAt: String, val evidence: String = "", val orderCode: String = "")
+@Serializable internal data class NoShowCaseDto(val id: String, val orderId: String, val verifiedAt: String, val evidence: String = "", val orderCode: String = "", val verifiedById: String = "store")
 @Serializable internal data class AwaitingBoxDto(val box: BoxDto, val sourceOrderId: String = "", val sourceOrderCode: String = "",
     val noShowCaseId: String = "", val noShowVerifiedAt: String = "")
 @Serializable internal data class RecheckDto(val result: String, val safeUntil: String, val notes: String? = null)

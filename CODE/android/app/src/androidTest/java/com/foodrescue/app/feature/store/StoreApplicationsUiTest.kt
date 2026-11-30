@@ -14,6 +14,7 @@ import com.foodrescue.app.app.navigation.AppNavHost
 import com.foodrescue.app.core.common.GeoPoint
 import com.foodrescue.app.core.designsystem.theme.FoodRescueTheme
 import com.foodrescue.app.dashboard.admin.*
+import com.foodrescue.app.di.NetworkModule
 import com.foodrescue.app.feature.store.data.*
 import com.foodrescue.app.feature.store.domain.*
 import com.foodrescue.app.feature.store.presentation.*
@@ -145,7 +146,21 @@ class StoreApplicationsUiTest {
         }
     }
     @Test fun sharedLoginRoutesAdminAndLogoutReturnsToAuthentication() {
-        compose.setContent { FoodRescueTheme { AppNavHost() } }
+        NetworkModule.overrideForTests(remote = false)
+        try {
+            checkAdminLoginAndLogout()
+        } finally {
+            NetworkModule.overrideForTests()
+        }
+    }
+
+    private fun checkAdminLoginAndLogout() {
+        compose.setContent {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, 1f)) {
+                FoodRescueTheme { AppNavHost() }
+            }
+        }
         compose.onNode(hasText("Đăng nhập", substring = true) and hasClickAction()).performScrollTo().performClick()
         compose.onNodeWithContentDescription("Email").performTextInput("admin@foodrescue.vn")
         compose.onNodeWithContentDescription("Mật khẩu").performTextInput("FoodRescue123")

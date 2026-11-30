@@ -10,7 +10,8 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.lifecycle.SavedStateHandle
-import androidx.test.espresso.Espresso.closeSoftKeyboard
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.platform.app.InstrumentationRegistry
 import com.foodrescue.app.core.designsystem.theme.FoodRescueTheme
 import com.foodrescue.app.dashboard.admin.AdminRoute
@@ -32,6 +33,12 @@ class ComplaintReviewUiTest {
     @Before fun window() { compose.activityRule.scenario.onActivity {
         it.enableEdgeToEdge(); it.window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
     } }
+    private fun closeSoftKeyboard() {
+        compose.activityRule.scenario.onActivity { activity ->
+            ViewCompat.getWindowInsetsController(activity.window.decorView)?.hide(WindowInsetsCompat.Type.ime())
+        }
+        compose.waitForIdle()
+    }
     private val now = 1795230000000L
     private val order = BoxReservation("order1", 1, 2, PickupWindow(now - 10_000, now + 50_000), now - 100_000, now - 50_000, 30_000,
         QrPayment("FR128609", 60_000, PaymentStatus.SUCCEEDED, now - 60_000), collectedAtMillis = now - 5000)

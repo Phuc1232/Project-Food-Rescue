@@ -53,27 +53,45 @@ internal class RemoteStaffHandoverRepository(private val api: StoreOpsApi, priva
     private val clock: () -> Long = System::currentTimeMillis) : StaffHandoverRepository {
     override suspend fun load(): HandoverWorkspace = coroutineScope {
         val ctx = context.current()
-        val orders = async { apiCall { api.pickupOrders(ctx.storeId) } }
+        val orders = async { apiCall { api.pickupOrders(ctx.storeId, includeCompleted = true) } }
+        val overdue = async { if (ctx.canConfirmNoShow) apiCall { api.overdue(ctx.storeId) } else emptyList() }
         val batches = api.storeBatches(ctx.storeId)
         val list = orders.await()
-        val details = api.boxDetails(ctx.storeId, list.flatMap { o -> o.boxes.map { it.boxId } })
+        val overdueOrders = overdue.await()
+        val activeBoxes = list.filter { it.status != "COMPLETED" }.flatMap { it.boxes }
+        val overdueBoxes = overdueOrders.filter { it.status != "NO_SHOW" }.flatMap { it.boxes }
+        val details = api.boxDetails(ctx.storeId, (activeBoxes + overdueBoxes).map { it.boxId })
         val byBatch = batches.associateBy { it.id }
-        HandoverWorkspace(ctx.access,
-            list.map { o ->
-                val batch = o.boxes.firstNotNullOfOrNull { details[it.boxId]?.box?.batchId }?.let(byBatch::get)
-                StoreOpsMapping.storeOrder(o.orderId, o.orderCode, o.status, o.quantity, o.pickupStartsAt, o.pickupEndsAt, o.money, ctx.storeKey, batch)
-            },
+        val scheduledOrders = list.map { o ->
+            val batch = o.boxes.firstNotNullOfOrNull { details[it.boxId]?.box?.batchId }?.let(byBatch::get)
+            StoreOpsMapping.storeOrder(o.orderId, o.orderCode, o.status, o.quantity, o.pickupStartsAt, o.pickupEndsAt, o.money, ctx.storeKey, batch)
+                .copy(collectedAtMillis = o.completedAt?.let(::parseInstantMillis))
+        }
+        val pastDue = overdueOrders.map { o ->
+            val batch = o.boxes.firstNotNullOfOrNull { details[it.boxId]?.box?.batchId }?.let(byBatch::get)
+            o.toReservation(ctx.storeKey, batch)
+        }
+        HandoverWorkspace(ctx.access, (pastDue + scheduledOrders).distinctBy { it.id },
             details.values.map { it.toPackedBox(ctx.storeKey, it.box.batchId?.let(byBatch::get)) })
+    }
+
+    override suspend fun verifyCode(order: BoxReservation, code: String): Boolean {
+        val ctx = context.current()
+        return verifiedOrder(ctx.storeId, code)?.orderId == order.id
+    }
+
+    private suspend fun verifiedOrder(store: String, code: String): PickupVerificationDto? = try {
+        apiCall { api.verify(store, PickupVerifyDto(normalizePickupCode(code))) }
+    } catch (failure: ApiException) {
+        if (failure.error is ApiError.Validation || failure.error is ApiError.NotFound) null else throw failure
     }
 
     override suspend fun complete(draft: HandoverDraft): BoxReservation {
         val ctx = context.current()
         // Completed orders leave the pickup list, so read the order first.
         val order = load().orders.firstOrNull { it.id == draft.orderId } ?: throw HandoverException(setOf(HandoverIssue.ORDER))
-        val verified = try { apiCall { api.verify(ctx.storeId, PickupVerifyDto(normalizePickupCode(draft.code))) } } catch (failure: ApiException) {
-            if (failure.error is ApiError.Validation || failure.error is ApiError.NotFound) throw HandoverException(setOf(HandoverIssue.CODE)) else throw failure
-        }
-        if (verified.orderId != draft.orderId) throw HandoverException(setOf(HandoverIssue.CODE))
+        val verified = verifiedOrder(ctx.storeId, draft.code)
+        if (verified == null || verified.orderId != draft.orderId) throw HandoverException(setOf(HandoverIssue.CODE))
         val session = apiCall { api.startSession(ctx.storeId, draft.orderId, draft.requestId) }
         // The server binds one Idempotency-Key to the whole session (start + complete).
         apiCall { api.completeSession(ctx.storeId, session.id, draft.requestId) }
@@ -95,6 +113,15 @@ internal class RemoteStaffHandoverRepository(private val api: StoreOpsApi, priva
     }
 }
 
+private fun OverdueOrderDto.toReservation(storeKey: Int, batch: SaleBatch?): BoxReservation {
+    val failures = if (customerArrivedIncident) incidents.map {
+        HandoverFailure(it.id, HandoverFailureReason.OTHER, it.reason.take(500), it.actorId.ifBlank { "store" }, "Cửa hàng", parseInstantMillis(it.occurredAt))
+    } else emptyList()
+    val order = StoreOpsMapping.storeOrder(orderId, orderCode, status, quantity, pickupStartsAt, pickupEndsAt, money, storeKey, batch, failures)
+    val receipt = noShowCase ?: return order
+    return order.copy(noShow = NoShowReceipt(receipt.id, boxes.map { it.boxId }.distinct(), receipt.evidence.take(500), receipt.verifiedById, "Cửa hàng", parseInstantMillis(receipt.verifiedAt)))
+}
+
 /** T7.4 no-show: overdue orders; confirmation carries the draft request id as Idempotency-Key. */
 internal class RemoteStaffNoShowRepository(private val api: StoreOpsApi, private val context: RemoteStoreContext,
     private val clock: () -> Long = System::currentTimeMillis) : StaffNoShowRepository {
@@ -102,14 +129,11 @@ internal class RemoteStaffNoShowRepository(private val api: StoreOpsApi, private
         val ctx = context.current()
         val overdue = async { apiCall { api.overdue(ctx.storeId) } }
         val byBatch = api.storeBatches(ctx.storeId).associateBy { it.id }
-        val list = overdue.await().filter { it.status != "NO_SHOW" }
+        val list = overdue.await()
         val details = api.boxDetails(ctx.storeId, list.flatMap { o -> o.boxes.map { it.boxId } })
         HandoverWorkspace(ctx.access, list.map { o ->
             val batch = o.boxes.firstNotNullOfOrNull { details[it.boxId]?.box?.batchId }?.let(byBatch::get)
-            val failures = if (o.customerArrivedIncident) o.incidents.map {
-                HandoverFailure(it.id, HandoverFailureReason.OTHER, it.reason.take(500), it.actorId.ifBlank { "store" }, "Cửa hàng", parseInstantMillis(it.occurredAt))
-            } else emptyList()
-            StoreOpsMapping.storeOrder(o.orderId, o.orderCode, o.status, o.quantity, o.pickupStartsAt, o.pickupEndsAt, o.money, ctx.storeKey, batch, failures)
+            o.toReservation(ctx.storeKey, batch)
         }, details.values.map { it.toPackedBox(ctx.storeKey, it.box.batchId?.let(byBatch::get)) })
     }
 

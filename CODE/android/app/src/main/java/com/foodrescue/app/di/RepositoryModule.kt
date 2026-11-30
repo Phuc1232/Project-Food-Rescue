@@ -209,7 +209,7 @@ object RepositoryModule {
     internal fun complaintViewModelFactory(email: String) = viewModelFactory {
         initializer {
             if (NetworkModule.useRemoteApi) return@initializer checkNotNull(this[APPLICATION_KEY]).let { context -> val evidence = LocalEvidenceStore(context, email)
-                ComplaintViewModel(com.foodrescue.app.feature.complaint.data.remote.RemoteComplaintRepository(NetworkModule.api(), uploader(context),
+                ComplaintViewModel(com.foodrescue.app.feature.complaint.data.remote.RemoteComplaintRepository(NetworkModule.api(), NetworkModule.api(), uploader(context),
                     LocalComplaintRepository(context, email, evidence)), evidence) }
            
             val context = checkNotNull(this[APPLICATION_KEY])

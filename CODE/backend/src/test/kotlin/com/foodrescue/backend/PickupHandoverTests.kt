@@ -65,6 +65,19 @@ class PickupHandoverTests : StoreTestFixtures() {
         assertEquals(id, json(call("$path?status=HANDOVER_IN_PROGRESS", token = owner))[0]["activeSessionId"].asString())
         assertEquals(0, json(call("$path?status=CONFIRMED", token = owner)).size())
     }
+    @Test fun `pickup staff can read completed history without opening a new session`() {
+        val staff = staffWith(store, owner, "pickup@example.test", listOf("PICKUP_HANDLE"))
+        val session = json(start())["id"].asString()
+        assertEquals(200, complete(session).statusCode())
+        val path = "/api/v1/stores/$store/pickup-orders"
+        assertEquals(0, json(call(path, token=staff)).size())
+        val history = json(call("$path?includeCompleted=true", token=staff))
+        assertEquals(1, history.size())
+        assertEquals(orderId.toString(), history[0]["orderId"].asString())
+        assertEquals("COMPLETED", history[0]["status"].asString())
+        assertFalse(history[0]["completedAt"].isNull)
+        assertEquals(1, count("select count(*) from pickup_session"))
+    }
     @Test fun `AC-02 all endpoints enforce authentication and pickup permission`() {
         val viewer = staffWith(store, owner, "viewer@example.test", listOf("ORDER_VIEW"))
         val session = json(start())["id"].asString()

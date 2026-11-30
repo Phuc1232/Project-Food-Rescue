@@ -228,7 +228,8 @@ internal class RemoteComplaintReviewRepository(private val api: AdminApi, privat
         val reason = note.trim().ifBlank { "Quyết định của quản trị viên" }
         val key = UUID.nameUUIDFromBytes("$id:$action:$refundAmount:$reason".toByteArray()).toString()
         val result = when (action) {
-            ComplaintReviewAction.RECEIVED -> apiCall { api.requestInfo(id, NoteDto(reason)) }
+            ComplaintReviewAction.RECEIVED -> apiCall { api.receiveComplaint(id) }
+            ComplaintReviewAction.INFO_REQUESTED -> apiCall { api.requestInfo(id, NoteDto(note.trim())) }
             ComplaintReviewAction.REJECTED -> apiCall { api.decideComplaint(id, key, ComplaintDecisionDto("REJECTED", "NONE", reason)) }
             ComplaintReviewAction.RESOLVED -> apiCall { api.decideComplaint(id, key, ComplaintDecisionDto("APPROVED", "STORE", reason)) }
             ComplaintReviewAction.REFUND_REQUESTED -> {

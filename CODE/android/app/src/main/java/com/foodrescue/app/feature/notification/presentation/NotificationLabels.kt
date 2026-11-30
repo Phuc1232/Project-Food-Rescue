@@ -21,6 +21,7 @@ internal val AppNotification.headline: String get() = when (code) {
     "REFUND_SUCCEEDED" -> "Đã hoàn tiền"
     "REFUND_FAILED" -> "Chuyển khoản hoàn tiền chưa thành công"
     "COMPLAINT_SUBMITTED" -> "Khiếu nại mới"
+    "COMPLAINT_RECEIVED" -> "Khiếu nại đã được tiếp nhận"
     "COMPLAINT_SUPPLEMENTED" -> "Khiếu nại được bổ sung"
     "COMPLAINT_INFO_REQUESTED" -> "Cần bổ sung thông tin khiếu nại"
     "COMPLAINT_DECIDED" -> "Đã có kết quả khiếu nại"

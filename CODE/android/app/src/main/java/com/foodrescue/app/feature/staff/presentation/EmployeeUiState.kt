@@ -15,6 +15,7 @@ internal data class EmployeeUiState(
     val selected get() = employees.firstOrNull { it.id == selectedId }
     val visible get() = employees.searchEmployees(query, filter)
     val activeCount get() = employees.count { it.status == EmployeeStatus.ACTIVE }
+    val revokedCount get() = employees.count { it.status == EmployeeStatus.REVOKED }
     val dirty get() = draft != (employees.firstOrNull { it.id == draft.id }?.toDraft() ?: EmployeeDraft())
     val canMutate get() = !loading && !busy && loadError == null
 }
