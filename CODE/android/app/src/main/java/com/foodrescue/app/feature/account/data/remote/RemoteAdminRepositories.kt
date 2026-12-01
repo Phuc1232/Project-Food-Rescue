@@ -221,16 +221,19 @@ internal class RemoteComplaintReviewRepository(private val api: AdminApi, privat
         allPages(key = AdminComplaintSummaryDto::id) { api.complaints(page = it) }.map { s -> async { map(apiCall { api.complaint(s.id) }) } }.awaitAll()
     }
 
-    override suspend fun review(expected: ComplaintReviewCase, action: ComplaintReviewAction, note: String, refundAmount: Long): ComplaintReviewCase {
+    override suspend fun review(expected: ComplaintReviewCase, action: ComplaintReviewAction, note: String, refundAmount: Long,
+        liability: ComplaintLiability?): ComplaintReviewCase {
+        val responsibility = if (action.requiresLiability) requireNotNull(liability).name else "NONE"
         val id = expected.complaint.id
         val detail = apiCall { api.complaint(id) }
         if (complaintStatus(detail.complaint) != expected.complaint.status) throw StaleComplaintReview()
         val reason = note.trim().ifBlank { "Quyết định của quản trị viên" }
-        val key = UUID.nameUUIDFromBytes("$id:$action:$refundAmount:$reason".toByteArray()).toString()
+        val key = UUID.nameUUIDFromBytes("$id:$action:$responsibility:$refundAmount:$reason".toByteArray()).toString()
         val result = when (action) {
-            ComplaintReviewAction.RECEIVED -> apiCall { api.requestInfo(id, NoteDto(reason)) }
+            ComplaintReviewAction.RECEIVED -> apiCall { api.receiveComplaint(id) }
+            ComplaintReviewAction.INFO_REQUESTED -> apiCall { api.requestInfo(id, NoteDto(note.trim())) }
             ComplaintReviewAction.REJECTED -> apiCall { api.decideComplaint(id, key, ComplaintDecisionDto("REJECTED", "NONE", reason)) }
-            ComplaintReviewAction.RESOLVED -> apiCall { api.decideComplaint(id, key, ComplaintDecisionDto("APPROVED", "STORE", reason)) }
+            ComplaintReviewAction.RESOLVED -> apiCall { api.decideComplaint(id, key, ComplaintDecisionDto("APPROVED", responsibility, reason)) }
             ComplaintReviewAction.REFUND_REQUESTED -> {
                 if (refundAmount <= 0 || refundAmount > detail.payments.sumOf { it.refundableAmount }) throw ChangedComplaintOrder()
                 var remaining = refundAmount
@@ -240,7 +243,7 @@ internal class RemoteComplaintReviewRepository(private val api: AdminApi, privat
                 }
                 if (remaining != 0L) throw ChangedComplaintOrder()
                 val outcome = if (refundAmount >= detail.money.verifiedPaid) "APPROVED" else "PARTIAL"
-                apiCall { api.decideComplaint(id, key, ComplaintDecisionDto(outcome, "STORE", reason, allocations)) }
+                apiCall { api.decideComplaint(id, key, ComplaintDecisionDto(outcome, responsibility, reason, allocations)) }
             }
         }
         return map(result)
@@ -271,7 +274,7 @@ internal class RemoteComplaintReviewRepository(private val api: AdminApi, privat
             reasonOf(c.type), c.description, emptyList(), complaintStatus(c), created, maxOf(created, at(c.resolvedAt), at(c.closedAt)),
             c.decision ?: c.requestedInfoNote,
             server = ComplaintServerFacts(c.status, c.outcome, c.approvedRefundAmount ?: 0,
-                (d.refundRequests + c.refundRequests).distinctBy { it.id }.sumOf { it.refundedAmount }, c.attachmentFileIds)), order,
+                (d.refundRequests + c.refundRequests).distinctBy { it.id }.sumOf { it.refundedAmount }, c.attachmentFileIds, c.responsibility)), order,
             packedBoxes = d.boxes.map { with(StoreOpsMapping) { it.box.toPackedBox(stableIntId(d.order.storeId), null) } },
             refundableAmount = d.payments.sumOf { it.refundableAmount },
             serverHandover = d.handover.sessions.map { "${it.startedAt} · ${it.status} · ${it.actorId}" } +
@@ -304,6 +307,15 @@ internal class RemoteAdminRefundRepository(private val api: AdminApi, private va
 
     override suspend fun load(): List<RefundCase> = allPages(key = RefundRequestDto::id) { api.refunds(page = it) }.map(::map)
 
+    override suspend fun recipient(requestId: String): RefundRecipient? =
+        apiCall { api.refundRecipient(requestId) }.let { response ->
+            response.account?.let { RefundRecipient(it.bank, it.holder, it.number, response.version) }
+        }
+
+    override suspend fun reviewRecipient(requestId: String, version: Long, accept: Boolean, note: String?) {
+        apiCall { api.reviewRecipient(requestId, ReviewRecipientDto(accept, version, note)) }
+    }
+
     override suspend fun decide(expected: RefundCase, approve: Boolean, note: String): RefundCase {
         if (!approve) throw ApiException(ApiError.Conflict("REFUND_CANNOT_BE_REJECTED",
             "Nghĩa vụ hoàn tiền không thể từ chối; hãy duyệt số tiền phù hợp.", null))
@@ -316,12 +328,15 @@ internal class RemoteAdminRefundRepository(private val api: AdminApi, private va
         val fileId = evidence[transfer.evidenceUri] ?: files.upload(transfer.evidenceUri, "chung-tu-hoan-tien").id
             .also { evidence[transfer.evidenceUri] = it }
         val body = RefundConfirmDto(transfer.bankTransactionId.trim(), formatInstant(transfer.transferredAtMillis), fileId,
-            transfer.note.trim().ifBlank { null })
+            transfer.note.trim().ifBlank { null }, expected.server?.version)
         return try { map(apiCall { api.confirmRefund(expected.id, body) }) }
         catch (failure: ApiException) {
             if (failure.error !is ApiError.Conflict) throw failure
             // Same status as when the admin opened the form → the only remaining 409 is a reused bank transaction id.
-            if (map(apiCall { api.refund(expected.id) }).status == expected.status) throw DuplicateBankTransaction() else throw StaleRefund()
+            val fresh = map(apiCall { api.refund(expected.id) })
+            if (fresh.status != expected.status || fresh.server?.version != expected.server?.version || !fresh.destinationReady)
+                throw StaleRefund()
+            throw DuplicateBankTransaction()
         }
     }
 
@@ -334,7 +349,7 @@ internal class RemoteAdminRefundRepository(private val api: AdminApi, private va
     /** The obligation must still be in the state the admin reviewed (approved, not yet fulfilled). */
     private suspend fun current(expected: RefundCase) {
         val now = map(apiCall { api.refund(expected.id) })
-        if (now.status != expected.status || !now.canRecordTransfer) throw StaleRefund()
+        if (now.status != expected.status || now.server?.version != expected.server?.version || !now.canRecordTransfer) throw StaleRefund()
     }
 
     internal fun map(r: RefundRequestDto): RefundCase {
@@ -369,7 +384,7 @@ internal class RemoteAdminRefundRepository(private val api: AdminApi, private va
         }
         return RefundCase(r.customerName ?: r.orderCode, r.orderId, r.id, source, r.orderId, reason, amount, created, null, transaction,
             server = RefundServerFacts(r.orderCode.ifBlank { r.orderId.take(8) }, r.customerName.orEmpty(),
-                r.refundableFromPayment ?: 0, r.paymentAmount ?: 0, r.refundedAmount, r.paymentReference))
+                r.refundableFromPayment ?: 0, r.paymentAmount ?: 0, r.refundedAmount, r.paymentReference, r.recipientStatus, r.version))
     }
 }
 
@@ -383,15 +398,19 @@ internal class RemoteAdminSettlementRepository(private val api: AdminApi, privat
     private val evidence = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     override suspend fun load(): AdminFinanceSnapshot = coroutineScope {
-        val names = async { allStores(api).associate { it.id to it.name } }
+        val directory = async { allStores(api) }
         val list = allPages(key = AdminSettlementDto::id) { api.settlements(page = it) }
         val details = list.map { s -> async { apiCall { api.settlement(s.id) } } }
         val payouts = list.map { it.storeId }.distinct().map { id -> async { id to accounts(id) } }.awaitAll().toMap()
-        val storeNames = names.await()
-        AdminFinanceSnapshot(details.awaitAll().map { d -> managed(d, storeNames[d.storeId] ?: "Cửa hàng", payouts[d.storeId]) }, loadedAt = clock())
+        val stores = directory.await()
+        val storeNames = stores.associate { it.id to it.name }
+        AdminFinanceSnapshot(details.awaitAll().map { d -> managed(d, storeNames[d.storeId] ?: "Cửa hàng", payouts[d.storeId]) },
+            loadedAt = clock(), eligibleStores = eligibleStores(stores))
     }
 
-    override suspend fun draftStores(): List<SettlementStoreOption> = allStores(api)
+    override suspend fun draftStores(): List<SettlementStoreOption> = eligibleStores(allStores(api))
+
+    private fun eligibleStores(stores: List<AdminStoreSummaryDto>) = stores
         .filter { it.status == "ACTIVE" || it.status == "SUSPENDED" }.map { SettlementStoreOption(it.id, it.name) }.sortedBy { it.name }
 
     override suspend fun createDraft(storeId: String, period: RevenueWindow): ManagedSettlement = coroutineScope {
@@ -412,7 +431,8 @@ internal class RemoteAdminSettlementRepository(private val api: AdminApi, privat
             when (decision.action) {
                 SettlementAction.CONFIRM -> apiCallNoContent { api.confirmSettlement(id) }
                 SettlementAction.START -> {
-                    val account = optional { api.payoutAccount(detail.storeId) } ?: throw ApiException(ApiError.Conflict("NO_PAYOUT_ACCOUNT", "Cửa hàng chưa có tài khoản nhận tiền đã xác minh.", null))
+                    val account = optional { api.payoutAccount(detail.storeId) } ?: throw ApiException(ApiError.Conflict("NO_PAYOUT_ACCOUNT", "Cửa hàng chưa có tài khoản nhận tiền.", null))
+                    if (PayoutAccountVersion(account.id, account.accountVersion) != expected.recipientVersion) throw StaleFinanceData()
                     apiCall { api.createPayout(id, CreatePayoutDto(account.id, account.accountVersion, detail.remainingPayableAmount,
                         decision.transferReference.trim().ifBlank { throw ApiException(ApiError.Validation("TRANSFER_REFERENCE", "Nhập mã giao dịch chuyển khoản.", null, emptyList())) })) }
                 }
@@ -432,19 +452,7 @@ internal class RemoteAdminSettlementRepository(private val api: AdminApi, privat
         return load().settlements.first { it.record.id == id }
     }
 
-    override suspend fun verifyPayoutAccount(expected: ManagedSettlement, note: String): ManagedSettlement {
-        val storeId = checkNotNull(expected.serverStoreId)
-        val pending = expected.unverifiedAccount ?: throw StaleFinanceData()
-        try {
-            apiCall { api.verifyPayoutAccount(storeId, pending.id, VerifyPayoutAccountDto(pending.version, note.trim().take(2000).ifBlank { null })) }
-        } catch (failure: ApiException) {
-            // 409: the owner saved a newer account version (or it was superseded) → show it again before verifying.
-            if (failure.error is ApiError.Conflict) throw StaleFinanceData() else throw failure
-        }
-        return load().settlements.first { it.key == expected.key }
-    }
-
-    /** Active account, masked (listing does not reveal the number, so it is not audited): verified or waiting for verification. */
+    /** Only the current masked recipient belongs in the settlement list. */
     private suspend fun accounts(storeId: String): MaskedPayoutAccountDto? =
         optional { api.payoutAccounts(storeId) }?.activeAccount?.takeIf { it.effectiveUntil == null }
 
@@ -461,10 +469,7 @@ internal class RemoteAdminSettlementRepository(private val api: AdminApi, privat
         }
     }
 
-    internal fun managed(d: AdminSettlementDetailDto, storeName: String, active: MaskedPayoutAccountDto?): ManagedSettlement {
-        val account = active?.takeIf { it.verifiedAt != null }
-        val unverified = active?.takeIf { it.verifiedAt == null }?.let {
-            UnverifiedPayoutAccount(it.id, it.accountVersion, it.bankCode, it.accountHolderName, it.accountNumberMasked) }
+    internal fun managed(d: AdminSettlementDetailDto, storeName: String, account: MaskedPayoutAccountDto?): ManagedSettlement {
         val status = status(d)
         val start = at(d.periodStartsAt); val end = maxOf(at(d.periodEndsAt), start + 1)
         val confirmed = parseInstantMillisOrNull(d.confirmedAt)
@@ -497,7 +502,7 @@ internal class RemoteAdminSettlementRepository(private val api: AdminApi, privat
         fun hold(h: HeldItemDto) = SettlementHold(h.orderId, holdLabel(h.reason), h.amount, h.detail)
         return ManagedSettlement(storeName, record, account?.let { StorePayoutAccount(it.bankCode, it.accountHolderName, it.accountNumberMasked) },
             issues, serverStoreId = d.storeId, held = d.heldItems.map(::hold), blocking = d.unresolvedExceptions.map(::hold),
-            unverifiedAccount = unverified)
+            recipientVersion = account?.let { PayoutAccountVersion(it.id, it.accountVersion) })
     }
 
     companion object {

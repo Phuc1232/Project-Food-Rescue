@@ -1,6 +1,12 @@
 package com.foodrescue.app.feature.staff.remote
 
 import com.foodrescue.app.core.network.parseInstantMillis
+import com.foodrescue.app.core.network.ApiConfig
+import com.foodrescue.app.core.network.HttpClientFactory
+import com.foodrescue.app.core.network.InMemoryTokenStore
+import com.foodrescue.app.core.network.SessionEvents
+import com.foodrescue.app.feature.account.domain.CustomerProfile
+import com.foodrescue.app.feature.auth.domain.AccountSession
 import com.foodrescue.app.feature.menu.domain.MenuCategory
 import com.foodrescue.app.feature.menu.domain.MenuStatus
 import com.foodrescue.app.feature.order.domain.*
@@ -10,6 +16,9 @@ import com.foodrescue.app.feature.staff.data.remote.StoreOpsMapping.toPackedBox
 import com.foodrescue.app.feature.staff.data.remote.StoreOpsMapping.toSaleBatch
 import com.foodrescue.app.feature.staff.domain.EmployeePermission.*
 import com.foodrescue.app.feature.surprisebox.domain.*
+import kotlinx.coroutines.runBlocking
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -21,6 +30,23 @@ class StoreOpsMappingTest {
         assertEquals(setOf(PREPARE_BOXES, HAND_OVER, VIEW_ORDERS, OPERATE_SALES),
             RemoteStoreContext.permissionsOf(listOf("BOX_PACK", "PICKUP_HANDLE", "NO_SHOW_CONFIRM")))
         assertEquals(setOf(VIEW_ORDERS), RemoteStoreContext.permissionsOf(listOf("ORDER_VIEW", "MENU_VIEW")))
+    }
+
+    @Test fun `a valid code for a different order cannot unlock handover`() = runBlocking {
+        val server = MockWebServer()
+        server.start()
+        try {
+            val api = HttpClientFactory(ApiConfig(server.url("/").toString()), InMemoryTokenStore(), SessionEvents()).create<StoreOpsApi>()
+            val session = AccountSession("staff", CustomerProfile("An", "an@example.test"), 1, false, emptyList())
+            val repo = RemoteStaffHandoverRepository(api, RemoteStoreContext(api) { session })
+            val order = StoreOpsMapping.storeOrder("selected", "FR-1", "CONFIRMED", 2, batch.pickupStartsAt,
+                batch.pickupEndsAt, MoneyDto(60000, 60000), 7, batch.toSaleBatch(BoxCountsDto()))
+            server.enqueue(MockResponse.Builder().body("""[{"assignmentId":"a","store":{"id":"s","name":"Bakery"},"status":"ACTIVE","permissions":["PICKUP_HANDLE"]}]""").build())
+            server.enqueue(MockResponse.Builder().body("""{"orderId":"other","orderCode":"FR-2","orderStatus":"CONFIRMED","quantity":2}""").build())
+            assertFalse(repo.verifyCode(order, "other-code"))
+        } finally {
+            server.close()
+        }
     }
 
     @Test fun `draft batches are packable and counts come from the server`() {

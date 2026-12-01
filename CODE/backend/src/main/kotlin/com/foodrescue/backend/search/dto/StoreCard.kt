@@ -5,4 +5,4 @@ import java.math.BigDecimal
 import java.util.UUID
 
 data class StoreCard(val id: UUID, val name: String, val address: String, val latitude: BigDecimal, val longitude: BigDecimal,
-                     val distanceKm: Double?, val openOffers: Long, val directionsUrl: String)
+                     val distanceKm: Double?, val openOffers: Long, val directionsUrl: String, val districtCode: String? = null)

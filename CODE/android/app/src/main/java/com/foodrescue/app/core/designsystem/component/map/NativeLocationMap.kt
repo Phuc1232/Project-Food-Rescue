@@ -22,6 +22,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -48,7 +50,7 @@ import org.maplibre.geojson.Point
 import kotlin.math.roundToInt
 
 internal enum class MapLoadState { LOADING, READY, ERROR }
-internal enum class LocationMapMode { BROWSE, PICK }
+internal enum class LocationMapMode { BROWSE, PICK, PREVIEW }
 internal data class LocationMapPin(val id: Int, val location: PickupLocation, val priceLabel: String)
 
 @Composable
@@ -60,6 +62,7 @@ internal fun NativeLocationMap(
     sidePanelInset: Int = 0,
     mode: LocationMapMode = LocationMapMode.BROWSE,
     onMoving: (Boolean) -> Unit = {},
+    onPick: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -67,8 +70,9 @@ internal fun NativeLocationMap(
     val camera = rememberUpdatedState(onViewport)
     val load = rememberUpdatedState(onLoad)
     val moving = rememberUpdatedState(onMoving)
+    val pick = rememberUpdatedState(onPick)
     val controller = remember(context, mode) {
-        LocationMapController(context, viewport, mode, { select.value(it) }, { camera.value(it) }, { load.value(it) }, { moving.value(it) })
+        LocationMapController(context, viewport, mode, { select.value(it) }, { camera.value(it) }, { load.value(it) }, { moving.value(it) }, { pick.value() })
     }
     DisposableEffect(controller, lifecycle) {
         val observer = LifecycleEventObserver { _, event -> controller.lifecycle(event) }
@@ -78,7 +82,10 @@ internal fun NativeLocationMap(
             controller.destroy()
         }
     }
-    AndroidView(factory = { controller.view }, modifier = modifier,
+    val mapModifier = if (mode == LocationMapMode.PREVIEW) modifier.semantics {
+        contentDescription = "Bản đồ vị trí cửa hàng đã ghim"
+    } else modifier
+    AndroidView(factory = { controller.view }, modifier = mapModifier,
         update = { controller.showPosition(customerPoint); controller.update(offers, selectedId, fitRequest, retryRequest, topInset, bottomInset, sidePanelInset); controller.locate(locateRequest) })
 }
 
@@ -91,6 +98,7 @@ private class LocationMapController(
     private val onViewport: (List<Double>) -> Unit,
     private val onLoad: (MapLoadState) -> Unit,
     private val onMoving: (Boolean) -> Unit,
+    private val onPick: () -> Unit,
 ) {
     private val density = context.resources.displayMetrics.density
     private fun px(dp: Int) = (dp * density).roundToInt()
@@ -122,7 +130,8 @@ private class LocationMapController(
         view = MapView(context, MapLibreMapOptions.createFromAttributes(context)
             .textureMode(true).logoEnabled(false).attributionEnabled(true)
             .foregroundLoadColor(Color.rgb(239, 242, 237)))
-        view.contentDescription = "Bản đồ cửa hàng. Kéo để di chuyển, dùng hai ngón tay để phóng to hoặc thu nhỏ."
+        view.contentDescription = if (mode == LocationMapMode.PREVIEW) "Bản đồ vị trí cửa hàng đã ghim"
+            else "Bản đồ cửa hàng. Kéo để di chuyển, dùng hai ngón tay để phóng to hoặc thu nhỏ."
         view.onCreate(null)
         context.registerComponentCallbacks(memoryCallbacks)
         view.addOnDidFinishLoadingMapListener { if (!destroyed) onLoad(MapLoadState.READY) }
@@ -131,6 +140,7 @@ private class LocationMapController(
             if (destroyed) return@getMapAsync
             map = ready
             ready.uiSettings.apply {
+                if (mode == LocationMapMode.PREVIEW) setAllGesturesEnabled(false)
                 isRotateGesturesEnabled = false
                 isTiltGesturesEnabled = false
                 isCompassEnabled = false
@@ -139,9 +149,13 @@ private class LocationMapController(
             }
             ready.setMinZoomPreference(9.0)
             ready.setMaxZoomPreference(19.0)
-            ready.cameraPosition = CameraPosition.Builder().target(LatLng(10.777, 106.699)).zoom(14.0).build()
+            val start = initialViewport.takeIf { mode != LocationMapMode.BROWSE && it.size >= 3 }
+            ready.cameraPosition = CameraPosition.Builder().target(
+                if (start == null) LatLng(10.777, 106.699) else LatLng(start[0], start[1])).zoom(start?.get(2) ?: 14.0).build()
             ready.addOnMapClickListener { location ->
+                if (mode == LocationMapMode.PREVIEW) return@addOnMapClickListener false
                 if (mode == LocationMapMode.PICK) {
+                    onPick()
                     move(CameraUpdateFactory.newLatLng(location))
                     return@addOnMapClickListener true
                 }
@@ -153,7 +167,12 @@ private class LocationMapController(
                     true
                 } else false
             }
-            ready.addOnCameraMoveStartedListener { if (!destroyed) onMoving(true) }
+            ready.addOnCameraMoveStartedListener { reason ->
+                if (!destroyed) {
+                    onMoving(true)
+                    if (mode == LocationMapMode.PICK && reason == MapLibreMap.OnCameraMoveStartedListener.REASON_API_GESTURE) onPick()
+                }
+            }
             ready.addOnCameraIdleListener {
                 if (!destroyed) onMoving(false)
                 if (!destroyed && positioned) ready.cameraPosition.let { camera ->
@@ -226,7 +245,7 @@ private class LocationMapController(
             view.post {
                 if (destroyed) return@post
                 val sameLayout = initialViewport.getOrNull(3) == if (leftInset > 0) 1.0 else 0.0
-                if (mode == LocationMapMode.PICK && latestViewport.size >= 3) {
+                if (mode != LocationMapMode.BROWSE && latestViewport.size >= 3) {
                     positioned = true
                     ready.moveCamera(CameraUpdateFactory.newLatLngZoom(LatLng(latestViewport[0], latestViewport[1]), latestViewport[2]))
                 } else if (!positioned && initialViewport.size >= 3 && sameLayout) {
@@ -268,6 +287,10 @@ private class LocationMapController(
         if (request == locateRequest) return
         locateRequest = request
         val point = customerPoint ?: return
+        if (mode == LocationMapMode.PICK) {
+            move(CameraUpdateFactory.newLatLngZoom(LatLng(point.latitude, point.longitude), 17.0))
+            return
+        }
         val bounds = LatLngBounds.Builder()
             .include(LatLng(point.latitude + .002, point.longitude + .002))
             .include(LatLng(point.latitude - .002, point.longitude - .002)).build()

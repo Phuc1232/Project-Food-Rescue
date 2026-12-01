@@ -71,6 +71,7 @@ internal fun AdminRefundsScreen(state: AdminRefundsState, onSearch: (String) -> 
                     RefundBadge(row.status)
                     Text(money(row.amount), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
                     Text(row.source.label, style = MaterialTheme.typography.titleSmall)
+                    if (row.canRecordTransfer) recipientLabel(row.server?.recipientStatus)?.let { Text(it) }
                     Text(row.order?.boxSnapshot?.store ?: row.server?.customerName?.ifBlank { null } ?: "Chưa có thông tin cửa hàng", style = MaterialTheme.typography.bodyMedium)
                     Text(row.reference, style = MaterialTheme.typography.labelMedium)
                     Text(row.reason, maxLines = 2, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)

@@ -60,7 +60,11 @@ fun ApiError.userMessage(): String {
         is ApiError.Conflict -> "Dữ liệu vừa thay đổi. Vui lòng tải lại rồi thử lại."
         is ApiError.RateLimited -> "Bạn thao tác quá nhanh." + (retryAfterSeconds?.let { " Thử lại sau $it giây." } ?: "")
         is ApiError.Validation -> fields.firstOrNull()?.message?.ifBlank { null } ?: serverMessage.ifBlank { "Thông tin chưa hợp lệ." }
-        is ApiError.Server -> "Máy chủ đang gặp sự cố. Vui lòng thử lại sau."
+        is ApiError.Server -> when (code) {
+            "PAYMENT_PROVIDER_UNAVAILABLE" -> "Chưa xác định được trạng thái mã QR. Nếu đã chuyển khoản, vui lòng không chuyển thêm. Bạn có thể kiểm tra lại trong chi tiết đơn."
+            "PAYMENT_PROVIDER_REJECTED" -> "payOS đã từ chối tạo mã QR. Bạn có thể thử lại nếu đơn còn thời gian giữ hộp."
+            else -> "Máy chủ đang gặp sự cố. Vui lòng thử lại sau."
+        }
     }
     return requestId?.let { "$text (Mã yêu cầu: $it)" } ?: text
 }

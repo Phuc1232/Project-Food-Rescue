@@ -51,6 +51,16 @@ class AdminComplaintService(private val outbox: NotificationOutboxService,
     @Transactional(readOnly=true)
     fun detail(id: UUID)=views.admin(complaints.findById(id).orElse(null) ?: missing())
     @Transactional
+    fun receive(adminId: UUID, id: UUID): AdminComplaintDetail {
+        val complaint = workflow.lock(id)
+        if (complaint.status == ComplaintStatus.INVESTIGATING) return views.admin(complaint)
+        if (complaint.status != ComplaintStatus.OPEN) conflict("INVALID_COMPLAINT_STATUS", "Complaint is not open")
+        complaint.status = ComplaintStatus.INVESTIGATING
+        complaint.handledBy = accounts.getReferenceById(adminId)
+        record(complaint, "COMPLAINT_RECEIVED")
+        return views.admin(complaint)
+    }
+    @Transactional
     fun requestInfo(adminId: UUID,id: UUID,r: ComplaintRequestInfoRequest): AdminComplaintDetail {
         val c=workflow.lock(id)
         if(c.status !in listOf(ComplaintStatus.OPEN,ComplaintStatus.INVESTIGATING)) conflict("INVALID_COMPLAINT_STATUS","Cannot request information in this status")
@@ -84,8 +94,11 @@ class AdminComplaintService(private val outbox: NotificationOutboxService,
         val now=clock.instant()
         if(n!=null) {
             if(r.outcome!=ComplaintOutcome.REJECTED && r.responsibility in listOf(ComplaintResponsibility.STORE,ComplaintResponsibility.SHARED)) n.compensationStatus=CompensationStatus.FORFEITED
-            if(r.outcome==ComplaintOutcome.REJECTED && n.compensationStatus==CompensationStatus.DISPUTED && !complaints.existsByOrderIdAndIdNotAndStatusIn(c.order.id!!,id,ACTIVE))
-                n.compensationStatus=if(n.notificationReceivedAt!=null && n.disputeDeadline!=null && !now.isBefore(n.disputeDeadline)) CompensationStatus.ELIGIBLE else CompensationStatus.HELD
+            if (n.compensationStatus == CompensationStatus.DISPUTED &&
+                !complaints.existsByOrderIdAndIdNotAndStatusIn(c.order.id!!, id, ACTIVE)) {
+                val windowEnded = n.notificationReceivedAt != null && n.disputeDeadline?.let { !now.isBefore(it) } == true
+                n.compensationStatus = if (total.signum() == 0 && windowEnded) CompensationStatus.ELIGIBLE else CompensationStatus.HELD
+            }
         }
         c.handledBy=accounts.getReferenceById(adminId);c.decision=r.reason.trim();c.outcome=r.outcome;c.responsibility=r.responsibility
         c.approvedRefundAmount=total;c.storeAdjustmentAmount=storeAdj.setScale(0);c.commissionAdjustmentAmount=commAdj.setScale(0)

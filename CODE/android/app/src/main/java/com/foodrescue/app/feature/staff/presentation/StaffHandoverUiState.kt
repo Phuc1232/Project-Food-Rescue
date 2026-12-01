@@ -6,7 +6,7 @@ import com.foodrescue.app.feature.staff.domain.*
 internal enum class HandoverFilter { WAITING, UPCOMING, OVERDUE, ATTENTION, COMPLETED, NO_SHOW }
 internal data class StaffHandoverUiState(
     val workspace: HandoverWorkspace = HandoverWorkspace(), val loading: Boolean = true, val current: Boolean = false,
-    val busy: Boolean = false, val query: String = "", val filter: HandoverFilter = HandoverFilter.WAITING,
+    val busy: Boolean = false, val verifying: Boolean = false, val query: String = "", val filter: HandoverFilter = HandoverFilter.WAITING,
     val draft: HandoverDraft = HandoverDraft("", ""), val codeVerified: Boolean = false,
     val confirm: Boolean = false, val failureForm: Boolean = false,
     val failure: HandoverFailureDraft = HandoverFailureDraft("", ""), val issues: Set<HandoverIssue> = emptySet(),

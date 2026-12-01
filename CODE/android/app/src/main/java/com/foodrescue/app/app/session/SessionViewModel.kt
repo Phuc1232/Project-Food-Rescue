@@ -5,6 +5,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import com.foodrescue.app.feature.auth.domain.AuthRepository
 import com.foodrescue.app.app.navigation.RoleNavigation
 import com.foodrescue.app.feature.auth.domain.AdminIdentity
 import com.foodrescue.app.feature.account.domain.CustomerProfile
@@ -34,12 +38,17 @@ class SessionViewModel(private val saved: SavedStateHandle) : ViewModel() {
     /** Server session (remote mode). Not saved: after process death it is restored from stored tokens. */
     internal var remote by mutableStateOf<AccountSession?>(null)
         private set
+    internal var needsRemoteRestore by mutableStateOf(true)
+        private set
+    internal var signingOut by mutableStateOf(false)
+        private set
 
     /** Store the dashboards act for: the owned store, otherwise the first staff assignment. */
     internal val activeStoreId: String? get() = remote?.let { it.ownedStore?.storeId ?: it.staffStores.firstOrNull()?.storeId }
 
     /** Remote sign-in: the backend decides the roles (GET /accounts/me), never the e-mail address. */
     internal fun signInRemote(session: AccountSession) {
+        needsRemoteRestore = false
         remote = session
         selectedRole = when {
             session.isAdmin -> RoleNavigation.Role.ADMIN
@@ -108,7 +117,20 @@ class SessionViewModel(private val saved: SavedStateHandle) : ViewModel() {
         return true
     }
 
+    internal fun logout(repository: AuthRepository) {
+        if (signingOut) return
+        signingOut = true
+        signOut()
+        viewModelScope.launch {
+            try { repository.logout() }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { /* The repository clears local credentials even if the server is offline. */ }
+            finally { signingOut = false }
+        }
+    }
+
     fun signOut() {
+        needsRemoteRestore = false
         remote = null
         profile = null
         saved.remove<String>(NAME)

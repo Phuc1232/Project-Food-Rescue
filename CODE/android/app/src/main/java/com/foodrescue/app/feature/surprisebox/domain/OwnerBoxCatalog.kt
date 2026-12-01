@@ -23,9 +23,10 @@ internal data class SaleBatch(
     val pickupStart: Long, val pickupEnd: Long, val control: BatchControl = BatchControl.DRAFT,
     val held: Int = 0, val sold: Int = 0, val packed: Int = 0, val eligible: Int = 0, val handedOver: Int = 0,
     val rejected: Int = 0, val expired: Int = 0, val recheck: Int = 0,
+    val availableBoxes: Int? = null,
 ) {
-    init { require(quantity > 0 && held >= 0 && sold >= 0 && held.toLong() + sold <= quantity) }
-    val remaining: Int get() = quantity - held - sold
+    init { require(quantity >= 0 && held >= 0 && sold >= 0) }
+    val remaining: Int get() = availableBoxes ?: (quantity - held - sold).coerceAtLeast(0)
     val committed: Int get() = held + sold
     val prepared: Int get() = (packed - rejected - expired).coerceAtLeast(0)
 }
@@ -33,9 +34,10 @@ internal data class SaleBatchDraft(
     val id: String? = null, val templateId: String = "", val quantity: String = "",
     val salesStart: Long = 0, val salesEnd: Long = 0, val pickupStart: Long = 0, val pickupEnd: Long = 0,
 )
-internal fun SaleBatch.toDraft() = SaleBatchDraft(id, template.id, quantity.toString(), salesStart, salesEnd, pickupStart, pickupEnd)
+internal fun SaleBatch.toDraft() = SaleBatchDraft(id, template.id, quantity.takeIf { it > 0 }?.toString().orEmpty(), salesStart, salesEnd, pickupStart, pickupEnd)
 internal data class OwnerBoxCatalog(val templates: List<BoxTemplate> = emptyList(), val batches: List<SaleBatch> = emptyList())
 internal class BoxValidationException(val fields: Set<BoxField>) : IllegalArgumentException()
+internal class BatchStatusNeedsRefresh(val confirmed: Boolean) : Exception()
 internal interface OwnerBoxRepository {
     val supportsCover: Boolean get() = false
     suspend fun load(): OwnerBoxCatalog

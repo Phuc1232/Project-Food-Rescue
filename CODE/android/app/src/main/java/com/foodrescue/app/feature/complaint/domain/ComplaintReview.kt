@@ -5,7 +5,14 @@ import com.foodrescue.app.feature.order.domain.OrderStatus
 import com.foodrescue.app.feature.order.domain.statusAt
 import com.foodrescue.app.feature.surprisebox.domain.PackedBox
 
-internal enum class ComplaintReviewAction { RECEIVED, RESOLVED, REJECTED, REFUND_REQUESTED }
+internal enum class ComplaintReviewAction { RECEIVED, RESOLVED, REJECTED, REFUND_REQUESTED, INFO_REQUESTED }
+internal enum class ComplaintLiability(val label: String) {
+    STORE("Cửa hàng"), PLATFORM("Nền tảng")
+}
+
+internal val ComplaintReviewAction.requiresLiability: Boolean
+    get() = this == ComplaintReviewAction.RESOLVED || this == ComplaintReviewAction.REFUND_REQUESTED
+
 internal data class ComplaintReviewEvent(val action: ComplaintReviewAction, val actor: String,
     val atMillis: Long, val note: String = "", val refundAmount: Long = 0,
     val orderStatus: OrderStatus? = null, val paidAmount: Long = 0)
@@ -24,7 +31,7 @@ internal data class ComplaintReviewCase(val accountKey: String, val complaint: C
 internal interface ComplaintReviewRepository {
     suspend fun load(): List<ComplaintReviewCase>
     suspend fun review(expected: ComplaintReviewCase, action: ComplaintReviewAction,
-        note: String, refundAmount: Long): ComplaintReviewCase
+        note: String, refundAmount: Long, liability: ComplaintLiability? = null): ComplaintReviewCase
     /** UC-65 step 7: close a decided complaint once every refund it ordered is fulfilled (server only). */
     suspend fun close(expected: ComplaintReviewCase): ComplaintReviewCase = throw UnsupportedOperationException()
 }
@@ -68,7 +75,7 @@ internal fun CustomerComplaint.review(expectedRevision: Long, action: ComplaintR
         } else require(refundAmount == 0L)
     }
     val nextStatus = when (action) {
-        ComplaintReviewAction.RECEIVED -> ComplaintStatus.IN_REVIEW
+        ComplaintReviewAction.RECEIVED, ComplaintReviewAction.INFO_REQUESTED -> ComplaintStatus.IN_REVIEW
         ComplaintReviewAction.REJECTED -> ComplaintStatus.REJECTED
         ComplaintReviewAction.RESOLVED, ComplaintReviewAction.REFUND_REQUESTED -> ComplaintStatus.RESOLVED
     }

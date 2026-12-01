@@ -7,6 +7,8 @@ internal interface ComplaintRepository {
     fun saveDraft(draft: ComplaintDraft?)
     fun submit(complaint: CustomerComplaint): Boolean
     suspend fun refresh(): List<CustomerComplaint> = load()
+    suspend fun submitRecipient(complaintId: String, requestId: String, version: Long, account: RefundAccountInput): CustomerComplaint =
+        throw UnsupportedOperationException()
     suspend fun submitConfirmed(complaint: CustomerComplaint): CustomerComplaint {
         check(submit(complaint)); return complaint
     }

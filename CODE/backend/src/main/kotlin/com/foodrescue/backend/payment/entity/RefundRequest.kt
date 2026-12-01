@@ -47,4 +47,17 @@ class RefundRequest(
 
     @field:Column(name = "reason_code", nullable = true, length = 50)
     var reasonCode: String? = null
-) : MutableEntity()
+) : MutableEntity() {
+    var recipientStatus: String? = null
+    var recipientKeyId: String? = null
+    @field:Column(columnDefinition = "text")
+    var recipientCiphertext: String? = null
+    var recipientLastFour: String? = null
+    var recipientNote: String? = null
+
+    fun destinationStatus(): String? = recipientStatus ?: when {
+        complaint == null || status != RefundRequestStatus.APPROVED -> null
+        payment?.senderCiphertext != null -> "ORIGINAL"
+        else -> "NEEDED"
+    }
+}

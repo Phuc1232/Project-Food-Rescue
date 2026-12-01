@@ -2,6 +2,7 @@ package com.foodrescue.app.feature.discovery.presentation
 
 import com.foodrescue.app.feature.surprisebox.domain.CatalogBox
 import com.foodrescue.app.feature.surprisebox.domain.BoxCategory
+import com.foodrescue.app.core.common.StoreDistricts
 import com.foodrescue.app.core.common.GeoPoint
 import com.foodrescue.app.core.util.distanceBetween
 import com.foodrescue.app.core.util.money
@@ -30,18 +31,29 @@ internal data class DiscoveryUiState(
     val storeResults: Boolean = false,
     val source: List<CatalogBox>,
     val publicStores: List<PublicStore> = emptyList(),
+    val gpsArea: String? = null,
     val dataError: String? = null, val mapError: String? = null, val mapStores: List<PublicStore>? = null,
 ) {
+    val selectedDistrict: String get() = if (point == null) district else StoreDistricts.CITY
+    val selectedDistrictCode: String? get() = StoreDistricts.code(selectedDistrict)
+    val searchCriteria get() = CatalogSearch(query.take(100), point, filters, districtCode = selectedDistrictCode)
+    val areaLabel: String get() = when {
+        point != null -> listOfNotNull("Gần bạn", gpsArea, "$DISCOVERY_RADIUS_KM km").joinToString(" · ")
+        district == StoreDistricts.CITY -> "Toàn TP.HCM"
+        else -> district
+    }
     val catalog: List<CatalogBox> get() = source.map { box ->
         box.copy(distanceMeters = point?.let { from -> box.location?.let { distanceBetween(from, it) } } ?: -1)
     }
-    val boxes: List<CatalogBox> get() = filterCatalog(query, district, filters, catalog)
+    val nearbyCatalog get() = if (point == null) catalog else catalog.filter { it.distanceMeters in 0..DISCOVERY_RADIUS_KM * 1000 }
+    val boxes: List<CatalogBox> get() = filterCatalog(query, selectedDistrict, filters, nearbyCatalog)
     val visiblePublicStores: List<PublicStore> get() {
         if (filters.category != null || filters.price != null || filters.pickup != PickupBand.ALL) return emptyList()
         val key = query.searchKey()
         val representedStores = boxes.map { it.storeId }.toSet()
         return publicStores.filter {
-            it.id !in representedStores && (district == "TP. Hồ Chí Minh" || it.area == district) &&
+            it.id !in representedStores && (selectedDistrict == StoreDistricts.CITY || it.area == selectedDistrict) &&
+                (point == null || distanceBetween(point, it.location) <= DISCOVERY_RADIUS_KM * 1000) &&
                 (key.isBlank() || (it.name + " " + it.category + " " + it.location.address).searchKey().contains(key))
         }.sortedBy { store -> point?.let { distanceBetween(it, store.location) } ?: Int.MAX_VALUE }
     }
@@ -52,7 +64,7 @@ internal data class DiscoveryUiState(
     } + visiblePublicStores.map { store -> DiscoveryShop(store.id, store.name, store.area,
         point?.let { distanceBetween(it, store.location) } ?: -1, 0, 0) }
     val presentation: DiscoveryListUiState get() = DiscoveryListUiState(
-        query, district, filters.activeCount,
+        query, areaLabel, filters.activeCount,
         listOfNotNull(filters.category?.label, filters.price?.let { "${money(it.min)} – ${money(it.max)}" },
             filters.pickup.takeIf { it != PickupBand.ALL }?.label,
             filters.sort.takeIf { it != CatalogSort.NEAREST }?.label).joinToString(" · "),
@@ -63,6 +75,10 @@ internal data class DiscoveryUiState(
     val mapPresentation: DiscoveryMapUiState get() {
         val pins = boxes.filter { it.location != null }.groupBy { it.storeId }
             .values.map { offers -> offers.minBy { it.price } }
-        return DiscoveryMapUiState(pins, district, query, filters.activeCount, point, boxes.size, copy(publicStores = mapStores ?: publicStores).visiblePublicStores, mapError)
+        // Zooming to one store changes the viewport, but the carousel still covers the selected area.
+        // Prefer directory cards, which include the address omitted from lightweight map pins.
+        val stores = (publicStores + mapStores.orEmpty()).distinctBy { it.id }
+        return DiscoveryMapUiState(pins, areaLabel, query, filters.activeCount, point, boxes.size,
+            copy(publicStores = stores).visiblePublicStores, mapError)
     }
 }

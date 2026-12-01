@@ -33,7 +33,12 @@ internal data class AdminPayment(val id: String, val reference: String, val prov
 internal data class ReconciliationSummary(val checked: Int, val expiredRequests: Int, val ordersReleased: Int, val missingWebhook: Int,
     val providerErrors: Int)
 
+internal data class PaymentLinkReview(val id: String, val orderCode: String, val providerOrderCode: Long,
+    val expectedAmount: Long, val observedPaid: Long?)
+
 internal interface AdminPaymentRepository {
+    suspend fun linkReviews(): List<PaymentLinkReview> = emptyList()
+    suspend fun resolveForeignLink(id: String, note: String): Unit = throw UnsupportedOperationException()
     suspend fun inspect(id: String): PaymentInspection = PaymentInspection(list(PaymentBucket.ALL).first { it.id == id })
     val supportsLedgerReconciliation: Boolean get() = false
     suspend fun reconcileLedger(): LedgerReconciliation = throw UnsupportedOperationException()

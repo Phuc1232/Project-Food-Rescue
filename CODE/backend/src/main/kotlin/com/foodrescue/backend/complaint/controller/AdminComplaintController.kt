@@ -22,6 +22,8 @@ class AdminComplaintController(private val service: AdminComplaintService,privat
         @RequestParam(defaultValue="0") page: Int,@RequestParam(defaultValue="20") size: Int)=service.list(status,type,storeId,orderId,from,to,page,size)
     @GetMapping("/{complaintId}")
     fun detail(@PathVariable complaintId: UUID)=service.detail(complaintId)
+    @PostMapping("/{complaintId}/receive")
+    fun receive(@PathVariable complaintId: UUID) = service.receive(current.get().accountId, complaintId)
     @PostMapping("/{complaintId}/request-info")
     fun requestInfo(@PathVariable complaintId: UUID,@Valid @RequestBody r: ComplaintRequestInfoRequest)=service.requestInfo(current.get().accountId,complaintId,r)
     @PostMapping("/{complaintId}/decide")

@@ -13,24 +13,40 @@ import com.foodrescue.app.feature.surprisebox.presentation.component.*
 
 @Composable
 internal fun SaleBatchDetailScreen(batch: SaleBatch, now: Long, busy: Boolean, error: String?, onBack: () -> Unit,
-    onEdit: () -> Unit, onAction: (BatchAction) -> Unit, modifier: Modifier = Modifier) {
+    onEdit: () -> Unit, onAction: (BatchAction) -> Unit, modifier: Modifier = Modifier, onPack: () -> Unit = {}, onRejected: () -> Unit = {},
+    onReload: () -> Unit = {}, needsRefresh: Boolean = false) {
     val actions = batch.actionsAt(now)
     val primary = actions.firstOrNull { it != BatchAction.END }
-    FoodRescuePage("Chi tiết đợt bán", onBack, modifier, footer = if (primary != null) ({
-        FoodRescueButton(if (primary == BatchAction.PUBLISH && now < batch.salesStart) "Lên lịch mở bán" else primary.label,
-            { onAction(primary) }, Modifier.fillMaxWidth(), enabled = !busy)
-    }) else null) {
+    val draft = batch.control == BatchControl.DRAFT
+    val expiredDraft = draft && now >= batch.salesEnd
+    val needsBox = draft && batch.remaining == 0
+    FoodRescuePage("Chi tiết đợt bán", onBack, modifier, footer = {
+        when {
+            needsRefresh -> FoodRescueButton("Tải lại trạng thái", onReload, Modifier.fillMaxWidth(), enabled = !busy)
+            expiredDraft -> FoodRescueButton("Chỉnh sửa lịch", onEdit, Modifier.fillMaxWidth(), enabled = !busy)
+            needsBox -> FoodRescueButton(if (batch.packed == 0) "Đóng gói hộp đầu tiên" else "Đóng hộp khác",
+                onPack, Modifier.fillMaxWidth(), enabled = !busy)
+            primary != null -> FoodRescueButton(if (primary == BatchAction.PUBLISH && now < batch.salesStart) "Lên lịch mở bán" else primary.label,
+                { onAction(primary) }, Modifier.fillMaxWidth(), enabled = !busy)
+        }
+    }) {
         BatchStatusBadge(batch.statusAt(now))
         StoreHeroCard(batch.template.category.label.uppercase(), batch.template.name) {
             Text("${money(batch.template.price)} / hộp", style = MaterialTheme.typography.headlineSmall, color = Color.White)
             Text("Giá trị tối thiểu ${money(batch.template.minimumValue)}", style = MaterialTheme.typography.bodyMedium, color = Color(0xFFD9EBE0))
         }
         StoreErrorMessage(error)
+        if (expiredDraft) Text("Đã hết hạn nhận đơn lúc ${boxDateTime(batch.salesEnd)}.")
+        else if (needsBox) Text("Chưa có hộp sẵn sàng bán. Giá trị món tối thiểu mỗi hộp là ${money(batch.template.minimumValue)}.")
+        if (batch.rejected > 0) TextButton(onRejected, enabled = !busy) { Text("Xem hộp không đạt (${batch.rejected})") }
+        if (!expiredDraft && !needsBox && draft && batch.remaining > 0) {
+            TextButton(onPack, enabled = !busy) { Text("Đóng gói thêm hộp") }
+        }
         FoodRescueCard {
             Text("Số lượng trong đợt", style = MaterialTheme.typography.titleMedium)
             BoxStock(batch)
             HorizontalDivider()
-            StoreValue("Tổng mở bán", "${batch.quantity} hộp")
+            StoreValue("Số hộp dự kiến", if (batch.quantity > 0) "${batch.quantity} hộp" else "Chưa thiết lập")
             HorizontalDivider()
             StoreValue("Đã đóng gói", "${batch.packed} hộp")
             StoreValue("Đủ điều kiện bàn giao", "${batch.eligible} hộp")

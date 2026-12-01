@@ -27,6 +27,8 @@ internal interface AdminApi {
     @GET("api/v1/admin/stores/{id}") suspend fun store(@Path("id") id: String): AdminStoreDetailDto
     @POST("api/v1/admin/stores/{id}/status") suspend fun storeStatus(@Path("id") id: String, @Body body: StoreStatusDto): AdminStoreDetailDto
     @GET("api/v1/admin/finance/statistics") suspend fun financeStatistics(@Query("storeId") storeId: String?, @Query("from") from: String?): FinanceStatisticsDto
+    @GET("api/v1/admin/payment-link-reviews") suspend fun linkReviews(@Query("page") page: Int, @Query("size") size: Int = MAX_PAGE_SIZE): PageDto<LinkReviewDto>
+    @POST("api/v1/admin/payment-link-reviews/{id}/foreign") suspend fun resolveForeignLink(@Path("id") id: String, @Body body: LinkReviewNoteDto): Response<Unit>
     @GET("api/v1/admin/payments/{id}") suspend fun paymentDetail(@Path("id") id: String): AdminPaymentDto
     @GET("api/v1/admin/orders/{id}/money") suspend fun orderMoney(@Path("id") id: String): com.foodrescue.app.feature.finance.data.remote.AdminOrderMoneyDto
     @GET("api/v1/admin/finance/orders/{id}/ledger") suspend fun orderLedger(@Path("id") id: String): com.foodrescue.app.feature.finance.data.remote.OrderLedgerDto
@@ -51,12 +53,16 @@ internal interface AdminApi {
     @GET("api/v1/admin/complaints") suspend fun complaints(@Query("page") page: Int = 0, @Query("size") size: Int = MAX_PAGE_SIZE): PageDto<AdminComplaintSummaryDto>
     @GET("api/v1/admin/complaints/{id}") suspend fun complaint(@Path("id") id: String): AdminComplaintDetailDto
     @POST("api/v1/admin/complaints/{id}/close") suspend fun closeComplaint(@Path("id") id: String): AdminComplaintDetailDto
+    @POST("api/v1/admin/complaints/{id}/receive") suspend fun receiveComplaint(@Path("id") id: String): AdminComplaintDetailDto
     @POST("api/v1/admin/complaints/{id}/request-info") suspend fun requestInfo(@Path("id") id: String, @Body body: NoteDto): AdminComplaintDetailDto
     @POST("api/v1/admin/complaints/{id}/decide") suspend fun decideComplaint(@Path("id") id: String, @Header(IDEMPOTENCY_HEADER) key: String,
         @Body body: ComplaintDecisionDto): AdminComplaintDetailDto
 
     @GET("api/v1/admin/refund-requests") suspend fun refunds(@Query("page") page: Int = 0, @Query("size") size: Int = MAX_PAGE_SIZE): PageDto<RefundRequestDto>
     @GET("api/v1/admin/refund-requests/{id}") suspend fun refund(@Path("id") id: String): RefundRequestDto
+    @GET("api/v1/admin/refund-requests/{id}/recipient") suspend fun refundRecipient(@Path("id") id: String): RefundRecipientResponseDto
+    @POST("api/v1/admin/refund-requests/{id}/recipient/review")
+    suspend fun reviewRecipient(@Path("id") id: String, @Body body: ReviewRecipientDto): RefundRequestDto
     @POST("api/v1/admin/refund-requests/{id}/approve") suspend fun approveRefund(@Path("id") id: String, @Body body: RefundApproveDto): RefundRequestDto
     @POST("api/v1/admin/refund-requests/{id}/confirm") suspend fun confirmRefund(@Path("id") id: String, @Body body: RefundConfirmDto): RefundRequestDto
     @POST("api/v1/admin/refund-requests/{id}/fail") suspend fun failRefund(@Path("id") id: String, @Body body: NoteDto): RefundRequestDto
@@ -71,8 +77,7 @@ internal interface AdminApi {
     /** Reveals the full account number and is audited (PAYOUT_ACCOUNT_REVEALED): call only when recording a payout. */
     @GET("api/v1/admin/finance/stores/{storeId}/payout-accounts/active-for-payout") suspend fun payoutAccount(@Path("storeId") storeId: String): AdminPayoutAccountDto
     @GET("api/v1/admin/finance/stores/{storeId}/payout-accounts") suspend fun payoutAccounts(@Path("storeId") storeId: String): PayoutAccountHistoryDto
-    @POST("api/v1/admin/finance/stores/{storeId}/payout-accounts/{accountId}/verify") suspend fun verifyPayoutAccount(@Path("storeId") storeId: String,
-        @Path("accountId") accountId: String, @Body body: VerifyPayoutAccountDto): MaskedPayoutAccountDto
+
 
     @GET("api/v1/admin/cancellation-requests") suspend fun cancellations(@Query("page") page: Int = 0,
         @Query("size") size: Int = MAX_PAGE_SIZE): PageDto<AdminCancellationSummaryDto>
@@ -131,6 +136,9 @@ internal interface AdminApi {
     val orderCode: String? = null, val orderId: String? = null, @Serializable(with = MoneySerializer::class) val amount: Long = 0, val status: String = "", val bucket: String = "",
     val receivedAt: String, val verifiedAt: String? = null, val refundReason: String? = null)
 @Serializable internal data class PaymentAssignDto(val orderCode: String, val note: String)
+@Serializable internal data class LinkReviewDto(val id: String, val orderCode: String, val providerOrderCode: Long,
+    val expectedAmount: Long, val observedPaid: Long? = null)
+@Serializable internal data class LinkReviewNoteDto(val note: String)
 @Serializable internal data class ReconciliationReportDto(val checked: Int = 0, val expiredRequests: Int = 0, val ordersReleased: Int = 0,
     val missingWebhook: Int = 0, val providerErrors: Int = 0)
 @Serializable internal data class AuditLogDto(val id: String, val entityType: String = "", val action: String = "", val actorDisplayName: String? = null,
@@ -157,7 +165,7 @@ internal interface AdminApi {
     val type: String, val status: String, val createdAt: String, val resolvedAt: String? = null, val closedAt: String? = null,
     val description: String = "", val decision: String? = null, val requestedInfoNote: String? = null, val outcome: String? = null,
     @Serializable(with = MoneySerializer::class) val approvedRefundAmount: Long? = null, val attachmentFileIds: List<String> = emptyList(),
-    val refundRequests: List<RefundRequestDto> = emptyList())
+    val refundRequests: List<RefundRequestDto> = emptyList(), val responsibility: String? = null)
 @Serializable internal data class AdminComplaintSummaryDto(val id: String, val orderId: String, val status: String, val createdAt: String,
     val storeName: String = "", val customerDisplayName: String = "")
 @Serializable internal data class ComplaintPaymentDto(val id: String, val status: String = "",
@@ -187,9 +195,14 @@ internal interface AdminApi {
     @Serializable(with = MoneySerializer::class) val paymentAmount: Long? = null,
     @Serializable(with = MoneySerializer::class) val refundableFromPayment: Long? = null,
     val customerName: String? = null, val createdAt: String,
-    val approvedAt: String? = null, val attempts: List<RefundAttemptDto> = emptyList())
+    val approvedAt: String? = null, val attempts: List<RefundAttemptDto> = emptyList(),
+    val recipientStatus: String? = null, val recipientLastFour: String? = null, val recipientNote: String? = null,
+    val version: Long = 0)
+@Serializable internal class RefundRecipientDto(val bank: String, val holder: String, val number: String)
+@Serializable internal class RefundRecipientResponseDto(val account: RefundRecipientDto? = null, val version: Long = 0)
+@Serializable internal class ReviewRecipientDto(val accept: Boolean, val expectedVersion: Long, val note: String?)
 @Serializable internal data class RefundConfirmDto(val bankTransactionId: String, val transferredAt: String, val evidenceFileId: String,
-    val note: String? = null)
+    val note: String? = null, val expectedVersion: Long? = null)
 @Serializable internal data class RefundApproveDto(@Serializable(with = MoneySerializer::class) val amount: Long, val note: String)
 @Serializable internal data class AdminSettlementDto(val id: String, val storeId: String, val settlementCode: String = "", val periodStartsAt: String,
     val periodEndsAt: String, val status: String, @Serializable(with = MoneySerializer::class) val payableAmount: Long = 0,
@@ -215,7 +228,6 @@ internal interface AdminApi {
 @Serializable internal data class SettlementDraftDto(val storeId: String, val periodStartsAt: String, val periodEndsAt: String)
 @Serializable internal data class AdminPayoutAccountDto(val id: String, val bankCode: String, val accountNumber: String = "", val accountNumberMasked: String = "",
     val accountHolderName: String = "", val accountVersion: Long = 0, val verifiedAt: String? = null)
-@Serializable internal data class VerifyPayoutAccountDto(val expectedVersion: Long? = null, val note: String? = null)
 @Serializable internal data class PayoutAccountHistoryDto(val activeAccount: MaskedPayoutAccountDto? = null, val versions: List<MaskedPayoutAccountDto> = emptyList())
 @Serializable internal data class MaskedPayoutAccountDto(val id: String, val bankCode: String, val accountNumberMasked: String = "", val accountHolderName: String = "",
     val accountVersion: Long = 0, val verifiedAt: String? = null, val effectiveUntil: String? = null)

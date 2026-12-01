@@ -30,6 +30,7 @@ internal class DiscoveryViewModel(private val saved: SavedStateHandle, private v
             sort = saved.get<String>("sort")?.let(CatalogSort::valueOf) ?: CatalogSort.NEAREST,
         ),
         point = saved.get<DoubleArray>("point")?.let { GeoPoint(it[0], it[1], it[2].toFloat()) },
+        gpsArea = saved["gpsArea"],
         dataError = initialError,
     ))
         private set
@@ -42,6 +43,7 @@ internal class DiscoveryViewModel(private val saved: SavedStateHandle, private v
         state = next
         saved["query"] = next.query
         saved["district"] = next.district
+        saved["gpsArea"] = next.gpsArea
         saved["stores"] = next.storeResults
         saved["category"] = next.filters.category?.name
         saved["price"] = next.filters.price?.let { intArrayOf(it.min, it.max) }
@@ -54,11 +56,11 @@ internal class DiscoveryViewModel(private val saved: SavedStateHandle, private v
         searchWork = viewModelScope.launch {
             delay(300)
             try {
-                repository.search(CatalogSearch(next.query.take(100), next.point, next.filters))
-                appliedCriteria = CatalogSearch(next.query.take(100), next.point, next.filters)
+                repository.search(next.searchCriteria)
+                appliedCriteria = next.searchCriteria
                 val stores = publicStores?.getStores().orEmpty()
                 ensureActive()
-                if (generation == searchGeneration) state = state.copy(source = repository.getBoxes(), publicStores = stores, dataError = null)
+                if (generation == searchGeneration) state = state.copy(source = repository.getBoxes(), publicStores = stores, mapStores = null, dataError = null)
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { if (generation == searchGeneration) state = state.copy(dataError = READ_ERROR) }
         }
@@ -66,13 +68,24 @@ internal class DiscoveryViewModel(private val saved: SavedStateHandle, private v
     fun search(value: String) = update(state.copy(query = value.take(100)))
     fun filters(value: DiscoveryFilters) = update(state.copy(filters = value))
     fun kind(stores: Boolean) = update(state.copy(storeResults = stores))
-    fun district(value: String) = update(state.copy(district = value, point = null))
-    fun location(value: GeoPoint) = update(state.copy(point = value, district = "TP. Hồ Chí Minh"))
-    fun clearLocation() = update(state.copy(point = null))
+    fun district(value: String) {
+        mapWork?.cancel()
+        update(state.copy(district = value, point = null, gpsArea = null, mapStores = null))
+    }
+    fun location(value: GeoPoint) {
+        mapWork?.cancel()
+        update(state.copy(point = value, gpsArea = null, mapStores = null))
+    }
+    fun resolvedArea(point: GeoPoint, label: String?) {
+        if (state.point != point || label.isNullOrBlank()) return
+        state = state.copy(gpsArea = label)
+        saved["gpsArea"] = label
+    }
+    fun clearLocation() = district(state.district)
     fun mapViewport(viewport: List<Double>) {
         if (!repository.supportsRemoteMap || viewport.size < 8) return
         mapWork?.cancel()
-        val bounds = StoreMapBounds(viewport[4], viewport[5], viewport[6], viewport[7])
+        val bounds = StoreMapBounds(viewport[4], viewport[5], viewport[6], viewport[7], state.selectedDistrictCode)
         if (bounds.maxLat - bounds.minLat > 2 || bounds.maxLng - bounds.minLng > 2 || bounds.minLng >= bounds.maxLng) {
             state = state.copy(mapError = "Phóng to bản đồ để tải cửa hàng trong vùng đang xem."); return
         }
@@ -85,16 +98,16 @@ internal class DiscoveryViewModel(private val saved: SavedStateHandle, private v
             catch (_: Exception) { state = state.copy(mapError = "Chưa tải được cửa hàng trong vùng bản đồ.") }
         }
     }
-    suspend fun refreshPublicStores() {
+    suspend fun refreshPublicStores(force: Boolean = false) {
         if (searchWork?.isActive == true) return
         val generation = searchGeneration
         try {
-            val criteria = CatalogSearch(state.query.take(100), state.point, state.filters)
-            if (appliedCriteria != criteria) { repository.search(criteria); appliedCriteria = criteria } else repository.refresh()
+            val criteria = state.searchCriteria
+            if (appliedCriteria != criteria) { repository.search(criteria); appliedCriteria = criteria } else repository.refresh(force)
             val boxes = repository.getBoxes()
             val stores = publicStores?.getStores() ?: state.publicStores
             if (repository.supportsServerSearch && generation != searchGeneration) return
-            state = state.copy(source = boxes, publicStores = stores, dataError = null)
+            state = state.copy(source = boxes, publicStores = stores, mapStores = null, dataError = null)
         }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { state = state.copy(dataError = READ_ERROR) }

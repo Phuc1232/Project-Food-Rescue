@@ -27,6 +27,7 @@ import java.util.UUID
 class AdminPaymentService(private val outbox: NotificationOutboxService,
     private val jdbc: NamedParameterJdbcTemplate,
     private val payments: PaymentRepository,
+    private val requests: com.foodrescue.backend.payment.repository.PaymentRequestRepository,
     private val orders: CustomerOrderRepository,
     private val accounts: AccountRepository,
     private val obligations: RefundObligationService,
@@ -80,6 +81,28 @@ class AdminPaymentService(private val outbox: NotificationOutboxService,
         return detail(payment.id!!)
     }
 
+    @Transactional(readOnly = true)
+    fun linkReviews(page: Int, size: Int): PageResponse<com.foodrescue.backend.payment.dto.PaymentLinkReview> {
+        if (page < 0 || size !in 1..100) throw ApiException(400, "INVALID_PAGINATION", "Invalid page or size")
+        val rows = requests.findByLinkReviewTrueAndReviewResolvedFalse(org.springframework.data.domain.PageRequest.of(page, size,
+            org.springframework.data.domain.Sort.by("createdAt", "id")))
+        return PageResponse(rows.content.map { com.foodrescue.backend.payment.dto.PaymentLinkReview(it.id!!, it.order.orderCode,
+            it.providerOrderCode!!, it.expectedAmount.longValueExact(), it.observedPaid) }, page, size, rows.totalElements, rows.totalPages)
+    }
+
+    @Transactional
+    fun resolveForeignLink(adminId: UUID, id: UUID, note: String) {
+        if (note.trim().length !in 10..1000) throw ApiException(400, "VALIDATION_FAILED", "Explain the evidence for the other order")
+        val r = requests.findForUpdate(id) ?: notFound()
+        if (!r.linkReview || r.reviewResolved) throw ApiException(409, "CONFLICT", "Payment link is not awaiting review")
+        if (payments.countByRequestId(id) != 0L) throw ApiException(409, "CONFLICT", "Review the attached payment before replacing its link")
+        val actor = accounts.findById(adminId).orElse(null) ?: authenticationFailed()
+        r.reviewResolved = true
+        r.status = com.foodrescue.backend.payment.PaymentRequestStatus.FAILED
+        history.record(actor, r.order.store, "PAYMENT_REQUEST", id, "FOREIGN_LINK_VERIFIED", null,
+            mapOf("providerOrderCode" to r.providerOrderCode, "evidence" to note.trim()))
+    }
+
     private fun view(rs: ResultSet) = AdminPaymentView(rs.getObject("id", UUID::class.java), rs.getString("provider"), rs.getString("provider_transaction_id"),
         rs.getObject("provider_order_code") as Long?, rs.getObject("order_id", UUID::class.java), rs.getString("order_code"),
         rs.getBigDecimal("received_amount").setScale(0), rs.getString("currency"), rs.getString("status"), rs.getString("bucket"),
@@ -93,7 +116,7 @@ class AdminPaymentService(private val outbox: NotificationOutboxService,
         const val BUCKET_SQL = """(CASE WHEN p.status = 'VERIFIED' THEN 'APPLIED' WHEN rr.status = 'FULFILLED' THEN 'REFUNDED'
             WHEN rr.status IN ('PENDING','APPROVED') THEN 'REFUND_PENDING' WHEN p.order_id IS NULL THEN 'UNASSIGNED' ELSE 'RECEIVED' END)"""
         const val FROM = "FROM payment p LEFT JOIN customer_order o ON o.id = p.order_id LEFT JOIN payment_request q ON q.id = p.request_id LEFT JOIN refund_request rr ON rr.payment_id = p.id"
-        const val SELECT = "SELECT p.id, p.provider, p.provider_transaction_id, q.provider_order_code, p.order_id, o.order_code, p.received_amount, p.currency, p.status, " +
+        const val SELECT = "SELECT p.id, p.provider, p.provider_transaction_id, coalesce(p.reported_order_code, q.provider_order_code) as provider_order_code, p.order_id, o.order_code, p.received_amount, p.currency, p.status, " +
             "$BUCKET_SQL AS bucket, p.received_at, p.verified_at, rr.id AS refund_id, rr.reason_code"
     }
 }

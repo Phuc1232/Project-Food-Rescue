@@ -11,6 +11,7 @@ import com.foodrescue.app.feature.complaint.presentation.complaintTimestamp
 
 internal val ComplaintReviewAction.reviewLabel: String get() = when (this) {
     ComplaintReviewAction.RECEIVED -> "Tiếp nhận khiếu nại"
+    ComplaintReviewAction.INFO_REQUESTED -> "Yêu cầu bổ sung thông tin"
     ComplaintReviewAction.RESOLVED -> "Chấp nhận khiếu nại"
     ComplaintReviewAction.REJECTED -> "Từ chối khiếu nại"
     ComplaintReviewAction.REFUND_REQUESTED -> "Chấp nhận và đề nghị hoàn tiền"

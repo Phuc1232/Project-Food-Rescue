@@ -32,7 +32,7 @@ internal class LocalComplaintReviewRepository(context: Context, email: String,
     }
 
     override suspend fun review(expected: ComplaintReviewCase, action: ComplaintReviewAction,
-        note: String, refundAmount: Long): ComplaintReviewCase = withContext(Dispatchers.IO) {
+        note: String, refundAmount: Long, liability: ComplaintLiability?): ComplaintReviewCase = withContext(Dispatchers.IO) {
         check(AdminIdentity.matches(actor))
         synchronized(LocalCommerceLock) {
             val cases = records.read(expected.accountKey)

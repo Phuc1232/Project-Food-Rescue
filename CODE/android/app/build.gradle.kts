@@ -10,6 +10,11 @@ android {
         version = release(37)
     }
 
+    sourceSets["main"].apply {
+        kotlin.directories.add("../../backend/geography/kotlin")
+        resources.directories.add("../../backend/geography/resources")
+    }
+
     defaultConfig {
         applicationId = "com.example.foodrescue"
         minSdk = 24

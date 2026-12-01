@@ -25,6 +25,7 @@ import com.foodrescue.app.feature.complaint.data.LocalComplaintRepository
 import com.foodrescue.app.feature.complaint.data.LocalEvidenceStore
 import com.foodrescue.app.feature.complaint.presentation.ComplaintViewModel
 import com.foodrescue.app.feature.store.data.LocalOwnerStoreRepository
+import com.foodrescue.app.feature.store.data.LocalPartnerProfileDrafts
 import com.foodrescue.app.feature.store.data.LocalPublicStoreRepository
 import com.foodrescue.app.feature.store.data.LocalPayoutBanks
 import com.foodrescue.app.feature.store.presentation.StoreManagementViewModel
@@ -209,12 +210,12 @@ object RepositoryModule {
     internal fun complaintViewModelFactory(email: String) = viewModelFactory {
         initializer {
             if (NetworkModule.useRemoteApi) return@initializer checkNotNull(this[APPLICATION_KEY]).let { context -> val evidence = LocalEvidenceStore(context, email)
-                ComplaintViewModel(com.foodrescue.app.feature.complaint.data.remote.RemoteComplaintRepository(NetworkModule.api(), uploader(context),
-                    LocalComplaintRepository(context, email, evidence)), evidence) }
+                ComplaintViewModel(com.foodrescue.app.feature.complaint.data.remote.RemoteComplaintRepository(NetworkModule.api(), NetworkModule.api(), uploader(context),
+                    LocalComplaintRepository(context, email, evidence)), evidence, banks = LocalPayoutBanks.all) }
            
             val context = checkNotNull(this[APPLICATION_KEY])
             val evidence = LocalEvidenceStore(context, email)
-            ComplaintViewModel(LocalComplaintRepository(context, email, evidence), evidence)
+            ComplaintViewModel(LocalComplaintRepository(context, email, evidence), evidence, banks = LocalPayoutBanks.all)
         }
     }
 
@@ -228,7 +229,7 @@ object RepositoryModule {
         initializer {
             val context = checkNotNull(this[APPLICATION_KEY])
             if (NetworkModule.useRemoteApi) return@initializer StoreManagementViewModel(createSavedStateHandle(), com.foodrescue.app.feature.store.data.remote.RemoteOwnerStoreRepository(ownerApi, ownerContext, uploader(context),
-                LocalOwnerStoreRepository(context, email)), LocalPayoutBanks.all, requiresDocuments = true)
+                LocalPartnerProfileDrafts(context, email), com.foodrescue.app.feature.store.data.partnerDocumentDraft(context, email)), LocalPayoutBanks.all, requiresDocuments = true)
             StoreManagementViewModel(createSavedStateHandle(), LocalOwnerStoreRepository(context, email,
                 autoApproveSubmittedApplications = AUTO_APPROVE_STORE_APPLICATIONS), LocalPayoutBanks.all)
         }

@@ -10,6 +10,7 @@ import java.time.Duration
 @ConfigurationProperties("payos")
 class PayOsProperties {
     var clientId: String = ""
+    var codeRegistryDir: String = java.nio.file.Path.of(System.getProperty("user.home"), ".foodrescue", "payment-codes").toString()
     var apiKey: String = ""
     var checksumKey: String = ""
     var baseUrl: String = "https://api-merchant.payos.vn"

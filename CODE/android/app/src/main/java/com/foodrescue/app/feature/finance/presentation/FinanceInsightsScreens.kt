@@ -131,7 +131,6 @@ internal fun AdminPaymentsScreen(vm: AdminPaymentsViewModel, modifier: Modifier 
                 moneySummary.payments.forEach { payment -> Text("${payment.reference} · ${money(payment.amount)} · ${payment.status}", style = MaterialTheme.typography.bodySmall) }
             } }
             state.ledger?.let { com.foodrescue.app.feature.finance.presentation.component.OrderLedgerCard(it) }
-            if (vm.supportsLedgerReconciliation) OutlinedButton(vm::reconcileLedger, enabled = !state.busy && !state.detailLoading) { Text("Đối chiếu bút toán sổ cái") }
             if (selected.assignable) {
                 Text("Chỉ gán khi đã đối chiếu nội dung chuyển khoản, số tiền và thời điểm với đơn. Tiền không tự xác nhận đơn: sau khi gán, " +
                     "khoản này vào hàng chờ hoàn tiền (Tài chính → Hoàn tiền) để chuyển trả khách.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -148,16 +147,42 @@ internal fun AdminPaymentsScreen(vm: AdminPaymentsViewModel, modifier: Modifier 
             Text("Giao dịch thanh toán", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
             TextButton(vm::refresh, enabled = !state.loading && !state.busy) { Text("Làm mới") }
         } }
-        item { OutlinedButton(vm::reconcile, Modifier.fillMaxWidth(), enabled = !state.busy) {
-            Text(if (state.busy) "Đang đối soát…" else "Đối soát với payOS ngay")
+        item { FoodRescueCard {
+            Text("Đối soát thanh toán payOS", style = MaterialTheme.typography.titleMedium)
+            Text("Kiểm tra một lượt các yêu cầu thanh toán đang mở trên toàn hệ thống. Nếu liên kết đã hủy hoặc hết hạn, hệ thống có thể cho đơn đang chờ thanh toán hết hạn và trả hộp về kho. Khoản payOS báo đã thu nhưng thiếu thông báo thanh toán sẽ được đánh dấu để kiểm tra.")
+            OutlinedButton(vm::reconcile, Modifier.fillMaxWidth(), enabled = !state.busy) { Text("Đối soát với payOS") }
         } }
-        if (vm.supportsLedgerReconciliation) item { OutlinedButton(vm::reconcileLedger, Modifier.fillMaxWidth(), enabled = !state.busy) { Text("Đối chiếu bút toán sổ cái") } }
+        if (vm.supportsLedgerReconciliation) item { FoodRescueCard {
+            Text("Đối chiếu sổ cái nội bộ", style = MaterialTheme.typography.titleMedium)
+            Text("Quét một lượt sự kiện trên toàn hệ thống và ghi bù bút toán còn thiếu cho đơn hoàn tất, khách không đến nhận hoặc khiếu nại đã đóng. Thao tác này chỉ cập nhật sổ nội bộ.")
+            OutlinedButton(vm::reconcileLedger, Modifier.fillMaxWidth(), enabled = !state.busy) { Text("Kiểm tra và ghi bù bút toán") }
+        } }
         item { Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PaymentBucket.entries.forEach { FilterChip(state.bucket == it, { vm.bucket(it) }, label = { Text(it.label) }) }
         } }
         if (state.loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         state.error?.let { item { StoreErrorMessage(it) } }
-        if (state.loaded && !state.loading && state.payments.isEmpty()) item {
+        if (state.bucket in setOf(PaymentBucket.ALL, PaymentBucket.NEEDS_ACTION)) items(state.linkReviews, key = { "link:${it.id}" }) { review ->
+            var editing by remember(review.id) { mutableStateOf(false) }
+            var basis by remember(review.id) { mutableStateOf("") }
+            FoodRescueCard {
+                Text("Cần kiểm tra mã payOS · ${review.providerOrderCode}", style = MaterialTheme.typography.titleMedium)
+                StoreValue("Đơn hàng", review.orderCode)
+                StoreValue("Số tiền cần thu", money(review.expectedAmount))
+                StoreValue("payOS báo đã nhận", review.observedPaid?.let { money(it) } ?: "Chưa xác định")
+                Text(if (review.observedPaid != null && review.observedPaid != review.expectedAmount)
+                    "Mã đã tồn tại, số tiền không khớp." else "Chưa xác định được liên kết thuộc đơn này.")
+                TextButton({ editing = true }, enabled = !state.busy) { Text("Ghi kết quả đối chiếu") }
+            }
+            if (editing) AlertDialog(onDismissRequest = { editing = false }, title = { Text("Xác nhận mã thuộc đơn khác?") },
+                text = { Column {
+                    Text("Chỉ xác nhận sau khi đã tra giao dịch gốc. Khách có thể tạo QR mới nếu đơn còn hạn giữ hộp.")
+                    OutlinedTextField(basis, { basis = it.take(1000) }, label = { Text("Căn cứ đối chiếu") })
+                } }, confirmButton = { TextButton({ editing = false; vm.resolveForeignLink(review.id, basis) },
+                    enabled = !state.busy && basis.trim().length >= 10) { Text("Xác nhận thuộc đơn khác") } },
+                dismissButton = { TextButton({ editing = false }) { Text("Để sau") } })
+        }
+        if (state.loaded && !state.loading && state.payments.isEmpty() && state.linkReviews.isEmpty()) item {
             Text(if (state.bucket == PaymentBucket.NEEDS_ACTION) "Không có giao dịch cần xử lý." else "Không có giao dịch.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

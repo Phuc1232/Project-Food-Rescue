@@ -47,7 +47,17 @@ internal data class RefundCase(
 }
 
 internal data class RefundServerFacts(val orderCode: String, val customerName: String, val refundable: Long,
-    val paidAmount: Long, val refunded: Long, val paymentReference: String? = null)
+    val paidAmount: Long, val refunded: Long, val paymentReference: String? = null,
+    val recipientStatus: String? = null, val version: Long = 0)
+
+internal val RefundCase.destinationReady: Boolean get() = server?.recipientStatus in setOf(null, "VERIFIED", "ORIGINAL")
+internal fun recipientLabel(status: String?) = when (status) {
+    "NEEDED" -> "Chờ khách bổ sung tài khoản"
+    "NEEDS_EDIT" -> "Chờ khách sửa thông tin"
+    "SUBMITTED" -> "Chờ admin đối chiếu tài khoản"
+    "ORIGINAL", "VERIFIED" -> "Đã duyệt · Chờ chuyển khoản"
+    else -> null
+}
 
 /** D3 manual refund: the admin transfers the money, then records the bank transaction and the evidence file. */
 internal data class RefundTransfer(val bankTransactionId: String, val transferredAtMillis: Long, val evidenceUri: String,
@@ -56,7 +66,15 @@ internal enum class RefundTransferAction { CONFIRM, FAIL }
 internal fun validBankTransactionId(value: String): Boolean = Regex("^[A-Za-z0-9._-]{4,64}$").matches(value.trim())
 internal class DuplicateBankTransaction : IllegalStateException()
 
+internal data class RefundRecipient(val bank: String, val holder: String, val number: String, val version: Long = 0) {
+    override fun toString() = "RefundRecipient(redacted)"
+}
+
 internal interface AdminRefundRepository {
+    suspend fun recipient(requestId: String): RefundRecipient? = null
+    suspend fun reviewRecipient(requestId: String, version: Long, accept: Boolean, note: String?) {
+        throw UnsupportedOperationException()
+    }
     suspend fun load(): List<RefundCase>
     suspend fun decide(expected: RefundCase, approve: Boolean, note: String): RefundCase
     /** Only for cases with [RefundCase.canRecordTransfer]; offline adapters settle automatically and never get here. */

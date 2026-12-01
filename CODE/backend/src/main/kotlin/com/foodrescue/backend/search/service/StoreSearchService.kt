@@ -17,13 +17,17 @@ import java.util.UUID
 @Service
 class StoreSearchService(private val jdbc: NamedParameterJdbcTemplate, private val clock: Clock) {
     @Transactional(readOnly = true)
-    fun search(q: String?, lat: Double?, lng: Double?, radiusKm: Double?, page: Int, size: Int): PageResponse<StoreCard> {
+    fun search(q: String?, lat: Double?, lng: Double?, radiusKm: Double?, page: Int, size: Int, districtCode: String? = null): PageResponse<StoreCard> {
         val errors = mutableListOf<FieldViolation>()
         val geo = SearchParams.geo(lat, lng, radiusKm, errors); SearchParams.page(page, size, errors)
         if (q != null && q.trim().length > 100) errors += FieldViolation("q", "At most 100 characters")
         SearchParams.throwIfAny(errors)
         val p = MapSqlParameterSource("now", Timestamp.from(clock.instant()))
         val where = mutableListOf("s.status = 'ACTIVE'")
+        if (districtCode != null) {
+            where += "s.district_code = :districtCode"
+            p.addValue("districtCode", districtCode)
+        }
         q?.trim()?.takeIf { it.isNotEmpty() }?.let { where += "lower(s.name) LIKE :q"; p.addValue("q", "%" + it.lowercase().replace("%", "").replace("_", "") + "%") }
         geo?.let {
             where += Geo.BOX_SQL; where += "${Geo.DISTANCE_SQL} <= :radius"
@@ -34,17 +38,17 @@ class StoreSearchService(private val jdbc: NamedParameterJdbcTemplate, private v
         val total = jdbc.queryForObject("SELECT count(*) FROM store s WHERE $clause", p, Long::class.java)!!
         p.addValue("limit", size).addValue("offset", page * size)
         val distance = if (geo != null) Geo.DISTANCE_SQL else "NULL::float8"
-        val rows = jdbc.query("""SELECT s.id, s.name, s.address, s.latitude, s.longitude, $distance AS distance_km, $OPEN_OFFERS AS offers
+        val rows = jdbc.query("""SELECT s.id, s.name, s.district_code, s.address, s.latitude, s.longitude, $distance AS distance_km, $OPEN_OFFERS AS offers
             FROM store s WHERE $clause ORDER BY ${if (geo != null) "distance_km" else "s.name"}, s.id LIMIT :limit OFFSET :offset""", p) { rs, _ ->
             StoreCard(rs.getObject("id", UUID::class.java), rs.getString("name"), rs.getString("address"), rs.getBigDecimal("latitude"),
                 rs.getBigDecimal("longitude"), rs.getObject("distance_km")?.let { Geo.round((it as Number).toDouble()) }, rs.getLong("offers"),
-                Geo.directions(rs.getBigDecimal("latitude"), rs.getBigDecimal("longitude")))
+                Geo.directions(rs.getBigDecimal("latitude"), rs.getBigDecimal("longitude")), rs.getString("district_code"))
         }
         return PageResponse(rows, page, size, total, ((total + size - 1) / size).toInt())
     }
 
     @Transactional(readOnly = true)
-    fun map(minLat: Double, maxLat: Double, minLng: Double, maxLng: Double): List<StorePin> {
+    fun map(minLat: Double, maxLat: Double, minLng: Double, maxLng: Double, districtCode: String? = null): List<StorePin> {
         val errors = mutableListOf<FieldViolation>()
         if (minLat !in -90.0..90.0 || maxLat !in -90.0..90.0 || minLat >= maxLat) errors += FieldViolation("maxLat", "Invalid latitude range")
         if (minLng !in -180.0..180.0 || maxLng !in -180.0..180.0 || minLng >= maxLng) errors += FieldViolation("maxLng", "Invalid longitude range")
@@ -52,14 +56,16 @@ class StoreSearchService(private val jdbc: NamedParameterJdbcTemplate, private v
         SearchParams.throwIfAny(errors)
         val p = MapSqlParameterSource("now", Timestamp.from(clock.instant())).addValue("minLat", minLat).addValue("maxLat", maxLat)
             .addValue("minLng", minLng).addValue("maxLng", maxLng)
-        return jdbc.query("""SELECT s.id, s.name, s.latitude, s.longitude, $OPEN_OFFERS > 0 AS has_offers FROM store s
-            WHERE s.status = 'ACTIVE' AND ${Geo.BOX_SQL} ORDER BY s.name, s.id LIMIT 500""", p) { rs, _ ->
-            StorePin(rs.getObject("id", UUID::class.java), rs.getString("name"), rs.getBigDecimal("latitude"), rs.getBigDecimal("longitude"), rs.getBoolean("has_offers"))
+        val districtFilter = if (districtCode == null) "" else "AND s.district_code = :districtCode"
+        p.addValue("districtCode", districtCode)
+        return jdbc.query("""SELECT s.id, s.name, s.district_code, s.latitude, s.longitude, $OPEN_OFFERS > 0 AS has_offers FROM store s
+            WHERE s.status = 'ACTIVE' AND ${Geo.BOX_SQL} $districtFilter ORDER BY s.name, s.id LIMIT 500""", p) { rs, _ ->
+            StorePin(rs.getObject("id", UUID::class.java), rs.getString("name"), rs.getBigDecimal("latitude"), rs.getBigDecimal("longitude"), rs.getBoolean("has_offers"), rs.getString("district_code"))
         }
     }
 
     private companion object {
-        val OPEN_OFFERS = "(SELECT count(*) FROM sale_batch b WHERE b.store_id = s.id AND b.status = 'OPEN' AND b.order_deadline > :now AND " +
+        val OPEN_OFFERS = "(SELECT count(*) FROM sale_batch b WHERE b.store_id = s.id AND b.status = 'OPEN' AND ${OfferQueryService.STARTED} AND b.order_deadline > :now AND " +
             "${com.foodrescue.backend.surprisebox.service.BatchAvailability.AVAILABLE_COUNT_SQL} > 0)"
     }
 }

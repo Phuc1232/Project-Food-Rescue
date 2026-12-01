@@ -1,5 +1,6 @@
 package com.foodrescue.app.feature.discovery.presentation
 
+import com.foodrescue.app.core.common.StoreDistricts
 import com.foodrescue.app.core.common.GeoPoint
 import com.foodrescue.app.core.common.LocationSource
 import com.foodrescue.app.core.designsystem.component.FoodRescueGlyph
@@ -28,9 +29,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 // Familiar search areas, not a declaration of current administrative districts.
-internal val customerAreas = listOf("TP. Hồ Chí Minh", "Quận 1", "Quận 3", "Quận 4", "Quận 5", "Quận 6", "Quận 7",
-    "Quận 8", "Quận 10", "Quận 11", "Quận 12", "Bình Thạnh", "Bình Tân", "Gò Vấp", "Phú Nhuận", "Tân Bình", "Tân Phú",
-    "Thủ Đức", "Bình Chánh", "Cần Giờ", "Củ Chi", "Hóc Môn", "Nhà Bè")
+internal val customerAreas = listOf(StoreDistricts.CITY) + StoreDistricts.labels
 
 @Composable
 internal fun CustomerAreaSheet(state: DiscoveryUiState, locationSource: LocationSource, onArea: (String) -> Unit, onLocation: (GeoPoint) -> Unit,
@@ -92,11 +91,11 @@ internal fun CustomerAreaSheet(state: DiscoveryUiState, locationSource: Location
         val areas = areaNames.filter { it.searchKey().contains(query.searchKey()) }
         if (areas.isEmpty()) item { Text("Không tìm thấy khu vực. Thử tên khác.") }
         items(areas) { area ->
-            Surface(onClick = { onArea(area) }, color = if (state.district == area) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+            Surface(onClick = { onArea(area) }, color = if (state.point == null && state.district == area) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
                 shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(area, Modifier.weight(1f))
-                    if (state.district == area) FoodRescueGlyph(FoodRescueIcon.CHECK, tint = MaterialTheme.colorScheme.primary)
+                    Text(if (area == StoreDistricts.CITY) "Toàn TP.HCM" else area, Modifier.weight(1f))
+                    if (state.point == null && state.district == area) FoodRescueGlyph(FoodRescueIcon.CHECK, tint = MaterialTheme.colorScheme.primary)
                 }
             }
         }

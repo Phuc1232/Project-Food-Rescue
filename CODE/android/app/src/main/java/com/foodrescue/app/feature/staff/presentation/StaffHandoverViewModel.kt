@@ -13,6 +13,7 @@ import java.util.UUID
 internal class StaffHandoverViewModel(private val saved: SavedStateHandle, private val repository: StaffHandoverRepository,
     private val clock: () -> Long = System::currentTimeMillis) : ViewModel() {
     private var generation = 0
+    private var verificationAttempt = 0
     private var refreshing = false
     var state by mutableStateOf(StaffHandoverUiState(draft = HandoverDraft(saved["handover.request"] ?: "", saved["handover.order"] ?: ""), now = clock()))
         private set
@@ -46,25 +47,49 @@ internal class StaffHandoverViewModel(private val saved: SavedStateHandle, priva
     fun filter(value: HandoverFilter) { if (!state.busy) state = state.copy(filter = value) }
     fun open(id: String) {
         if (state.busy || !state.canRead || state.workspace.orders.none { it.id == id }) return
+        verificationAttempt++
         val draft = HandoverDraft(UUID.randomUUID().toString(), id)
         saved["handover.order"] = id; saved["handover.request"] = draft.requestId
-        state = state.copy(draft = draft, codeVerified = false, confirm = false, failureForm = false, issues = emptySet(), message = null)
+        state = state.copy(draft = draft, verifying = false, codeVerified = false, confirm = false, failureForm = false, issues = emptySet(), message = null)
     }
     fun close() {
         if (state.busy) return
         saved.remove<String>("handover.order"); saved.remove<String>("handover.request")
-        state = state.copy(draft = HandoverDraft("", ""), codeVerified = false, confirm = false, failureForm = false,
+        verificationAttempt++
+        state = state.copy(draft = HandoverDraft("", ""), verifying = false, codeVerified = false, confirm = false, failureForm = false,
             failure = HandoverFailureDraft("", ""), issues = emptySet(), message = null)
     }
     fun editCode(value: String) {
         if (!state.canWrite) return
-        state = state.copy(draft = state.draft.copy(code = value.take(64), boxIds = emptyList()), codeVerified = false, confirm = false, issues = emptySet())
+        verificationAttempt++
+        state = state.copy(draft = state.draft.copy(code = value.take(64), boxIds = emptyList()), verifying = false, codeVerified = false, confirm = false, issues = emptySet())
     }
     fun verifyCode() {
         if (!state.canWrite) return
         state = state.copy(now = clock())
         val issues = state.validation - setOf(HandoverIssue.QUANTITY, HandoverIssue.BOX)
-        state = state.copy(codeVerified = issues.isEmpty(), issues = issues)
+        val order = state.order
+        if (issues.isNotEmpty() || order == null || !order.isRemote) {
+            state = state.copy(codeVerified = order != null && issues.isEmpty(), issues = issues)
+            return
+        }
+        if (state.verifying) return
+        val draft = state.draft
+        val attempt = ++verificationAttempt
+        state = state.copy(verifying = true, codeVerified = false, issues = emptySet(), error = null)
+        viewModelScope.launch {
+            try {
+                val verified = repository.verifyCode(order, draft.code)
+                if (verificationAttempt == attempt && state.current && state.draft == draft) {
+                    state = state.copy(codeVerified = verified, issues = if (verified) emptySet() else setOf(HandoverIssue.CODE))
+                }
+            } catch (cancelled: CancellationException) { throw cancelled
+            } catch (_: Exception) {
+                if (verificationAttempt == attempt) state = state.copy(error = "Chưa xác minh được mã nhận hộp. Vui lòng thử lại.")
+            } finally {
+                if (verificationAttempt == attempt) state = state.copy(verifying = false)
+            }
+        }
     }
     fun toggleBox(id: String) {
         if (!state.canWrite || !state.codeVerified || state.availableBoxes.none { it.id == id }) return
@@ -120,6 +145,7 @@ internal class StaffHandoverViewModel(private val saved: SavedStateHandle, priva
     }
     fun clear() {
         generation++; saved.keys().filter { it.startsWith("handover.") }.forEach { saved.remove<Any>(it) }
+        verificationAttempt++
         state = StaffHandoverUiState(now = clock())
     }
 }

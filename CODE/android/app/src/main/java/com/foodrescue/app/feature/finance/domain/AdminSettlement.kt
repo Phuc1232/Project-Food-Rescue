@@ -10,8 +10,7 @@ internal data class ManagedSettlement(val storeName: String, val record: Revenue
     val serverStoreId: String? = null,
     /** Orders kept out of this period (open complaint, held no-show…) and problems that block confirmation. */
     val held: List<SettlementHold> = emptyList(), val blocking: List<SettlementHold> = emptyList(),
-    /** Remote: the store's current payout account that an administrator has not verified yet (payouts are refused until then). */
-    val unverifiedAccount: UnverifiedPayoutAccount? = null,
+    val recipientVersion: PayoutAccountVersion? = null,
 ) {
     val key: String get() = "${record.storeId}:${record.id}"
     val manualPayout: Boolean get() = serverStoreId != null
@@ -30,13 +29,13 @@ internal data class ManagedSettlement(val storeName: String, val record: Revenue
     }
 }
 internal data class AdminFinanceSnapshot(val settlements: List<ManagedSettlement> = emptyList(),
-    val entries: List<RevenueEntry> = emptyList(), val loadedAt: Long = 0)
+    val entries: List<RevenueEntry> = emptyList(), val loadedAt: Long = 0,
+    val eligibleStores: List<SettlementStoreOption> = emptyList())
 internal data class SettlementDecision(val action: SettlementAction, val reason: String = "",
     val transferReference: String = "",
     /** Server payouts: verifying (COMPLETE) needs the transfer time and the bank statement / receipt file. */
     val transferredAtMillis: Long? = null, val evidenceUri: String? = null)
-/** UC-42 A1 / UC-82 E1: a payout account version waiting for the administrator's check (number masked). */
-internal data class UnverifiedPayoutAccount(val id: String, val version: Long, val bank: String, val holder: String, val maskedNumber: String)
+internal data class PayoutAccountVersion(val id: String, val version: Long)
 internal data class SettlementHold(val orderId: String, val reason: String, val amount: Long, val detail: String = "")
 internal data class SettlementStoreOption(val storeId: String, val name: String)
 /** The previous period is confirmed up to a later instant: a new period cannot overlap or precede it. */
@@ -51,9 +50,7 @@ internal interface AdminSettlementRepository {
     /** Creates the store's DRAFT for [period], or rebuilds the existing DRAFT from current ledger data. */
     suspend fun createDraft(storeId: String, period: RevenueWindow): ManagedSettlement =
         throw UnsupportedOperationException("Settlement drafts are created on the server only")
-    /** Server only: marks the store's current payout account version as checked; a newer version means the owner changed it. */
-    suspend fun verifyPayoutAccount(expected: ManagedSettlement, note: String): ManagedSettlement =
-        throw UnsupportedOperationException("Payout accounts are verified on the server only")
+
 }
 internal fun validTransferReference(value: String): Boolean = value.trim().matches(Regex("[A-Za-z0-9][A-Za-z0-9._/-]{5,79}"))
 internal fun ManagedSettlement.decide(decision: SettlementDecision, actor: String, now: Long,

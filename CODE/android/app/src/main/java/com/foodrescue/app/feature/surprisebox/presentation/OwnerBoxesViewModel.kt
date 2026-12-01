@@ -10,6 +10,7 @@ import com.foodrescue.app.feature.surprisebox.domain.*
 import com.foodrescue.app.feature.menu.domain.MenuRepository
 import com.foodrescue.app.feature.menu.domain.MenuStatus
 import kotlinx.coroutines.CancellationException
+import com.foodrescue.app.core.network.userMessage
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
@@ -19,6 +20,7 @@ import kotlinx.coroutines.withContext
 internal class OwnerBoxesViewModel(private val saved: SavedStateHandle, private val repository: OwnerBoxRepository,
     private val menuRepository: MenuRepository,
     private val clock: () -> Long = System::currentTimeMillis) : ViewModel() {
+    private var stockRevision = 0
     private var valueJob: Job? = null
     var state by mutableStateOf(OwnerBoxesUiState(
         supportsCover = repository.supportsCover,
@@ -37,7 +39,7 @@ internal class OwnerBoxesViewModel(private val saved: SavedStateHandle, private 
         viewModelScope.launch {
             try {
                 val catalog = repository.load()
-                state = state.copy(catalog = catalog, loading = false, now = clock())
+                state = state.copy(catalog = catalog, loading = false, needsStatusRefresh = false, now = clock())
                 if (state.page == OwnerBoxPage.BATCH_DETAIL && state.selected == null) navigate(OwnerBoxPage.LIST)
             } catch (cancelled: CancellationException) { throw cancelled
             } catch (_: Exception) { state = state.copy(error = "Chưa tải được hộp của cửa hàng. Vui lòng thử lại.")
@@ -46,7 +48,12 @@ internal class OwnerBoxesViewModel(private val saved: SavedStateHandle, private 
     }
     suspend fun refreshStock() {
         if (state.busy) return
-        try { state = state.copy(catalog = repository.load()) }
+        val revision = stockRevision
+        try {
+            val catalog = repository.load()
+            if (revision == stockRevision && !state.busy) state = state.copy(catalog = catalog, needsStatusRefresh = false,
+                error = if (state.needsStatusRefresh) null else state.error)
+        }
         catch (cancelled: CancellationException) { throw cancelled }
         catch (_: Exception) { state = state.copy(error = "Chưa cập nhật được số lượng hộp. Vui lòng tải lại.") }
     }
@@ -217,6 +224,7 @@ internal class OwnerBoxesViewModel(private val saved: SavedStateHandle, private 
     }
     fun clearTransient() {
         if (state.busy) return
+        stockRevision++
         valueJob?.cancel(); valueJob = null
         saved.keys().filter { it.startsWith("boxes.") }.forEach { saved.remove<Any>(it) }
         state = OwnerBoxesUiState(supportsCover = repository.supportsCover)
@@ -227,10 +235,26 @@ internal class OwnerBoxesViewModel(private val saved: SavedStateHandle, private 
     }
     private fun action(block: suspend () -> Unit) {
         if (state.busy || state.loading) return
+        stockRevision++
         state = state.copy(busy = true, error = null)
         viewModelScope.launch {
             try { withContext(NonCancellable) { block() } }
             catch (cancelled: CancellationException) { throw cancelled }
+            catch (refresh: BatchStatusNeedsRefresh) {
+                state = state.copy(pendingAction = null, needsStatusRefresh = true,
+                    error = if (refresh.confirmed) "Máy chủ đã lưu. Đang tải lại trạng thái đợt bán." else "Đang kiểm tra kết quả với máy chủ. Vui lòng tải lại trạng thái.")
+            }
+            catch (failure: com.foodrescue.app.core.network.ApiException) {
+                val message = when (failure.error.code) {
+                    "NO_ELIGIBLE_BOX" -> "Chưa có hộp đạt để bán. Hãy kiểm tra và đóng gói hộp."
+                    "ORDER_DEADLINE_PASSED" -> "Đã hết hạn nhận đơn. Hãy chỉnh sửa lịch."
+                    "TEMPLATE_INACTIVE" -> "Mẫu hộp đã ngừng sử dụng."
+                    "STORE_NOT_ACTIVE" -> "Cửa hàng hiện chưa được phép mở bán."
+                    "CONFLICT" -> "Trạng thái đợt bán đã thay đổi. Hãy tải lại."
+                    else -> failure.error.userMessage()
+                }
+                state = state.copy(pendingAction = null, error = message)
+            }
             catch (invalid: BoxValidationException) { state = state.copy(fields = invalid.fields, error = "Kiểm tra lại thông tin được đánh dấu.") }
             catch (_: com.foodrescue.app.feature.store.domain.RestrictedStoreSale) {
                 state = state.copy(error = "Đang có hạn chế bán từ FoodRescue. Xem lý do ở Tổng quan và khắc phục trước khi mở bán lại.")

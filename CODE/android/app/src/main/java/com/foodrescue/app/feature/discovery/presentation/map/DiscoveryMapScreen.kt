@@ -74,8 +74,7 @@ internal fun CatalogStoreMapScreen(
         val landscape = maxWidth > maxHeight
         val panelWidth = if (landscape) maxWidth * .44f else maxWidth
         val cardMaxHeight = if (landscape) (maxHeight - with(density) { topInset.toDp() } - 12.dp).coerceAtLeast(80.dp) else maxHeight * .52f
-        NativeLocationMap(offers.map { LocationMapPin(it.id, it.location, it.box?.let { box ->
-            if (box.price % 1000 == 0) "${box.price / 1000}k" else money(box.price) } ?: "Cửa hàng") }, selected?.id, fit, retry, topInset, bottomInset, viewport,
+        NativeLocationMap(offers.map { LocationMapPin(it.id, it.location, it.label) }, selected?.id, fit, retry, topInset, bottomInset, viewport,
             onSelect, onViewport, { load = it }, Modifier.fillMaxSize(), customerPoint = state.point, locateRequest = locate,
             sidePanelInset = if (landscape) with(density) { panelWidth.roundToPx() } else 0)
 
@@ -189,7 +188,15 @@ internal fun CatalogStoreMapScreen(
     }
 }
 
-private data class MapEntry(val id: Int, val location: PickupLocation, val box: CatalogBox? = null, val store: PublicStore? = null)
+private data class MapEntry(val id: Int, val location: PickupLocation, val box: CatalogBox? = null, val store: PublicStore? = null) {
+    val label: String get() {
+        val name = box?.store ?: store?.name.orEmpty()
+        val shortName = if (name.length > 22) name.take(21).trimEnd() + "…" else name
+        val price = box?.price ?: return shortName
+        val priceLabel = if (price % 1000 == 0) "${price / 1000}k" else money(price)
+        return "$shortName · $priceLabel"
+    }
+}
 
 @Composable
 private fun PublicMapStoreCard(store: PublicStore, onStore: () -> Unit, onDirections: () -> Unit) {
@@ -197,7 +204,9 @@ private fun PublicMapStoreCard(store: PublicStore, onStore: () -> Unit, onDirect
         Text(store.category, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
         Text(store.name, style = MaterialTheme.typography.titleLarge)
         Text(store.location.address, style = MaterialTheme.typography.bodySmall)
-        Text("${store.opensAt} – ${store.closesAt} · Chưa có đợt bán", style = MaterialTheme.typography.bodySmall)
+        if (store.opensAt.isNotBlank() && store.closesAt.isNotBlank()) {
+            Text("${store.opensAt} – ${store.closesAt} · Chưa có đợt bán", style = MaterialTheme.typography.bodySmall)
+        }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Button(onClick = onStore, modifier = Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = PaddingValues(10.dp)) { Text("Xem cửa hàng", fontSize = 12.sp) }
             OutlinedButton(onClick = onDirections, modifier = Modifier.weight(1f).heightIn(min = 48.dp), contentPadding = PaddingValues(10.dp)) { Text("Chỉ đường", fontSize = 12.sp) }

@@ -40,12 +40,11 @@ internal fun StoreRestrictionDecisionScreen(state: StoreSupervisionState, onBack
         FoodRescueCard {
             StoreSectionTitle("Ảnh hưởng của quyết định")
             Text(draft.action.impact)
-            HorizontalDivider()
-            Text(if (draft.existingOrderHandling == "CANCEL_AND_REFUND") "Đơn hiện có sẽ bị hủy và tạo yêu cầu hoàn tiền theo quy định." else "Đơn hiện có tiếp tục được phục vụ nếu an toàn.",
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (draft.action == com.foodrescue.app.feature.store.domain.StoreRestrictionAction.SUSPEND_STORE) {
             Text("Xử lý đơn hiện có", style = MaterialTheme.typography.titleMedium)
+            Text("Đơn chờ thanh toán sẽ bị hủy. Với đơn đã thanh toán còn chờ xử lý, hãy chọn phương án bên dưới.",
+                style = MaterialTheme.typography.bodySmall)
             listOf("CONTINUE_IF_SAFE" to "Tiếp tục phục vụ nếu an toàn", "CANCEL_AND_REFUND" to "Hủy và tạo yêu cầu hoàn tiền").forEach { (code, label) ->
                 FilterChip(draft.existingOrderHandling == code, { onExistingOrderHandling(code) }, enabled = !state.busy, label = { Text(label) })
             }
@@ -66,7 +65,11 @@ internal fun StoreRestrictionDecisionScreen(state: StoreSupervisionState, onBack
                 Text(detail.entry.store.profile.name)
                 draft.batch?.let { Text("${it.template.name} · ${it.id.takeLast(8).uppercase()}") }
                 Text(draft.note)
-                if (draft.action == com.foodrescue.app.feature.store.domain.StoreRestrictionAction.SUSPEND_STORE) Text(if (draft.existingOrderHandling == "CANCEL_AND_REFUND") "Hủy và hoàn tiền" else "Tiếp tục nếu an toàn")
+                if (draft.action == com.foodrescue.app.feature.store.domain.StoreRestrictionAction.SUSPEND_STORE) {
+                    Text("Hủy đơn đang chờ thanh toán.")
+                    Text(if (draft.existingOrderHandling == "CANCEL_AND_REFUND") "Hủy đơn đã thanh toán còn chờ xử lý và tạo yêu cầu hoàn tiền."
+                        else "Chỉ giữ đơn đã thanh toán khi hộp an toàn và có người đủ quyền bàn giao. Đơn không đủ điều kiện sẽ bị hủy và tạo yêu cầu hoàn tiền.")
+                }
                 Text("Quyết định, lý do và tài khoản xử lý sẽ được lưu vào nhật ký.", style = MaterialTheme.typography.bodySmall)
                 if (state.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             }

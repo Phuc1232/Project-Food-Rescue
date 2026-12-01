@@ -10,7 +10,8 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.lifecycle.SavedStateHandle
-import androidx.test.espresso.Espresso.closeSoftKeyboard
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.platform.app.InstrumentationRegistry
 import com.foodrescue.app.core.designsystem.theme.FoodRescueTheme
 import com.foodrescue.app.dashboard.admin.AdminRoute
@@ -32,6 +33,12 @@ class ComplaintReviewUiTest {
     @Before fun window() { compose.activityRule.scenario.onActivity {
         it.enableEdgeToEdge(); it.window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
     } }
+    private fun closeSoftKeyboard() {
+        compose.activityRule.scenario.onActivity { activity ->
+            ViewCompat.getWindowInsetsController(activity.window.decorView)?.hide(WindowInsetsCompat.Type.ime())
+        }
+        compose.waitForIdle()
+    }
     private val now = 1795230000000L
     private val order = BoxReservation("order1", 1, 2, PickupWindow(now - 10_000, now + 50_000), now - 100_000, now - 50_000, 30_000,
         QrPayment("FR128609", 60_000, PaymentStatus.SUCCEEDED, now - 60_000), collectedAtMillis = now - 5000)
@@ -40,19 +47,21 @@ class ComplaintReviewUiTest {
     private val note = "Đã đối chiếu nội dung đơn và bằng chứng. Chấp nhận hoàn phần giá trị sản phẩm còn thiếu."
     private inner class Repository : ComplaintReviewRepository {
         var writes = 0
+        var savedLiability: ComplaintLiability? = null
         var failure = false
         var stale = false
         var rows = listOf(ComplaintReviewCase("customer1", item, order, refundableAmount = 60_000),
             ComplaintReviewCase("customer2", item.copy(id = "KN268502", order = item.order.copy(store = "Bếp Nhà Lá"),
                 reason = ComplaintReason.FOOD_QUALITY, status = ComplaintStatus.IN_REVIEW, createdAtMillis = now + 1000, updatedAtMillis = now + 1000), order, refundableAmount = 60_000))
         override suspend fun load(): List<ComplaintReviewCase> { if (failure) error("Read failed"); return rows }
-        override suspend fun review(expected: ComplaintReviewCase, action: ComplaintReviewAction, note: String, refundAmount: Long): ComplaintReviewCase {
+        override suspend fun review(expected: ComplaintReviewCase, action: ComplaintReviewAction, note: String, refundAmount: Long, liability: ComplaintLiability?): ComplaintReviewCase {
             if (stale) throw StaleComplaintReview()
             if (failure) error("Write failed")
             val row = rows.single { it.key == expected.key }
             val updated = row.complaint.review(expected.complaint.revision, action, note, refundAmount,
                 row.refundableAmount, row.order, "admin@foodrescue.vn", now + 10_000)
             val result = row.copy(complaint = updated, refundableAmount = row.refundableAmount - refundAmount)
+            savedLiability = liability
             rows = rows.map { if (it.key == row.key) result else it }; writes++
             return result
         }
@@ -165,6 +174,31 @@ class ComplaintReviewUiTest {
         compose.onNodeWithText("Hoàn tiền thành công").assertDoesNotExist()
         shot("customer-result")
     }
+    @Test fun refundRequiresLiabilityAndConfirmsChosenParty() {
+        val repo = Repository()
+        val row = repo.rows.first().let {
+            it.copy(complaint = it.complaint.copy(status = ComplaintStatus.IN_REVIEW,
+                server = ComplaintServerFacts("INVESTIGATING", null, 0, 0, emptyList())))
+        }
+        repo.rows = listOf(row)
+        val vm = start(repo)
+        openFirst()
+        compose.onNodeWithText("Ra quyết định").performClick()
+        compose.onNodeWithText("Chấp nhận và đề nghị hoàn tiền").performScrollTo().performClick()
+        compose.runOnIdle { vm.note(note); vm.amount("12000") }
+        compose.onNodeWithText("Xem lại quyết định").performClick()
+        compose.onNodeWithText("Chọn bên chịu trách nhiệm để tiếp tục.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Cửa hàng").performScrollTo().performClick()
+        compose.onNodeWithText("Nền tảng").performScrollTo().performClick()
+        compose.onNodeWithText("Xem lại quyết định").performClick()
+        compose.onNodeWithText("Bên chịu trách nhiệm: Nền tảng").assertIsDisplayed()
+        compose.onNodeWithText("Đơn hàng ${row.complaint.order.reference}").assertIsDisplayed()
+        compose.onNodeWithText("Lưu quyết định").performClick()
+        compose.waitUntil(3000) { repo.writes == 1 }
+        assertEquals(ComplaintLiability.PLATFORM, repo.savedLiability)
+        assertEquals(12000L, vm.state.selected!!.complaint.refundRequest!!.amount)
+    }
+
     @Test fun largeTextDecisionKeepsResponseAndConfirmationReachable() {
         val row = Repository().rows.first()
         var state by mutableStateOf(AdminComplaintsState(cases = listOf(row), loading = false,
@@ -175,7 +209,8 @@ class ComplaintReviewUiTest {
                 FoodRescueTheme {
                     AdminComplaintDecisionScreen(state, {}, { state = state.copy(decision = it) },
                         { state = state.copy(note = it) }, { state = state.copy(amount = it) },
-                        { state = state.copy(confirming = true) }, { confirmed = true }, { state = state.copy(confirming = false) })
+                        { state = state.copy(confirming = true) }, { confirmed = true }, { state = state.copy(confirming = false) },
+                        { state = state.copy(liability = it) })
                 }
             }
         }

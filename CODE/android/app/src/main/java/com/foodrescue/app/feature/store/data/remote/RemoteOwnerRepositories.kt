@@ -15,11 +15,14 @@ import com.foodrescue.app.feature.staff.data.remote.StoreOpsApi
 import com.foodrescue.app.feature.staff.data.remote.StoreOpsMapping.toMenuItem
 import com.foodrescue.app.feature.staff.data.remote.storeBatches
 import com.foodrescue.app.feature.staff.domain.*
+import com.foodrescue.app.feature.store.data.LocalPayoutBanks
 import com.foodrescue.app.feature.store.domain.*
 import com.foodrescue.app.feature.surprisebox.domain.*
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import java.math.BigDecimal
+import java.math.RoundingMode
 import java.util.UUID
 import kotlin.math.roundToInt
 
@@ -68,11 +71,17 @@ internal object OwnerMapping {
 internal class RemoteOwnerStoreRepository(
     private val api: OwnerApi, private val context: OwnerContext, private val uploader: FileUploading,
     /** Keeps fields the server does not store (category, contact name, area, e-mail) and unsent drafts on the device. */
-    private val drafts: OwnerStoreRepository,
+    private val drafts: OwnerStoreDrafts,
+    override val documentDraft: ApplicationDocumentDraft = ApplicationDocumentDraft(),
 ) : OwnerStoreRepository {
     override suspend fun load(): OwnerStore = coroutineScope {
         val local = drafts.load()
         val application = optional { api.myApplication() } ?: return@coroutineScope local.copy(status = StoreReviewStatus.DRAFT)
+        if (application.current.status in setOf("SUBMITTED", "APPROVED") && documentDraft.entries.isNotEmpty()) documentDraft.clear()
+        fromApplication(local, application)
+    }
+
+    private suspend fun fromApplication(local: OwnerStore, application: MyApplicationDto): OwnerStore {
         val sub = application.current.submission
         val status = when (application.current.status) {
             "APPROVED" -> StoreReviewStatus.APPROVED
@@ -86,15 +95,15 @@ internal class RemoteOwnerStoreRepository(
         val name = profile?.name ?: sub.storeName
         val address = profile?.address ?: sub.address
         val (opens, closes) = OwnerMapping.firstHours(profile?.openingHours ?: sub.openingHours) ?: (local.profile.opensAt to local.profile.closesAt)
-        val parts = address.split(',').map(String::trim).filter(String::isNotBlank)
+        val fields = StoreAddressFields.from(address)
         val merged = local.profile.copy(name = name, phone = sub.contactPhone.ifBlank { local.profile.phone },
-            address = parts.firstOrNull() ?: address, area = local.profile.area.ifBlank { parts.getOrNull(1) ?: "TP. Hồ Chí Minh" },
+            address = fields.street, area = fields.ward, district = fields.district,
             description = profile?.description ?: sub.businessDescription.orEmpty(), opensAt = opens, closesAt = closes,
             location = GeoPoint(profile?.latitude ?: sub.latitude, profile?.longitude ?: sub.longitude, 0f),
             contactName = local.profile.contactName.ifBlank { name })
-        OwnerStore(merged, status, parseInstantMillisOrNull(application.current.submittedAt),
+        return OwnerStore(merged, status, parseInstantMillisOrNull(application.current.submittedAt),
             application.current.reviewReason.orEmpty(),
-            payout?.let { StorePayoutAccount(it.bankCode, it.accountHolderName, it.accountNumberMasked, verified = it.verifiedAt != null) },
+            payout?.let { StorePayoutAccount(it.bankCode, it.accountHolderName, it.accountNumberMasked) },
             profile?.version ?: application.current.revision.toLong(),
             profileChanges = changes.map { change ->
                 fun StoreChangeValuesDto.values() = StoreChangeValues(this.name, this.address, this.latitude, this.longitude)
@@ -104,17 +113,40 @@ internal class RemoteOwnerStoreRepository(
             }, applicationStatus = application.current.status)
     }
 
-    override suspend fun saveDraft(profile: OwnerStoreProfile): OwnerStore { drafts.saveDraft(profile); return load() }
+    override suspend fun saveDraft(profile: OwnerStoreProfile): OwnerStore = drafts.saveDraft(profile)
 
     override suspend fun submit(profile: OwnerStoreProfile, documents: Map<String, String>): OwnerStore {
         val location = checkNotNull(profile.location) { "Location required" }
-        val files = documents.map { (type, uri) -> DocumentRefDto(type, uploader.upload(uri, type.lowercase()).id) }
-        apiCall { api.apply(PartnerApplicationDto(profile.name.trim(), profile.fullAddress, location.latitude, location.longitude,
-            contactPhone = profile.phone.trim(), businessDescription = profile.description.trim().ifBlank { null },
-            openingHours = OwnerMapping.hours(profile.opensAt, profile.closesAt), documents = files)) }
-        drafts.saveDraft(profile)
-        return load()
+        val local = drafts.saveDraft(profile)
+        val files = documents.map { (type, uri) ->
+            val cached = documentDraft.entries[type]?.takeIf { it.uri == uri }?.fileId
+            val id = cached ?: try {
+                uploader.upload(uri, type.lowercase()).id.also { documentDraft.uploaded(type, uri, it) }
+            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled
+            } catch (error: Exception) { throw ApplicationUploadFailure(type, error) }
+            DocumentRefDto(type, id)
+        }
+        val request = PartnerApplicationDto(profile.name.trim(), profile.fullAddress,
+            coordinate(location.latitude), coordinate(location.longitude), contactPhone = profile.phone.trim(),
+            businessDescription = profile.description.trim().ifBlank { null },
+            openingHours = OwnerMapping.hours(profile.opensAt, profile.closesAt), documents = files)
+        val application = try {
+            apiCall { api.apply(request) }
+        } catch (failure: ApiException) {
+            val fields = (failure.error as? ApiError.Validation)?.fields.orEmpty()
+            for (field in fields) {
+                val index = Regex("""documents\[(\d+)]\.fileId""").matchEntire(field.field)
+                    ?.groupValues?.get(1)?.toIntOrNull() ?: continue
+                val type = files.getOrNull(index)?.type ?: continue
+                documentDraft.select(type, documents.getValue(type))
+            }
+            throw failure
+        }
+        documentDraft.clear()
+        return fromApplication(local, application)
     }
+
+    private fun coordinate(value: Double) = BigDecimal.valueOf(value).setScale(7, RoundingMode.HALF_UP).toDouble()
 
     override suspend fun updateProfile(profile: OwnerStoreProfile): OwnerStore {
         val store = context.requireStore()
@@ -122,7 +154,7 @@ internal class RemoteOwnerStoreRepository(
         val location = profile.location
         val changes = ChangeRequestDto(
             name = profile.name.trim().takeIf { it != current.name },
-            address = profile.fullAddress.takeIf { it != current.address },
+            address = profile.fullAddress.takeIf { StoreAddressFields.from(it) != StoreAddressFields.from(current.address) },
             latitude = location?.latitude?.takeIf { it != current.latitude }, longitude = location?.longitude?.takeIf { it != current.longitude },
             note = "Cập nhật từ ứng dụng")
         // Name, address and map position need admin approval (T3.3): sent as one change request.
@@ -139,7 +171,8 @@ internal class RemoteOwnerStoreRepository(
 
     override suspend fun updatePayout(payout: StorePayoutAccount): OwnerStore {
         val p = payout.normalized()
-        apiCall { api.putPayout(context.requireStore(), PayoutUpsertDto(p.bank, p.number, p.holder)) }
+        val bank = requireNotNull(LocalPayoutBanks.all.findBank(p.bank))
+        apiCall { api.putPayout(context.requireStore(), PayoutUpsertDto(bank.code, p.number, p.holder)) }
         return load()
     }
 
@@ -219,7 +252,7 @@ internal class RemoteOwnerBoxRepository(private val api: OwnerApi, private val o
     private val files: FileUploading? = null) : OwnerBoxRepository {
     override val supportsCover: Boolean get() = files != null
     private val templateVersions = mutableMapOf<String, Long>()
-    private val batchVersions = mutableMapOf<String, Long>()
+    private val batchVersions = mutableMapOf<String, com.foodrescue.app.feature.staff.data.remote.SaleBatchDto>()
 
     override suspend fun load(): OwnerBoxCatalog = coroutineScope {
         val store = context.requireStore()
@@ -228,10 +261,10 @@ internal class RemoteOwnerBoxRepository(private val api: OwnerApi, private val o
         synchronized(templateVersions) { templates.forEach { templateVersions[it.id] = it.version } }
         val categories = templates.associate { it.id to OwnerMapping.boxCategory(it.categoryCode) }
         val rawBatches = raw.await()
-        synchronized(batchVersions) { rawBatches.forEach { batchVersions[it.id] = it.version } }
+        synchronized(batchVersions) { rawBatches.forEach { batchVersions[it.id] = it } }
         OwnerBoxCatalog(templates.map { BoxTemplate(it.id, it.name, OwnerMapping.boxCategory(it.categoryCode), it.description, it.safetyWarnings,
             it.defaultMinimumValue, it.defaultSellingPrice, it.active, it.coverFileId) },
-            ops.storeBatches(store, forPacking = false, categories = categories))
+            ops.storeBatches(store, forPacking = false, categories = categories, rows = rawBatches))
     }
 
     override suspend fun saveTemplate(draft: BoxTemplateDraft): OwnerBoxCatalog {
@@ -264,18 +297,43 @@ internal class RemoteOwnerBoxRepository(private val api: OwnerApi, private val o
     override suspend fun saveBatch(draft: SaleBatchDraft): OwnerBoxCatalog {
         val store = context.requireStore()
         val body = SaleBatchWriteDto(templateId = draft.templateId, orderDeadline = formatInstant(draft.salesEnd),
-            pickupStartsAt = formatInstant(draft.pickupStart), pickupEndsAt = formatInstant(draft.pickupEnd))
+            pickupStartsAt = formatInstant(draft.pickupStart), pickupEndsAt = formatInstant(draft.pickupEnd),
+            salesStart = draft.salesStart.takeIf { it > 0 }?.let(::formatInstant), plannedQuantity = draft.quantity.toIntOrNull())
         try {
             val id = draft.id
             if (id == null) apiCallNoContent { api.createBatch(store, body) }
-            else apiCallNoContent { api.updateBatch(store, id, body.copy(templateId = null, version = batchVersions[id] ?: 0)) }
+            else {
+                val old = synchronized(batchVersions) { batchVersions[id] } ?: error("Missing batch version")
+                apiCallNoContent { api.updateBatch(store, id, body.copy(templateId = null, version = old.version,
+                    pickupStartsAt = body.pickupStartsAt.takeIf { draft.pickupStart != parseInstantMillis(old.pickupStartsAt) },
+                    pickupEndsAt = body.pickupEndsAt.takeIf { draft.pickupEnd != parseInstantMillis(old.pickupEndsAt) })) }
+            }
         } catch (failure: ApiException) { throw boxError(failure) }
         return load()
     }
 
     override suspend fun operate(id: String, action: BatchAction): OwnerBoxCatalog {
-        apiCallNoContent { api.batchAction(context.requireStore(), id, BatchActionDto(action.name)) }
-        return load()
+        val confirmed = try {
+            apiCallNoContent { api.batchAction(context.requireStore(), id, BatchActionDto(action.name)) }
+            true
+        } catch (failure: ApiException) {
+            if (failure.error !is ApiError.Network && failure.error !is ApiError.Server) throw failure
+            false
+        }
+        val catalog = try {
+            load()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            throw BatchStatusNeedsRefresh(confirmed)
+        }
+        val expected = when (action) {
+            BatchAction.PUBLISH, BatchAction.RESUME -> BatchControl.PUBLISHED
+            BatchAction.PAUSE -> BatchControl.PAUSED
+            BatchAction.END -> BatchControl.ENDED
+        }
+        if (!confirmed && catalog.batches.none { it.id == id && it.control == expected }) throw BatchStatusNeedsRefresh(false)
+        return catalog
     }
 
     private fun boxError(failure: ApiException): Exception {
@@ -286,7 +344,8 @@ internal class RemoteOwnerBoxRepository(private val api: OwnerApi, private val o
             if ("coverFileId" in fields) add(BoxField.COVER)
             if ("safetyWarnings" in fields) add(BoxField.ALLERGENS); if (fields.any { it.contains("SellingPrice", true) }) add(BoxField.PRICE)
             if (fields.any { it.contains("MinimumValue", true) }) add(BoxField.VALUE); if ("templateId" in fields) add(BoxField.TEMPLATE)
-            if ("orderDeadline" in fields) add(BoxField.SALES); if (fields.any { it.startsWith("pickup") }) add(BoxField.PICKUP)
+            if ("plannedQuantity" in fields) add(BoxField.QUANTITY)
+            if ("orderDeadline" in fields || "salesStart" in fields) add(BoxField.SALES); if (fields.any { it.startsWith("pickup") }) add(BoxField.PICKUP)
         }.ifEmpty { setOf(BoxField.NAME) })
     }
 }
@@ -384,7 +443,7 @@ internal class RemoteRevenueRepository(private val api: OwnerApi, private val co
                 when (s.status) { "DRAFT" -> SettlementStatus.PENDING; "CONFIRMED" -> SettlementStatus.READY; "PARTIALLY_PAID", "PAYING" -> SettlementStatus.PROCESSING
                     "PAID" -> SettlementStatus.PAID; "CANCELLED", "VOID" -> SettlementStatus.VOIDED; else -> SettlementStatus.PROCESSING },
                 updatedAt = parseInstantMillisOrNull(s.confirmedAt))
-        }, payout.await()?.let { StorePayoutAccount(it.bankCode, it.accountHolderName, it.accountNumberMasked, verified = it.verifiedAt != null) },
+        }, payout.await()?.let { StorePayoutAccount(it.bankCode, it.accountHolderName, it.accountNumberMasked) },
             entries.firstOrNull()?.commissionBps ?: 1000, clock())
     }
 }

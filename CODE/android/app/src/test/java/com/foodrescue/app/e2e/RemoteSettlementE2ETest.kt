@@ -2,6 +2,8 @@ package com.foodrescue.app.e2e
 
 import com.foodrescue.app.feature.account.data.remote.RemoteAdminSettlementRepository
 import com.foodrescue.app.feature.finance.domain.*
+import com.foodrescue.app.feature.store.data.remote.*
+import com.foodrescue.app.feature.store.domain.*
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
 import org.junit.Assert.*
@@ -17,10 +19,18 @@ class RemoteSettlementE2ETest {
         val store = E2e.s("store")
         val orderId = E2e.completedOrder(staff, owner, customer, store, E2e.s("batch"))
 
-        // Owner registers the payout account; the admin verifies it (payouts need a verified account).
-        val (put, account) = E2e.raw("PUT", "api/v1/stores/$store/finance/payout-account", owner.token, buildJsonObject {
-            put("bankCode", "VCB"); put("accountNumber", "0123456789"); put("accountHolderName", "NGUYEN VAN AN") })
-        assertTrue("$put $account", put in 200..201)
+        val ownerApi = owner.http.create<OwnerApi>()
+        val ownerStores = RemoteOwnerStoreRepository(ownerApi, OwnerContext(ownerApi) { owner.session },
+            E2e.PdfUploader(owner.http.create()), object : OwnerStoreDrafts {
+                override suspend fun load() = OwnerStore()
+                override suspend fun saveDraft(profile: OwnerStoreProfile) = OwnerStore(profile)
+            })
+        val entered = StorePayoutAccount("Vietcombank", "nguyen van an", "0123456789")
+        val saved = ownerStores.updatePayout(entered).payout
+        assertEquals("VCB", saved?.bank)
+        assertEquals("6789", saved?.number?.takeLast(4))
+        assertNotEquals(entered.number, saved?.number)
+        assertEquals(saved, ownerStores.load().payout)
 
         val uploader = E2e.PdfUploader(admin.http.create())
         val repo = RemoteAdminSettlementRepository(admin.http.create(), uploader)
@@ -35,17 +45,18 @@ class RemoteSettlementE2ETest {
         assertTrue(draft.blocking.isEmpty()); assertEquals(listOf(SettlementAction.CONFIRM), draft.actions)
         assertEquals("rebuilding keeps the same draft", draft.record.id, repo.createDraft(store, period).record.id)
 
-        val unverified = repo.decide(draft, SettlementDecision(SettlementAction.CONFIRM, "Đã kiểm tra số liệu kỳ"))
-        assertEquals(SettlementStatus.READY, unverified.record.status)
-        // UC-42/UC-82: the account is not verified yet → no payout action until the admin verifies it through the app.
-        assertNull(unverified.payout); assertTrue(SettlementIssue.BANK in unverified.issues)
-        assertEquals("0123456789".takeLast(4), unverified.unverifiedAccount!!.maskedNumber.takeLast(4))
-        assertTrue(unverified.actions.none { it == SettlementAction.START })
-        val ready = repo.verifyPayoutAccount(unverified, "Đã gọi xác minh chủ tài khoản")
-        assertNull(ready.unverifiedAccount); assertEquals(listOf(SettlementAction.START), ready.actions)
+        val ready = repo.decide(draft, SettlementDecision(SettlementAction.CONFIRM, "Đã kiểm tra số liệu kỳ"))
+        assertEquals(SettlementStatus.READY, ready.record.status)
+        assertEquals(listOf(SettlementAction.START), ready.actions)
+        assertEquals("6789", ready.payout?.number?.takeLast(4))
         assertNotNull(ready.payout)
         val first = "E2E-PAY-$now"
-        val processing = repo.decide(ready, SettlementDecision(SettlementAction.START, "Chuyển khoản kỳ đối soát", first))
+        ownerStores.updatePayout(entered.copy(number = "00123456789"))
+        assertTrue(runCatching {
+            repo.decide(ready, SettlementDecision(SettlementAction.START, "Chuyển khoản kỳ đối soát", first))
+        }.exceptionOrNull() is StaleFinanceData)
+        val refreshed = repo.load().settlements.single { it.record.id == ready.record.id }
+        val processing = repo.decide(refreshed, SettlementDecision(SettlementAction.START, "Chuyển khoản kỳ đối soát", first))
         assertEquals(SettlementStatus.PROCESSING, processing.record.status); assertEquals(first, processing.record.transferReference)
         val failed = repo.decide(processing, SettlementDecision(SettlementAction.FAIL, "Ngân hàng hoàn trả lệnh chi"))
         assertEquals(SettlementStatus.FAILED, failed.record.status); assertEquals("Ngân hàng hoàn trả lệnh chi", failed.record.failureReason)

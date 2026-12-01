@@ -28,7 +28,7 @@ class PaymentLinkCanceller(private val store: ReconciliationStore, private val g
     fun cancel(orderId: UUID) {
         try {
             val (requestId, code) = store.liveForOrder(orderId) ?: return
-            if (store.closeIfOrderEnded(requestId)) gateway.cancelLink(code, "Order ended")
+            store.closeIfOrderEnded(requestId)?.let { gateway.cancelBoundLink(code, it) }
         } catch (e: PaymentGatewayException) {
             log.info("Payment link for order {} not cancelled at the provider: {}", orderId, e.kind)   // it expires with the hold anyway
         } catch (e: Exception) {
@@ -37,4 +37,10 @@ class PaymentLinkCanceller(private val store: ReconciliationStore, private val g
     }
 
     @PreDestroy fun shutdown() { worker.shutdown() }
+}
+
+internal fun PaymentGateway.cancelBoundLink(code: Long, boundId: String) {
+    val link = getLink(code)
+    if (link.orderCode == code && link.paymentLinkId == boundId && link.amountPaid == 0L &&
+        link.status == com.foodrescue.backend.payment.gateway.PaymentLinkStatus.PENDING) cancelLink(code, "Order ended")
 }

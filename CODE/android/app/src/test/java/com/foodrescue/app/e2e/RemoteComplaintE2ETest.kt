@@ -25,7 +25,7 @@ class RemoteComplaintE2ETest {
         val customer = E2e.login(E2e.s("customer")); val admin = E2e.login(E2e.s("admin"))
         val order = E2e.completedOrder(E2e.login(E2e.s("staff")), E2e.login(E2e.s("owner")), customer, E2e.s("store"), E2e.s("batch"))
         val images = E2e.ImageUploader(customer.http.create())
-        val repo = RemoteComplaintRepository(customer.http.create(), images, Drafts())
+        val repo = RemoteComplaintRepository(customer.http.create(), customer.http.create(), images, Drafts())
         fun image(id: String) = ComplaintEvidence(id, "$id.png", "image/png", 68, "content://evidence/$id")
         val now = System.currentTimeMillis()
         val draft = CustomerComplaint(UUID.randomUUID().toString(), ComplaintOrder(order, "FR", "Tiệm", "Hộp bánh", 1, 30000, now),
@@ -34,7 +34,9 @@ class RemoteComplaintE2ETest {
         assertEquals(ComplaintStatus.PENDING, sent.status); assertEquals(1, sent.server!!.attachmentFileIds.size)
         assertEquals(sent.id, repo.submitConfirmed(draft).id); assertEquals(1, images.count)
         val reviews = RemoteComplaintReviewRepository(admin.http.create(), RemoteCustomerOrderGateway(admin.http.create(), RemoteCatalogRepository(admin.http.create())))
-        val awaiting = reviews.review(reviews.load().single { it.complaint.id == sent.id }, ComplaintReviewAction.RECEIVED,
+        val received = reviews.review(reviews.load().single { it.complaint.id == sent.id }, ComplaintReviewAction.RECEIVED, "", 0)
+        assertEquals("INVESTIGATING", received.complaint.server!!.status)
+        val awaiting = reviews.review(received, ComplaintReviewAction.INFO_REQUESTED,
             "Vui lòng bổ sung ảnh nhãn hộp và ảnh thực phẩm bên trong.", 0)
         assertEquals("AWAITING_EVIDENCE", awaiting.complaint.server!!.status)
         assertEquals("AWAITING_EVIDENCE", repo.refresh().single { it.id == sent.id }.server!!.status)
@@ -42,7 +44,7 @@ class RemoteComplaintE2ETest {
         assertEquals("INVESTIGATING", supplemented.server!!.status); assertEquals(2, supplemented.server!!.attachmentFileIds.size)
         assertEquals(2, images.count)
         val decided = reviews.review(reviews.load().single { it.complaint.id == sent.id }, ComplaintReviewAction.REFUND_REQUESTED,
-            "Đã kiểm tra bằng chứng, hoàn một phần do chất lượng thực phẩm.", 12000)
+            "Đã kiểm tra bằng chứng, hoàn một phần do lỗi của nền tảng.", 12000, ComplaintLiability.PLATFORM)
         assertEquals("PARTIAL", decided.complaint.server!!.outcome); assertEquals(12000L, decided.complaint.server!!.approvedRefundAmount)
         // UC-65 step 7: the case cannot be closed while its refund is not fulfilled.
         assertTrue(runCatching { reviews.close(reviews.load().single { it.complaint.id == sent.id }) }.exceptionOrNull() is ComplaintRefundPending)
@@ -57,6 +59,10 @@ class RemoteComplaintE2ETest {
         // The server closes the case itself once the last refund is fulfilled; a manual close is then stale.
         val closed = reviews.load().single { it.complaint.id == sent.id }
         assertEquals("CLOSED", closed.complaint.server!!.status); assertFalse(closed.canClose)
+        val ledger = admin.http.create<AdminApi>().orderLedger(order)
+        assertTrue(ledger.balanced)
+        assertEquals(0L, ledger.storeAdjustment)
+        assertEquals(-12000L, ledger.commissionAdjustment)
         assertTrue(runCatching { reviews.close(closed) }.exceptionOrNull() is StaleComplaintReview)
     }
 }

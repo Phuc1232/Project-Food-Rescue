@@ -8,6 +8,7 @@ import com.foodrescue.app.feature.staff.domain.*
 import com.foodrescue.app.feature.staff.presentation.*
 import com.foodrescue.app.feature.surprisebox.domain.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.test.*
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -19,6 +20,8 @@ class StaffHandoverStateTest {
     private inner class Repository : StaffHandoverRepository {
         var data = HandoverWorkspace(access, listOf(order), listOf(box)); var writes = 0; var fail = false
         var gate: CompletableDeferred<Unit>? = null
+        var verification = CompletableDeferred<Boolean>()
+        override suspend fun verifyCode(order: BoxReservation, code: String) = verification.await()
         override suspend fun load(): HandoverWorkspace { val result = data; gate?.await(); check(!fail); return result }
         override suspend fun complete(draft: HandoverDraft): BoxReservation { writes++; return order.completeHandover(access, draft, listOf(box), 250) }
         override suspend fun recordFailure(draft: HandoverFailureDraft) = order.recordHandoverFailure(access, draft, 250)
@@ -31,6 +34,49 @@ class StaffHandoverStateTest {
         vm.verifyCode(); assertTrue(HandoverIssue.CODE in vm.state.issues)
         vm.editCode("FR123456"); vm.verifyCode(); vm.toggleBox("b"); vm.requestConfirmation(); vm.submit()
         assertEquals(1, repo.writes); assertNotNull(vm.state.order!!.handover)
+    }
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test fun remoteCodeRequiresCurrentSuccessfulResponse() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val remote = order.copy(serverStatus = "CONFIRMED")
+            val repo = Repository().apply { data = data.copy(orders = listOf(remote, remote.copy(id = "other"))) }
+            val vm = StaffHandoverViewModel(SavedStateHandle(), repo) { 250 }
+            vm.refresh()
+            vm.open(remote.id)
+            vm.editCode("wrong")
+            vm.verifyCode()
+            assertTrue(vm.state.verifying)
+            repo.verification.complete(false)
+            runCurrent()
+            assertFalse(vm.state.codeVerified)
+            assertTrue(HandoverIssue.CODE in vm.state.issues)
+
+            repo.verification = CompletableDeferred()
+            vm.editCode("valid")
+            vm.verifyCode()
+            runCurrent()
+            vm.open("other")
+            repo.verification.complete(true)
+            runCurrent()
+            assertFalse(vm.state.codeVerified)
+
+            repo.verification = CompletableDeferred()
+            vm.editCode("test-code")
+            vm.verifyCode()
+            repo.verification.completeExceptionally(java.io.IOException())
+            runCurrent()
+            assertFalse(vm.state.codeVerified)
+            assertNotNull(vm.state.error)
+            repo.verification = CompletableDeferred(true)
+            vm.verifyCode()
+            runCurrent()
+            assertTrue(vm.state.codeVerified)
+            vm.editCode("updated")
+            assertFalse(vm.state.codeVerified)
+        } finally {
+            Dispatchers.resetMain()
+        }
     }
     @Test fun restoredSelectionRequiresCustomerCodeAgain() = runBlocking {
         val saved = SavedStateHandle(); val repo = Repository(); val vm = StaffHandoverViewModel(saved, repo) { 250 }; vm.refresh(); prepare(vm)

@@ -257,7 +257,8 @@ class E2eWorkflowTests : StoreTestFixtures() {
         assertEquals(201, payResp.statusCode(), payResp.body())
         val code = json(payResp)["providerOrderCode"].asLong()
         val amount = json(payResp)["amount"].asLong()
-        val webhookResp = call("/api/v1/payments/webhooks/payos", "POST", fake.webhookFor(code, amount, txRef))
+        val webhookResp = call("/api/v1/payments/webhooks/payos", "POST", fake.webhookFor(code, amount, txRef,
+            sender = com.foodrescue.backend.payment.dto.SenderBankAccount("MB","TEST CUSTOMER","000123450678")))
         assertEquals(200, webhookResp.statusCode(), webhookResp.body())
         assertEquals("CONFIRMED", json(webhookResp)["outcome"].asString())
         return code

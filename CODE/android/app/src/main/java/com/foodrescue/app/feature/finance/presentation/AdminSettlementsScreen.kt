@@ -18,7 +18,7 @@ import com.foodrescue.app.feature.store.presentation.component.*
 @Composable
 internal fun AdminSettlementsScreen(state: AdminFinanceState, onSearch: (String) -> Unit,
     onFilter: (SettlementStatus?) -> Unit, onOpen: (String) -> Unit, onRefresh: () -> Unit,
-    modifier: Modifier = Modifier, onCreate: () -> Unit = {}) {
+    modifier: Modifier = Modifier, onCreate: (String?) -> Unit = {}) {
     LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         item { Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -27,7 +27,7 @@ internal fun AdminSettlementsScreen(state: AdminFinanceState, onSearch: (String)
             }
             TextButton(onRefresh, enabled = !state.busy) { Text("Làm mới") }
         } }
-        if (state.canCreate) item { FoodRescueButton("Lập bảng đối soát", onCreate, Modifier.fillMaxWidth(), enabled = !state.busy) }
+        if (state.canCreate) item { FoodRescueButton("Lập bảng đối soát", { onCreate(null) }, Modifier.fillMaxWidth(), enabled = !state.busy) }
         if (state.busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         state.error?.let { item { FinanceError(it, onRefresh, !state.busy) } }
         if (state.snapshot != null) {
@@ -54,11 +54,25 @@ internal fun AdminSettlementsScreen(state: AdminFinanceState, onSearch: (String)
                 FilterChip(state.filter == status, { onFilter(status) }, label = { Text("${status.label} · $count") })
             }
         } }
-        if (!state.busy && state.snapshot != null && state.visible.isEmpty()) item {
+        val withoutPeriod = state.storesWithoutPeriod
+        val periods = state.visible
+        if (withoutPeriod.isNotEmpty()) {
+            item { StoreSectionTitle("Cửa hàng chưa lập kỳ · ${withoutPeriod.size}") }
+            items(withoutPeriod, key = { "store:${it.storeId}" }) { store ->
+                FoodRescueCard {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(store.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                        TextButton({ onCreate(store.storeId) }, enabled = state.canCreate && !state.busy) { Text("Lập kỳ") }
+                    }
+                }
+            }
+            if (periods.isNotEmpty()) item { StoreSectionTitle("Kỳ đối soát đã lập") }
+        }
+        if (!state.busy && state.snapshot != null && periods.isEmpty() && withoutPeriod.isEmpty()) item {
             StoreEmptyPanel(FoodRescueIcon.BANK, "Chưa có kỳ đối soát phù hợp",
                 "Đơn đã bàn giao và đủ điều kiện sẽ xuất hiện tại đây để kiểm tra và xác nhận.")
         }
-        items(state.visible, key = { it.key }) { item ->
+        items(periods, key = { it.key }) { item ->
             Surface({ onOpen(item.key) }, Modifier.fillMaxWidth(), enabled = !state.busy,
                 shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surface) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

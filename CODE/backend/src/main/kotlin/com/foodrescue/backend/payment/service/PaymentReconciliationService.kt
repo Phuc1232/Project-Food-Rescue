@@ -20,13 +20,18 @@ class PaymentReconciliationService(private val store: ReconciliationStore, priva
         var expired = 0; var released = 0; var missing = 0; var errors = 0
         val candidates = store.candidates()
         for ((id, code) in candidates) {
-            if (store.closeIfOrderEnded(id)) {
+            val boundId = store.closeIfOrderEnded(id)
+            if (boundId != null) {
                 expired++
-                try { gateway.cancelLink(code, "Order ended") } catch (_: PaymentGatewayException) { /* best effort: the link expires anyway */ }
+                try { gateway.cancelBoundLink(code, boundId) } catch (_: PaymentGatewayException) { /* link expires with the hold */ }
                 continue
             }
-            val info = try { gateway.getLink(code) } catch (e: PaymentGatewayException) { errors++; log.warn("Reconciliation lookup failed for {}: {}", code, e.kind); continue }
-            when (store.applyProviderStatus(id, info.status, info.amountPaid)) {
+            val info = try { gateway.getLink(code) } catch (e: PaymentGatewayException) {
+                store.lookupFailed(id, e.isMissingLink)
+                errors++
+                continue
+            }
+            when (store.applyProviderStatus(id, info)) {
                 ReconcileAction.RELEASED_ORDER -> { released++; expired++ }
                 ReconcileAction.MISSING_WEBHOOK -> missing++
                 else -> {}

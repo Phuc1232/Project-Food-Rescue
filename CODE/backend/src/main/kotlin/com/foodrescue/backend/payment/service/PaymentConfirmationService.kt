@@ -54,6 +54,8 @@ class PaymentConfirmationService(private val outbox: NotificationOutboxService,
     private val obligations: RefundObligationService,
     private val history: StoreHistoryRecorder,
     private val pickupCodes: PickupCodeIssuer,
+    private val senderCodec: com.foodrescue.backend.finance.service.PayoutAccountCodec,
+    private val mapper: tools.jackson.databind.ObjectMapper,
     private val clock: Clock
 ) {
     private val log = LoggerFactory.getLogger(PaymentConfirmationService::class.java)
@@ -69,12 +71,24 @@ class PaymentConfirmationService(private val outbox: NotificationOutboxService,
             log.info("Ignoring payOS test notification for order code {}", w.orderCode)
             return WebhookOutcome.IGNORED
         }
-        val order = request?.let { orders.findForUpdate(it.order.id!!) }
+        val bound = request?.takeIf { !it.linkReview && !it.providerRequestId.isNullOrBlank() && it.providerRequestId == w.paymentLinkId }
+        val order = bound?.let { orders.findForUpdate(it.order.id!!) }
         if (payments.existsByProviderAndProviderTransactionId(provider, w.reference)) return WebhookOutcome.DUPLICATE
         val amount = BigDecimal(w.amount)
-        val payment = payments.saveAndFlush(Payment(request, order, provider, w.reference, amount, w.currency.ifBlank { "VND" },
-            PaymentStatus.RECEIVED, null, now))
-        if (order == null) return review(payment, "unknown order code ${w.orderCode}")
+        val payment = payments.saveAndFlush(Payment(bound, order, provider, w.reference, amount, w.currency.ifBlank { "VND" },
+            PaymentStatus.RECEIVED, null, now, reportedOrderCode = w.orderCode))
+        w.sender?.let { sender ->
+            payment.senderCiphertext = senderCodec.encryptRefundSender(payment.id!!, mapper.writeValueAsString(sender))
+            payment.senderKeyId = senderCodec.activeKeyId
+        }
+        if (order == null) {
+            if (request != null && request.providerRequestId == null && !request.reviewResolved) {
+                request.linkReview = true
+                // A callback reports this transfer, not the total on the provider link.
+                if (request.observedPaid == null) request.observedPaid = w.amount
+            }
+            return review(payment, "Unmatched payment link for provider code ${w.orderCode}")
+        }
 
         if (order.status == OrderStatus.PENDING_PAYMENT && order.holdExpiresAt.isBefore(now))
             releaser.release(order, OrderStatus.EXPIRED, OrderExpiryService.REASON, null, "ORDER_EXPIRED")   // BR-26: late money never revives the order
@@ -90,6 +104,8 @@ class PaymentConfirmationService(private val outbox: NotificationOutboxService,
         confirm(order, payment, now)
         return WebhookOutcome.CONFIRMED
     }
+
+    fun alreadyRecorded(provider: String, reference: String) = payments.existsByProviderAndProviderTransactionId(provider, reference)
 
     private fun confirm(order: CustomerOrder, payment: Payment, now: java.time.Instant) {
         payment.status = PaymentStatus.VERIFIED; payment.verifiedAt = now; payments.save(payment)

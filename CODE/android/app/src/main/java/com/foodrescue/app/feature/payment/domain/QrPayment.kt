@@ -2,6 +2,12 @@ package com.foodrescue.app.feature.payment.domain
 
 internal enum class PaymentStatus { READY, PROCESSING, SUCCEEDED, FAILED, EXPIRED }
 
+internal enum class LinkCheck(val title: String) {
+    PENDING("Đang kiểm tra yêu cầu tạo mã QR"),
+    UNDER_REVIEW("Đang đối chiếu mã thanh toán"),
+    VERIFYING_PAYMENT("Đang xác minh khoản thanh toán"),
+}
+
 internal data class QrPayment(
     val reference: String,
     val amount: Long,
@@ -11,6 +17,7 @@ internal data class QrPayment(
     val qrPayload: String? = null,
     val checkoutUrl: String? = null,
     val transferDescription: String? = null,
+    val linkCheck: LinkCheck? = null,
 ) {
     init { require(reference.isNotBlank() && amount > 0 && updatedAtMillis >= 0) }
 }

@@ -46,6 +46,7 @@ internal fun ReservationScreen(
     FoodRescuePage("Chi tiết đơn hàng", onBack, modifier, footer = {
         val label = when {
             reservation.refund != null -> "Xem hoàn tiền"
+            active && reservation.payment?.linkCheck != null -> "Kiểm tra trạng thái"
             checking || reservation.isPaid -> "Xem thanh toán"
             active -> "Thanh toán bằng QR payOS"
             box != null -> "Đặt lại hộp này"
@@ -77,6 +78,9 @@ internal fun ReservationScreen(
                 Text("Đã qua giờ nhận hộp", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.error)
                 Text("Đơn đã thanh toán. Vui lòng liên hệ cửa hàng để kiểm tra việc nhận hộp.", style = MaterialTheme.typography.bodyMedium)
             }
+        }
+        if (active && reservation.payment?.linkCheck != null) FoodRescueCard {
+            Text("${reservation.payment.linkCheck.title}. Nếu bạn đã chuyển khoản, vui lòng không chuyển thêm.")
         }
         if (active) FoodRescueCard {
             Text(if (checking) "Đang xác nhận thanh toán" else "Thời gian giữ hộp còn lại", style = MaterialTheme.typography.titleSmall)

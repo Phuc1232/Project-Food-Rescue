@@ -27,7 +27,7 @@ class CoverImage(val mimeType: String, val size: Long, val stream: InputStream)
 class OfferQueryService(private val jdbc: NamedParameterJdbcTemplate, private val storage: FileStorage, private val clock: Clock) {
     @Transactional(readOnly = true)
     fun search(lat: Double?, lng: Double?, radiusKm: Double?, categoryCode: String?, minPrice: BigDecimal?, maxPrice: BigDecimal?,
-               pickupFrom: Instant?, pickupTo: Instant?, sort: String, page: Int, size: Int, q: String? = null): PageResponse<OfferSummary> {
+               pickupFrom: Instant?, pickupTo: Instant?, sort: String, page: Int, size: Int, q: String? = null, districtCode: String? = null): PageResponse<OfferSummary> {
         val errors = mutableListOf<FieldViolation>()
         val geo = SearchParams.geo(lat, lng, radiusKm, errors)
         SearchParams.prices(minPrice, maxPrice, errors); SearchParams.window(pickupFrom, pickupTo, errors); SearchParams.page(page, size, errors)
@@ -38,6 +38,10 @@ class OfferQueryService(private val jdbc: NamedParameterJdbcTemplate, private va
 
         val p = MapSqlParameterSource("now", Timestamp.from(clock.instant()))
         val where = mutableListOf(ON_SALE)
+        if (districtCode != null) {
+            where += "s.district_code = :districtCode"
+            p.addValue("districtCode", districtCode)
+        }
         geo?.let {
             where += Geo.BOX_SQL; where += "${Geo.DISTANCE_SQL} <= :radius"
             p.addValue("lat", it.lat).addValue("lng", it.lng).addValue("radius", it.radiusKm)
@@ -58,7 +62,7 @@ class OfferQueryService(private val jdbc: NamedParameterJdbcTemplate, private va
         val order = when (sort) { "distance" -> "distance_km"; "price" -> "b.selling_price"; else -> "b.pickup_starts_at" }
         val distance = if (geo != null) Geo.DISTANCE_SQL else "NULL::float8"
         p.addValue("limit", size).addValue("offset", page * size)
-        val rows = jdbc.query("""SELECT b.id, s.id AS store_id, s.name AS store_name, t.name AS box_name, c.code, c.name AS category_name,
+        val rows = jdbc.query("""SELECT b.id, s.id AS store_id, s.name AS store_name, s.district_code, t.name AS box_name, c.code, c.name AS category_name,
                 b.selling_price, b.minimum_value, ${BatchAvailability.AVAILABLE_COUNT_SQL} AS available, b.order_deadline, b.pickup_starts_at,
                 b.pickup_ends_at, $distance AS distance_km, t.cover_file_id IS NOT NULL AS has_cover
             $FROM WHERE $clause ORDER BY $order, b.id LIMIT :limit OFFSET :offset""", p) { rs, _ -> summary(rs) }
@@ -68,7 +72,7 @@ class OfferQueryService(private val jdbc: NamedParameterJdbcTemplate, private va
     @Transactional(readOnly = true)
     fun detail(batchId: UUID): OfferDetail {
         val p = MapSqlParameterSource("now", Timestamp.from(clock.instant())).addValue("id", batchId)
-        val d = jdbc.query("""SELECT b.id, b.status, b.order_deadline > :now AS before_deadline, t.name AS box_name, t.description, c.code,
+        val d = jdbc.query("""SELECT b.id, b.status, b.order_deadline > :now AS before_deadline, $STARTED AS started, t.name AS box_name, t.description, c.code,
                 c.name AS category_name, b.selling_price, b.minimum_value, ${BatchAvailability.AVAILABLE_COUNT_SQL} AS available, b.order_deadline,
                 b.pickup_starts_at, b.pickup_ends_at, b.safety_warnings, s.id AS store_id, s.name AS store_name, s.address, s.latitude, s.longitude,
                 s.timezone, t.cover_file_id IS NOT NULL AS has_cover
@@ -76,6 +80,7 @@ class OfferQueryService(private val jdbc: NamedParameterJdbcTemplate, private va
             val available = rs.getLong("available"); val status = rs.getString("status")
             val reason = when {
                 status == "PAUSED" -> "PAUSED"; status == "ENDED" -> "ENDED"
+                !rs.getBoolean("started") -> "NOT_STARTED"
                 !rs.getBoolean("before_deadline") -> "DEADLINE_PASSED"; available == 0L -> "SOLD_OUT"; else -> null
             }
             OfferDetail(rs.getObject("id", UUID::class.java), status, reason == null, reason, rs.getString("box_name"), rs.getString("description"),
@@ -107,12 +112,13 @@ class OfferQueryService(private val jdbc: NamedParameterJdbcTemplate, private va
         rs.getString("store_name"), rs.getString("box_name"), rs.getString("code"), rs.getString("category_name"),
         rs.getBigDecimal("selling_price").setScale(0), rs.getBigDecimal("minimum_value").setScale(0), rs.getLong("available"),
         rs.getTimestamp("order_deadline").toInstant(), rs.getTimestamp("pickup_starts_at").toInstant(), rs.getTimestamp("pickup_ends_at").toInstant(),
-        rs.getObject("distance_km")?.let { Geo.round((it as Number).toDouble()) }, rs.getBoolean("has_cover"))
+        rs.getObject("distance_km")?.let { Geo.round((it as Number).toDouble()) }, rs.getBoolean("has_cover"), rs.getString("district_code"))
 
     companion object {
         const val FROM = "FROM sale_batch b JOIN store s ON s.id = b.store_id JOIN box_template t ON t.id = b.template_id JOIN food_category c ON c.id = t.category_id"
         /** BR-T51-01: OPEN, before the deadline, ACTIVE store, at least one sellable box. */
-        const val ON_SALE = "b.status = 'OPEN' AND b.order_deadline > :now AND s.status = 'ACTIVE' AND ${BatchAvailability.AVAILABLE_COUNT_SQL} > 0"
+        const val STARTED = "(b.sales_start IS NULL OR b.sales_start <= :now)"
+        const val ON_SALE = "$STARTED AND b.status = 'OPEN' AND b.order_deadline > :now AND s.status = 'ACTIVE' AND ${BatchAvailability.AVAILABLE_COUNT_SQL} > 0"
         val SORTS = setOf("distance", "price", "pickupStartsAt")
     }
 }

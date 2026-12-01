@@ -14,6 +14,7 @@ import com.foodrescue.app.app.navigation.AppNavHost
 import com.foodrescue.app.core.common.GeoPoint
 import com.foodrescue.app.core.designsystem.theme.FoodRescueTheme
 import com.foodrescue.app.dashboard.admin.*
+import com.foodrescue.app.di.NetworkModule
 import com.foodrescue.app.feature.store.data.*
 import com.foodrescue.app.feature.store.domain.*
 import com.foodrescue.app.feature.store.presentation.*
@@ -30,7 +31,7 @@ import java.util.UUID
 class StoreApplicationsUiTest {
     private fun complaints() = AdminComplaintsViewModel(SavedStateHandle(), object : ComplaintReviewRepository {
         override suspend fun load() = emptyList<ComplaintReviewCase>()
-        override suspend fun review(expected: ComplaintReviewCase, action: ComplaintReviewAction, note: String, refundAmount: Long): ComplaintReviewCase = error("Unused")
+        override suspend fun review(expected: ComplaintReviewCase, action: ComplaintReviewAction, note: String, refundAmount: Long, liability: ComplaintLiability?): ComplaintReviewCase = error("Unused")
     })
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
     @Suppress("DEPRECATION") // Match the shipping Activity's keyboard-resize policy on the device.
@@ -145,7 +146,21 @@ class StoreApplicationsUiTest {
         }
     }
     @Test fun sharedLoginRoutesAdminAndLogoutReturnsToAuthentication() {
-        compose.setContent { FoodRescueTheme { AppNavHost() } }
+        NetworkModule.overrideForTests(remote = false)
+        try {
+            checkAdminLoginAndLogout()
+        } finally {
+            NetworkModule.overrideForTests()
+        }
+    }
+
+    private fun checkAdminLoginAndLogout() {
+        compose.setContent {
+            val density = androidx.compose.ui.platform.LocalDensity.current
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalDensity provides androidx.compose.ui.unit.Density(density.density, 1f)) {
+                FoodRescueTheme { AppNavHost() }
+            }
+        }
         compose.onNode(hasText("Đăng nhập", substring = true) and hasClickAction()).performScrollTo().performClick()
         compose.onNodeWithContentDescription("Email").performTextInput("admin@foodrescue.vn")
         compose.onNodeWithContentDescription("Mật khẩu").performTextInput("FoodRescue123")
@@ -154,8 +169,11 @@ class StoreApplicationsUiTest {
         compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Tài khoản quản trị viên").fetchSemanticsNodes().isNotEmpty() }
         shot("actual-dashboard")
         compose.onNodeWithContentDescription("Tài khoản quản trị viên").performClick()
+        compose.onNodeWithText("Đăng xuất khỏi thiết bị này").performScrollTo().performClick()
+        compose.onNodeWithText("Ở lại").performClick()
+        compose.onNodeWithText("Đăng xuất khỏi thiết bị này").performScrollTo().performClick()
         compose.onNodeWithText("Đăng xuất").performClick()
-        compose.onNodeWithText("Đăng nhập", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Email").assertIsDisplayed()
     }
 
     @Test fun storeMapShowsSavedPinAndAddress() {

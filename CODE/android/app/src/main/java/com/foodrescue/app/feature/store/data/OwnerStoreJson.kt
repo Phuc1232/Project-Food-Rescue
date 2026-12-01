@@ -54,7 +54,7 @@ internal object OwnerStoreJson {
 
     private fun profileJson(p: OwnerStoreProfile) = JSONObject().apply {
         put("name", p.name); put("category", p.category); put("contact", p.contactName)
-        put("phone", p.phone); put("address", p.address); put("area", p.area); put("description", p.description)
+        put("phone", p.phone); put("address", p.address); put("area", p.area); put("district", p.district); put("description", p.description)
         put("open", p.opensAt); put("close", p.closesAt); put("contactEmail", p.contactEmail)
         p.location?.let { put("location", JSONObject().apply { put("latitude", it.latitude); put("longitude", it.longitude) }) }
     }
@@ -63,5 +63,5 @@ internal object OwnerStoreJson {
         p.getString("phone"), p.getString("address"), p.getString("area"), p.getString("description"),
         p.getString("open"), p.getString("close"), p.optJSONObject("location")?.let {
             GeoPoint(it.getDouble("latitude"), it.getDouble("longitude"))
-        }, p.optString("contactEmail"))
+        }, p.optString("contactEmail"), p.optString("district"))
 }

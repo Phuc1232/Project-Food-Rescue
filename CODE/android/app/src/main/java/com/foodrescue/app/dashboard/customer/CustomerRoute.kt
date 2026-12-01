@@ -73,6 +73,10 @@ internal fun CustomerRoute(
     var viewport by rememberSaveable { mutableStateOf(emptyList<Double>()) }
     val pages = rememberSaveableStateHolder()
     val state = vm.state
+    LaunchedEffect(state.point, locationSource) {
+        val point = state.point ?: return@LaunchedEffect
+        if (vm.state.gpsArea == null) vm.resolvedArea(point, locationSource.areaName(point))
+    }
     val bookingState = booking.state
     val colors = MaterialTheme.colorScheme
     val keyboard = LocalSoftwareKeyboardController.current
@@ -170,7 +174,7 @@ internal fun CustomerRoute(
         PaymentScreen(PaymentUiState(paymentReservation.payment, paymentBox.store, paymentReservation.quantity,
             bookingDate(paymentReservation.pickup.startMillis) + "\n" + bookingHours(paymentReservation.pickup),
             paymentBox.location?.address ?: paymentBox.district, paymentReservation.remainingSeconds(bookingState.nowMillis),
-            paymentReservation.pickupCode(bookingState.nowMillis)),
+            paymentReservation.pickupCode(bookingState.nowMillis), remoteOrder = paymentReservation.isRemote),
             back, onCheck = { booking.checkPayment(paymentId) },
             onOrders = {
                 booking.selectFilter(OrderFilter.ALL)
@@ -242,9 +246,12 @@ internal fun CustomerRoute(
                         }, state.catalog.filter { it.storeId == storeId }, { open("box:$it") })
                     storeId != null -> StoreDetailScreen(state.catalog.filter { it.storeId == storeId }, back,
                         { open("box:$it") }, { state.catalog.firstOrNull { it.storeId == storeId }?.let { showMap(it.id) } })
-                    navigation.current == "map" -> CatalogStoreMapScreen(state.mapPresentation, mapSelection, viewport,
-                        { mapSelection = it }, { viewport = it; vm.mapViewport(it) }, back, { sheet("filters") }, { sheet("area") },
-                        { id -> open("store:$id") }, vm::reset)
+                    navigation.current == "map" -> {
+                        LaunchedEffect(vm) { vm.refreshPublicStores(force = true) }
+                        CatalogStoreMapScreen(state.mapPresentation, mapSelection, viewport,
+                            { mapSelection = it }, { viewport = it; vm.mapViewport(it) }, back, { sheet("filters") }, { sheet("area") },
+                            { id -> open("store:$id") }, vm::reset)
+                    }
                     navigation.tab in 0..1 -> {
                         val presentation = if (navigation.tab == 0) state.presentation.copy(storeResults = false, total = state.boxes.size.toLong()) else state.presentation
                         CatalogDiscoveryScreen(presentation, navigation.tab == 1, vm::search,

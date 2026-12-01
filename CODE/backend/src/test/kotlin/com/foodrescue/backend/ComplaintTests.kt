@@ -63,6 +63,23 @@ class ComplaintTests : StoreTestFixtures() {
         for(field in listOf("complaint","order","money","boxes","payments","refundRequests","handover","history")) assertTrue(json(detail).has(field),field)
         assertEquals(0,json(call("/api/v1/admin/complaints?status=CLOSED",token=admin))["totalElements"].asInt())
     }
+    @Test fun `receiving a complaint once does not request evidence`() {
+        val id = complaint()
+        val path = "/api/v1/admin/complaints/$id"
+        assertEquals(403, call("$path/receive", "POST", token=customer).statusCode())
+        assertEquals(listOf(200, 200), concurrently(
+            { call("$path/receive", "POST", token=admin) },
+            { call("$path/receive", "POST", token=admin) }))
+        val customerView = "/api/v1/complaints/$id"
+        assertEquals("INVESTIGATING", json(call(customerView, token=customer))["status"].asString())
+        assertEquals(1, count("select count(*) from audit_log where entity_id=? and action='COMPLAINT_RECEIVED'", UUID.fromString(id)))
+        assertEquals(0, count("select count(*) from notification where event_code='COMPLAINT_INFO_REQUESTED'"))
+        assertEquals(200, call("$path/request-info", "POST", mapOf("note" to "Please attach the box label"), admin).statusCode())
+        val detail = json(call(customerView, token=customer))
+        assertEquals("AWAITING_EVIDENCE", detail["status"].asString())
+        assertEquals("Please attach the box label", detail["requestedInfoNote"].asString())
+        assertTrue(count("select count(*) from notification where event_code='COMPLAINT_INFO_REQUESTED'") > 0)
+    }
     @Test fun `AC-05 request information and supplement evidence`() {
         val id=complaint(); assertEquals(200,call("/api/v1/admin/complaints/$id/request-info","POST",mapOf("note" to "More evidence"),admin).statusCode())
         val r=call("/api/v1/complaints/$id/supplement","POST",mapOf("description" to "Additional details","attachmentIds" to listOf(imageId(customer))),customer)
@@ -73,8 +90,34 @@ class ComplaintTests : StoreTestFixtures() {
         val id=complaint(); assertEquals(200,decide(id).statusCode())
         val rid=jdbc.queryForObject("select id from refund_request where complaint_id=?",UUID::class.java,UUID.fromString(id))!!
         assertEquals(200,call("/api/v1/admin/refund-requests/$rid/approve","POST",mapOf("amount" to 30000,"note" to "Approved"),admin).statusCode())
-        val r=call("/api/v1/admin/refund-requests/$rid/confirm","POST",mapOf("bankTransactionId" to "BANK1","evidenceFileId" to imageId(admin),"transferredAt" to clock.time),admin)
+        val base = "/api/v1/admin/refund-requests/$rid"
+        val transfer = mapOf("bankTransactionId" to "BANK1", "evidenceFileId" to imageId(admin), "transferredAt" to clock.time)
+        assertEquals(409, call("$base/confirm", "POST", transfer, admin).statusCode())
+        val version = verifyRecipient(id, rid)
+        assertEquals(409, call("$base/confirm", "POST", transfer + ("expectedVersion" to version - 1), admin).statusCode())
+        val r = call("$base/confirm", "POST", transfer + ("expectedVersion" to version), admin)
         assertEquals(200,r.statusCode(),r.body()); assertEquals("CLOSED",json(call("/api/v1/complaints/$id",token=customer))["status"].asString())
+    }
+    private fun verifyRecipient(id: String, rid: UUID): Long {
+        val base = "/api/v1/admin/refund-requests/$rid"
+        fun version() = json(call(base, token = admin))["version"].asLong()
+        val path = "/api/v1/complaints/$id/refunds/$rid/recipient"
+        val fields = mapOf("bank" to "MB", "holder" to "TEST CUSTOMER", "number" to "000123450678")
+        val input = fields + ("expectedVersion" to version())
+        assertEquals(404, call(path, "POST", input, owner).statusCode())
+        val submitted = call(path, "POST", input, customer)
+        assertEquals(200, submitted.statusCode(), submitted.body())
+        assertFalse(submitted.body().contains("000123450678"))
+        val initial = version()
+        fun review(accept: Boolean, v: Long) = call("$base/recipient/review", "POST",
+            mapOf("accept" to accept, "expectedVersion" to v, "note" to "Check the payer name"), admin)
+        assertEquals(200, review(false, initial).statusCode())
+        assertEquals(409, review(true, initial).statusCode())
+        assertEquals(200, call(path, "POST", fields + ("expectedVersion" to version()), customer).statusCode())
+        assertEquals("000123450678", json(call("$base/recipient", token = admin))["account"]["number"].asString())
+        assertEquals(200, review(true, version()).statusCode())
+        assertEquals(409, call(path, "POST", fields + ("expectedVersion" to version()), customer).statusCode())
+        return version()
     }
     @Test fun `AC-07 additional refund uses original payment and forfeits compensation`() {
         noShow(); jdbc.update("""insert into refund_request(id,created_at,updated_at,version,order_id,payment_id,reason,requested_amount,status,reason_code)
@@ -114,9 +157,23 @@ class ComplaintTests : StoreTestFixtures() {
         noShow();clock.time=clock.time.truncatedTo(java.time.temporal.ChronoUnit.MICROS)
         jdbc.update("update no_show_case set dispute_deadline=?",java.sql.Timestamp.from(clock.time))
         val r=submit("NO_SHOW");assertEquals(201,r.statusCode(),r.body());assertTrue(json(r)["withinDisputeWindow"].asBoolean())
-        // An approved platform resolution leaves store compensation held, protected while money is pending.
-        jdbc.update("update complaint set status='DECIDED'");jdbc.update("update no_show_case set compensation_status='HELD'")
+        val id = json(r)["id"].asString()
+        val decision = call("/api/v1/admin/complaints/$id/decide", "POST", mapOf(
+            "outcome" to "PARTIAL", "responsibility" to "PLATFORM", "reason" to "Platform fault",
+            "refundAllocations" to listOf(mapOf("paymentId" to payment, "amount" to 12000))), admin)
+        assertEquals(200, decision.statusCode(), decision.body())
+        assertEquals("HELD", jdbc.queryForObject("select compensation_status from no_show_case", String::class.java))
         assertEquals(0,compensation.releaseEligible(clock.time.plusSeconds(1)))
+    }
+    @Test fun `release a past dispute only after every complaint closed`() {
+        noShow()
+        val id = json(submit("NO_SHOW"))["id"].asString()
+        val pastDeadline = clock.time.plusSeconds(7 * 86400)
+        assertEquals(0, compensation.releaseEligible(pastDeadline))
+        assertEquals(200, decide(id, 0, "REJECTED").statusCode())
+        jdbc.update("update no_show_case set compensation_status='DISPUTED'")
+        assertEquals(1, compensation.releaseEligible(pastDeadline))
+        assertEquals(0, compensation.releaseEligible(pastDeadline))
     }
     @Test fun `AC-08 rejection past deadline eligible unless another complaint remains active`() {
         noShow(true);jdbc.update("update no_show_case set compensation_status='DISPUTED'")
@@ -146,7 +203,8 @@ class ComplaintTests : StoreTestFixtures() {
                 assertEquals(200,call("/api/v1/admin/refund-requests/$rid/fail","POST",mapOf("note" to "Bank unavailable"),admin).statusCode())
                 assertEquals("DECIDED",json(call("/api/v1/complaints/$id",token=customer))["status"].asString())
             }
-            val r=call("/api/v1/admin/refund-requests/$rid/confirm","POST",mapOf("bankTransactionId" to "MULTI-$index","evidenceFileId" to imageId(admin),"transferredAt" to clock.time),admin)
+            val version = verifyRecipient(id, rid!!)
+            val r=call("/api/v1/admin/refund-requests/$rid/confirm","POST",mapOf("expectedVersion" to version,"bankTransactionId" to "MULTI-$index","evidenceFileId" to imageId(admin),"transferredAt" to clock.time),admin)
             assertEquals(200,r.statusCode(),r.body())
             assertEquals(if(index==0) "DECIDED" else "CLOSED",json(call("/api/v1/complaints/$id",token=customer))["status"].asString())
         }

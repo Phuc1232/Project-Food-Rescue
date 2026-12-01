@@ -47,7 +47,7 @@ internal fun EmployeeListScreen(storeName: String, state: EmployeeUiState, onBac
                                 Text("Đang hoạt động", style = MaterialTheme.typography.labelMedium, color = EmployeeMint)
                             }
                             Column(Modifier.weight(1f)) {
-                                Text(if (state.loading || state.loadError != null) "—" else (state.employees.size - state.activeCount).toString(), style = MaterialTheme.typography.headlineLarge, color = Color.White)
+                                Text(if (state.loading || state.loadError != null) "—" else state.revokedCount.toString(), style = MaterialTheme.typography.headlineLarge, color = Color.White)
                                 Text("Đã thu hồi", style = MaterialTheme.typography.labelMedium, color = EmployeeMint)
                             }
                         }

@@ -90,10 +90,16 @@ internal class AdminRefundsViewModel(private val saved: SavedStateHandle, privat
             } finally { if (owner == generation) state = state.copy(busy = false) }
         }
     }
+    suspend fun recipient(requestId: String) = repository.recipient(requestId)
+    suspend fun reviewRecipient(id: String, version: Long, accept: Boolean, note: String?) {
+        repository.reviewRecipient(id, version, accept, note)
+        refresh()
+    }
+
     /** Server refunds: record the manual bank transfer (transaction id, time, evidence) or report that it failed. */
     fun prepareTransfer(action: RefundTransferAction) {
         val row = state.selected ?: return
-        if (state.busy || state.error != null || !row.canRecordTransfer) return
+        if (state.busy || state.error != null || !row.canRecordTransfer || !row.destinationReady) return
         expected = row
         state = state.copy(transferAction = action, note = "", bankTransactionId = "", transferredAt = vietnamTimestamp(clock()),
             evidenceUri = null, evidenceName = null, attempted = false, confirming = false, error = null)

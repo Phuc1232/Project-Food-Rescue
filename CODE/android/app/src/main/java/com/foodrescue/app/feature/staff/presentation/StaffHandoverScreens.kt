@@ -119,7 +119,9 @@ internal fun StaffHandoverDetailScreen(state: StaffHandoverUiState, onBack: () -
                         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters, imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = { onVerify() }),
                         error = HandoverIssue.CODE.handoverMessage.takeIf { HandoverIssue.CODE in state.issues })
-                    OutlinedButton(onVerify, Modifier.fillMaxWidth(), enabled = state.canWrite && state.draft.code.isNotBlank()) { Text("Xác minh mã") }
+                    OutlinedButton(onVerify, Modifier.fillMaxWidth(), enabled = state.canWrite && !state.verifying && state.draft.code.isNotBlank()) {
+                        Text(if (state.verifying) "Đang xác minh…" else "Xác minh mã")
+                    }
                     if (state.codeVerified) Text("Mã đã xác minh", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
                 }
                 if (state.codeVerified) {

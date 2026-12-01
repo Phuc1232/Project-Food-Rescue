@@ -16,6 +16,14 @@ import java.util.UUID
 @RequestMapping("/api/v1/admin")
 @PreAuthorize("hasRole('ADMIN')")
 class AdminPaymentController(private val payments: AdminPaymentService, private val reconciliation: PaymentReconciliationService, private val current: CurrentAccount) {
+    @GetMapping("/payment-link-reviews")
+    fun reviews(@RequestParam(defaultValue = "0") page: Int, @RequestParam(defaultValue = "20") size: Int) = payments.linkReviews(page, size)
+
+    @PostMapping("/payment-link-reviews/{id}/foreign")
+    @ResponseStatus(org.springframework.http.HttpStatus.NO_CONTENT)
+    fun resolve(@PathVariable id: UUID, @Valid @RequestBody body: ResolveLinkReview) =
+        payments.resolveForeignLink(current.get().accountId, id, body.note)
+
     @GetMapping("/payments")
     fun search(@RequestParam(required = false) status: PaymentStatus?, @RequestParam(required = false) orderCode: String?,
                @RequestParam(required = false) reference: String?, @RequestParam(required = false) bucket: String?,

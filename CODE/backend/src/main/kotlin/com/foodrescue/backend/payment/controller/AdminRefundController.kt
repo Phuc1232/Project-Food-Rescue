@@ -22,8 +22,17 @@ class AdminRefundController(private val refunds: ManualRefundService, private va
     @GetMapping("/{id}")
     fun detail(@PathVariable id: UUID): RefundRequestView = refunds.detail(id)
 
+    @GetMapping("/{id}/recipient")
+    fun recipient(@PathVariable id: UUID) = org.springframework.http.ResponseEntity.ok()
+        .cacheControl(org.springframework.http.CacheControl.noStore())
+        .body(refunds.recipient(current.get().accountId, id))
+
     @PostMapping("/{id}/approve")
     fun approve(@PathVariable id: UUID, @Valid @RequestBody r: RefundApproveRequest): RefundRequestView = refunds.approve(current.get().accountId, id, r)
+
+    @PostMapping("/{id}/recipient/review")
+    fun review(@PathVariable id: UUID, @Valid @RequestBody r: ReviewRefundRecipient) =
+        refunds.reviewRecipient(current.get().accountId, id, r)
 
     @PostMapping("/{id}/confirm")
     fun confirm(@PathVariable id: UUID, @Valid @RequestBody r: RefundConfirmRequest): RefundRequestView = refunds.confirm(current.get().accountId, id, r)

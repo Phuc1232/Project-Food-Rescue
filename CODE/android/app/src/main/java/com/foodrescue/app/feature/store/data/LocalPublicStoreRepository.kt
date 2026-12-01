@@ -50,9 +50,11 @@ internal class LocalPublicStoreRepository(context: Context) : PublicStoreReposit
                 val pin = profile.optJSONObject("location") ?: return@runCatching null
                 val lat = pin.getDouble("latitude")
                 if (!lat.isFinite() || lat !in -85.0..85.0) return@runCatching null
-                val address = listOf(profile.getString("address"), profile.getString("area"), "TP. Hồ Chí Minh").joinToString(", ")
+                val district = profile.optString("district")
+                val address = listOf(profile.getString("address"), profile.getString("area"), district, "TP. Hồ Chí Minh")
+                    .filter(String::isNotBlank).distinct().joinToString(", ")
                 PublicStore(value, profile.getString("name"), profile.getString("category"), profile.getString("description"),
-                    profile.getString("phone"), profile.getString("area"), profile.getString("open"), profile.getString("close"),
+                    profile.getString("phone"), district.ifBlank { profile.getString("area") }, profile.getString("open"), profile.getString("close"),
                     PickupLocation(lat, pin.getDouble("longitude"), address), profile.optString("contactEmail"))
             }.getOrNull()
         }.sortedByDescending { it.id }

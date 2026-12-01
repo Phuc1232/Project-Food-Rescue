@@ -6,6 +6,7 @@ import com.foodrescue.backend.order.repository.CustomerOrderRepository
 import com.foodrescue.backend.order.service.OrderReleaser
 import com.foodrescue.backend.payment.PaymentRequestStatus
 import com.foodrescue.backend.payment.gateway.PaymentLinkStatus
+import com.foodrescue.backend.payment.gateway.PaymentLinkInfo
 import com.foodrescue.backend.payment.repository.PaymentRepository
 import com.foodrescue.backend.payment.repository.PaymentRequestRepository
 import org.springframework.stereotype.Component
@@ -26,21 +27,32 @@ class ReconciliationStore(
 ) {
     /** Requests whose order no longer waits for payment are closed; returns true when the provider link should be cancelled. */
     @Transactional
-    fun closeIfOrderEnded(requestId: UUID): Boolean {
-        val r = requests.findForUpdate(requestId) ?: return false
-        if (r.status !in PaymentRequestStore.LIVE) return false
+    fun closeIfOrderEnded(requestId: UUID): String? {
+        val r = requests.findForUpdate(requestId) ?: return null
+        if (r.status !in PaymentRequestStore.LIVE) return null
         val order = orders.findForUpdate(r.order.id!!)!!
-        if (order.status == OrderStatus.PENDING_PAYMENT || order.status == OrderStatus.CONFIRMED && r.status == PaymentRequestStatus.READY) return false
+        if (order.status == OrderStatus.PENDING_PAYMENT || order.status == OrderStatus.CONFIRMED && r.status == PaymentRequestStatus.READY) return null
         r.status = PaymentRequestStatus.EXPIRED; r.reconciledAt = clock.instant(); r.reconcileNote = "ORDER_${order.status}"
         requests.saveAndFlush(r)
-        return order.status != OrderStatus.CONFIRMED
+        return r.providerRequestId?.takeIf { it.isNotBlank() && !r.linkReview && order.status != OrderStatus.CONFIRMED }
     }
 
     @Transactional
-    fun applyProviderStatus(requestId: UUID, status: PaymentLinkStatus, amountPaid: Long): ReconcileAction {
+    fun applyProviderStatus(requestId: UUID, info: PaymentLinkInfo): ReconcileAction {
         val r = requests.findForUpdate(requestId) ?: return ReconcileAction.NONE
         val order = orders.findForUpdate(r.order.id!!)!!
         r.reconciledAt = clock.instant()
+        if (r.reviewResolved || r.linkReview) return ReconcileAction.NONE
+        if (r.createLeaseUntil?.isAfter(clock.instant()) == true) return ReconcileAction.NONE
+        val status = info.status
+        val amountPaid = info.amountPaid
+        if (info.orderCode != r.providerOrderCode || info.paymentLinkId != r.providerRequestId || info.amount != r.expectedAmount.longValueExact()) {
+            r.linkReview = true
+            r.legacyProbe = false
+            r.observedPaid = amountPaid
+            r.reconcileNote = "UNMATCHED_PROVIDER_LINK"
+            return ReconcileAction.NONE
+        }
         val action = when {
             r.status !in PaymentRequestStore.LIVE || order.status != OrderStatus.PENDING_PAYMENT -> ReconcileAction.NONE
             status == PaymentLinkStatus.CANCELLED || status == PaymentLinkStatus.EXPIRED -> {
@@ -65,6 +77,14 @@ class ReconciliationStore(
         requests.findFirstByOrderIdAndStatusIn(orderId, PaymentRequestStore.LIVE)?.let { r -> r.providerOrderCode?.let { r.id!! to it } }
 
     @Transactional(readOnly = true)
-    fun candidates(): List<Pair<UUID, Long>> = requests.findTop50ByStatusInOrderByCreatedAt(PaymentRequestStore.LIVE)
-        .filter { it.order.status != OrderStatus.CONFIRMED && (it.reconcileNote == null || !it.reconcileNote!!.startsWith("MISSING_WEBHOOK")) }.mapNotNull { r -> r.providerOrderCode?.let { r.id!! to it } }
+    fun candidates(): List<Pair<UUID, Long>> = requests.reconciliationCandidates().mapNotNull { r ->
+        r.providerOrderCode?.let { r.id!! to it }
+    }
+
+    @Transactional
+    fun lookupFailed(id: UUID, absent: Boolean) {
+        val r = requests.findForUpdate(id) ?: return
+        r.reconciledAt = clock.instant()
+        if (absent) r.legacyProbe = false
+    }
 }
