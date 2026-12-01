@@ -1,0 +1,42 @@
+# Public edge on EC2: automatic HTTPS (Let's Encrypt) for {$API_DOMAIN}.
+# The DNS record must already point to this host and ports 80/443 must be open before the first start.
+{
+	email {$ACME_EMAIL}
+}
+
+{$API_DOMAIN} {
+	encode zstd gzip
+
+	# Must stay above FILE_MAX_REQUEST_SIZE (12MB) so oversized uploads get the backend's 400, not a cut connection.
+	request_body {
+		max_size 13MB
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		-Server
+	}
+
+	# Only the health probes are public; metrics and every other actuator endpoint stay inside the host.
+	@internal {
+		path /actuator /actuator/*
+		not path /actuator/health/liveness /actuator/health/readiness
+	}
+	handle @internal {
+		respond 404
+	}
+
+	# payOS sends the buyer's browser here after paying or cancelling (PAYOS_RETURN_URL / PAYOS_CANCEL_URL).
+	handle /payment/return {
+		header Content-Type "text/plain; charset=utf-8"
+		respond "Quay lại FoodRescue và chọn Kiểm tra thanh toán để xem kết quả." 200
+	}
+	handle /payment/cancel {
+		header Content-Type "text/plain; charset=utf-8"
+		respond "Bạn đã rời trang thanh toán. Quay lại FoodRescue để xem đơn." 200
+	}
+
+	handle {
+		reverse_proxy app:8080
+	}
+}
