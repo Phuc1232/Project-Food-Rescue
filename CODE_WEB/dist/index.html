@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#00584e">
+  <title>FoodRescue | Hộp thực phẩm từ cửa hàng gần bạn</title>
+  <meta name="description" content="Khám phá FoodRescue và cách nhận hộp thực phẩm còn ngon với giá ưu đãi từ cửa hàng gần bạn. Ứng dụng sắp có trên Android.">
+  <link rel="canonical" href="https://baon5824.github.io/foodrescue/">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="vi_VN">
+  <meta property="og:site_name" content="FoodRescue">
+  <meta property="og:url" content="https://baon5824.github.io/foodrescue/">
+  <meta property="og:title" content="FoodRescue | Hộp thực phẩm từ cửa hàng gần bạn">
+  <meta property="og:description" content="Khám phá FoodRescue và cách nhận hộp thực phẩm còn ngon với giá ưu đãi từ cửa hàng gần bạn. Ứng dụng sắp có trên Android.">
+  <meta property="og:image" content="https://baon5824.github.io/foodrescue/assets/food-bag.jpg">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:alt" content="Túi thực phẩm với bánh mì, rau xanh và cam">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="color-scheme" content="light">
+  <link rel="icon" href="./assets/logo.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+  <link rel="preload" href="./assets/food-bag.jpg" as="image">
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Đến nội dung chính</a>
+  <svg xmlns="http://www.w3.org/2000/svg" class="icon-library" aria-hidden="true"><defs>
+    <symbol id="i-leaf" viewBox="0 0 32 32"><path d="M8 24C3 9 15 4 27 5c1 15-7 25-19 19ZM7 27 23 10M13 20l-1-7M18 15l6 1"/></symbol>
+    <symbol id="i-bag" viewBox="0 0 32 32"><path d="M7 10h18l2 18H5L7 10ZM11 12V8a5 5 0 0 1 10 0v4M12 20c2 3 6 3 8 0"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 32 32"><path d="M26 13c0 8-10 16-10 16S6 21 6 13a10 10 0 0 1 20 0Z"/><circle cx="16" cy="13" r="3.5"/></symbol>
+    <symbol id="i-heart" viewBox="0 0 32 32"><path d="M16 27 5 16C-2 6 11 0 16 9 21 0 34 6 27 16L16 27Z"/></symbol>
+    <symbol id="i-wallet" viewBox="0 0 32 32"><path d="M27 11H7a4 4 0 0 1 0-8h17v8M4 7v18a3 3 0 0 0 3 3h21V11M28 17H18v6h10"/><path d="M22 20h.1"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 32 32"><rect x="8" y="2" width="16" height="28" rx="4"/><path d="M13 6h6M15 26h2"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 32 32"><path d="m16 2 3.5 10.5L30 16l-10.5 3.5L16 30l-3.5-10.5L2 16l10.5-3.5L16 2Z"/></symbol>
+    <symbol id="i-android" viewBox="0 0 32 32"><path d="m9 7-3-4m17 4 3-4M4 18a12 12 0 0 1 24 0H4Z"/><path d="M4 18v8h24v-8M9 26v4m14-4v4"/><circle cx="11" cy="12" r="1"/><circle cx="21" cy="12" r="1"/></symbol>
+    <symbol id="i-check" viewBox="0 0 32 32"><path d="m7 16 6 6L26 9"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 32 32"><circle cx="16" cy="16" r="12"/><path d="M16 8v9l6 3"/></symbol>
+  </defs></svg>
+
+  <header class="site-header" id="site-header">
+    <div class="nav-shell">
+      <a class="brand" href="#" aria-label="FoodRescue — Trang chủ"><span class="brand-mark"><svg><use href="#i-leaf"/></svg></span><span>food<span class="brand-light">rescue</span><span class="brand-period">.</span></span></a>
+      <nav class="desktop-nav" aria-label="Điều hướng chính"><a href="#cau-chuyen">Câu chuyện</a><a href="#cach-hoat-dong">Cách hoạt động</a><a href="#cong-dong">Cộng đồng</a></nav>
+      <div class="nav-actions"><a href="#tai-ung-dung" class="button button-small button-lime">Tải ứng dụng <svg class="icon"><use href="#i-android"/></svg></a><button class="menu-toggle" aria-label="Mở menu" aria-controls="mobile-nav" aria-expanded="false"><span></span><span></span></button></div>
+    </div>
+    <nav class="mobile-nav" id="mobile-nav" aria-label="Điều hướng trên điện thoại" hidden><a href="#cau-chuyen">Câu chuyện</a><a href="#cach-hoat-dong">Cách hoạt động</a><a href="#cong-dong">Cộng đồng</a><a href="#cau-hoi">Câu hỏi thường gặp</a></nav>
+  </header>
+
+  <main id="main">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="hero-orbit orbit-one" aria-hidden="true"></div><div class="hero-orbit orbit-two" aria-hidden="true"></div>
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <div class="eyebrow hero-eyebrow"><span class="tiny-line"></span> MỖI BỮA ĂN, MỘT ĐIỀU TỐT</div>
+          <h1 id="hero-title"><span>Ăn ngon.</span><span class="lime-text">Sống xanh<span class="title-period">.</span></span></h1>
+          <p>Món ngon vẫn còn. Cơ hội vẫn còn.<br>Cùng FoodRescue trao thực phẩm một cơ hội mới, và trao bạn một bữa ăn đáng mong chờ.</p>
+          <div class="hero-actions"><a class="button button-lime" href="#tai-ung-dung"><svg class="icon"><use href="#i-android"/></svg> Khám phá ứng dụng</a><a class="text-link" href="#cach-hoat-dong"><span class="play-icon" aria-hidden="true">▶</span> FoodRescue hoạt động thế nào?</a></div>
+          <div class="hero-note"><svg class="icon"><use href="#i-leaf"/></svg><span>Tốt cho chiếc ví. Nhẹ cho hành tinh.</span></div>
+        </div>
+        <div class="hero-visual" aria-label="Hộp thực phẩm và giao diện ứng dụng FoodRescue">
+          <div class="visual-ring" aria-hidden="true"></div>
+          <div class="food-photo-wrap"><img class="hero-food" src="./assets/food-bag.jpg" alt="Túi thực phẩm với bánh mì, bánh sừng bò, rau xanh và cam" width="1448" height="1086" fetchpriority="high"></div>
+          <div class="round-sticker" aria-hidden="true"><svg class="icon"><use href="#i-spark"/></svg><span>MỘT HỘP NHỎ<br>MỘT THAY ĐỔI LỚN</span></div>
+          <div class="phone hero-phone"><div class="phone-speaker" aria-hidden="true"></div><img src="./assets/app-discover.png" alt="Màn hình khám phá của FoodRescue với hộp bánh giá 39.000 đồng — dữ liệu minh họa" width="1080" height="2340"></div>
+          <div class="floating-note"><span class="note-icon"><svg class="icon"><use href="#i-heart"/></svg></span><div>Món ngon được giữ lại.<small>Niềm vui được sẻ chia.</small></div></div>
+          <div class="visual-caption">SURPRISE BOX. HẠNH PHÚC KHÔNG BẤT NGỜ.</div>
+        </div>
+      </div>
+      <div class="hero-bottom container"><span>ĂN NGON HƠN. LÃNG PHÍ ÍT HƠN.</span><a href="#cau-chuyen" class="scroll-cue">Cuộn để khám phá <span aria-hidden="true">↓</span></a><span>ĐƯỢC TẠO NÊN TỪ NHỮNG ĐIỀU NHỎ.</span></div>
+    </section>
+
+    <div class="marquee" aria-label="Ăn ngon. Tiết kiệm. Giảm lãng phí."><div class="marquee-track" aria-hidden="true"><span>ĂN NGON</span><svg><use href="#i-spark"/></svg><span>TIẾT KIỆM</span><svg><use href="#i-spark"/></svg><span>GIẢM LÃNG PHÍ</span><svg><use href="#i-spark"/></svg><span>SỐNG XANH</span><svg><use href="#i-spark"/></svg><span>ĂN NGON</span><svg><use href="#i-spark"/></svg><span>TIẾT KIỆM</span><svg><use href="#i-spark"/></svg><span>GIẢM LÃNG PHÍ</span><svg><use href="#i-spark"/></svg><span>SỐNG XANH</span><svg><use href="#i-spark"/></svg></div></div>
+
+    <section class="story section-pad container" id="cau-chuyen" aria-labelledby="story-title">
+      <div class="section-intro reveal"><div><p class="eyebrow"><span class="tiny-line"></span> VÌ MÓN NGON XỨNG ĐÁNG</p><h2 id="story-title">Thêm một bữa ngon.<br><span class="muted-green">Bớt một phần lãng phí.</span></h2></div><p class="intro-description">Một chiếc bánh cuối ngày. Một phần ăn chưa có người nhận. FoodRescue kết nối những món còn tốt với người cần chúng — qua những hộp <strong>Surprise Box</strong> đầy bất ngờ.</p></div>
+      <div class="benefit-grid">
+        <article class="benefit reveal"><div class="benefit-icon"><svg class="icon"><use href="#i-wallet"/></svg></div><h3>Vui chiếc bụng.<br>Nhẹ chiếc ví.</h3><p>Khám phá thực phẩm còn tốt với giá ưu đãi. Một cách ăn ngon hợp túi tiền mỗi ngày.</p><span class="benefit-tag">TIẾT KIỆM THEO CÁCH CỦA BẠN</span></article>
+        <article class="benefit reveal"><div class="benefit-icon peach"><svg class="icon"><use href="#i-pin"/></svg></div><h3>Món ngon,<br>ngay quanh đây.</h3><p>Tìm một tiệm bánh, quán ăn hay cửa hàng gần bạn. Có thể nơi yêu thích tiếp theo chỉ cách vài bước.</p><span class="benefit-tag">KHÁM PHÁ NHỮNG ĐIỀU GẦN GŨI</span></article>
+        <article class="benefit reveal"><div class="benefit-icon lime"><svg class="icon"><use href="#i-leaf"/></svg></div><h3>Một lựa chọn nhỏ.<br>Một ý nghĩa lớn.</h3><p>Mỗi hộp được nhận là thêm thực phẩm được sử dụng. Cùng bắt đầu thói quen giảm lãng phí.</p><span class="benefit-tag">THAY ĐỔI TỪ BỮA ĂN HÔM NAY</span></article>
+      </div>
+    </section>
+
+    <section class="how-section" id="cach-hoat-dong" aria-labelledby="how-title"><div class="container how-grid">
+      <div class="how-visual reveal"><span class="handwritten">Mở app. Mở một bất ngờ.</span><div class="how-circle" aria-hidden="true"></div><div class="phone demo-phone"><div class="phone-speaker" aria-hidden="true"></div><img id="demo-screen" src="./assets/app-discover.png" alt="Bước 1: Khám phá các hộp thực phẩm gần bạn" width="1080" height="2340" loading="lazy"></div><div class="screen-label"><svg class="icon"><use href="#i-phone"/></svg> Giao diện FoodRescue <span>• Bản xem trước</span></div><span class="decor-star" aria-hidden="true">✳</span></div>
+      <div class="how-content"><p class="eyebrow reveal"><span class="tiny-line"></span> ĐƠN GIẢN NHƯ MỘT BỮA NGON</p><h2 id="how-title" class="reveal">Từ màn hình nhỏ.<br>Đến niềm vui thật.</h2><p class="section-description reveal">Hành trình giải cứu một hộp đồ ăn bắt đầu từ bạn.</p><div class="steps" role="tablist" aria-label="Các bước sử dụng ứng dụng" aria-orientation="vertical">
+        <button class="step active" role="tab" id="step-1" aria-controls="step-panel" aria-selected="true" data-step="0"><span class="step-number">01</span><span class="step-copy"><strong>Tìm món ngon quanh bạn</strong><span>Khám phá hộp thực phẩm theo khu vực, loại món và mức giá phù hợp.</span></span><svg class="icon"><use href="#i-pin"/></svg></button>
+        <button class="step" role="tab" id="step-2" aria-controls="step-panel" aria-selected="false" tabindex="-1" data-step="1"><span class="step-number">02</span><span class="step-copy"><strong>Chọn một hộp bất ngờ</strong><span>Xem thông tin hộp, giá và khung giờ nhận trước khi đặt trên ứng dụng.</span></span><svg class="icon"><use href="#i-bag"/></svg></button>
+        <button class="step" role="tab" id="step-3" aria-controls="step-panel" aria-selected="false" tabindex="-1" data-step="2"><span class="step-number">03</span><span class="step-copy"><strong>Ghé nhận. Và thưởng thức.</strong><span>Đến cửa hàng trong khung giờ đã chọn. Mang về một hộp ngon, để lại một điều tốt.</span></span><svg class="icon"><use href="#i-heart"/></svg></button>
+      </div><div id="step-panel" class="step-panel" role="tabpanel" aria-labelledby="step-1" tabindex="0">Khám phá hộp thực phẩm quanh bạn. Hình ảnh ứng dụng sử dụng dữ liệu minh họa.</div></div>
+    </div></section>
+
+    <section class="community section-pad container" id="cong-dong" aria-labelledby="community-title">
+      <div class="section-intro reveal"><div><p class="eyebrow"><span class="tiny-line"></span> CÙNG NHAU, TỪ NHỮNG ĐIỀU NHỎ</p><h2 id="community-title">Thế hệ mới.<br><span class="muted-green">Thói quen xanh.</span></h2></div><p class="intro-description">Giữa lịch học, công việc và những cuộc hẹn, một lựa chọn nhỏ vẫn có thể tạo nên điều ý nghĩa. Ăn ngon hơn, chi tiêu thông minh hơn, và quan tâm hơn đến thực phẩm quanh mình.</p></div>
+      <figure class="community-figure reveal"><div class="community-image-wrap"><img src="./assets/students-foodrescue.jpg" alt="Ảnh minh họa sinh viên cầm điện thoại, đã ghép giao diện FoodRescue lên ba màn hình" width="1536" height="1024" loading="lazy"><div class="photo-overlay"><span class="photo-label">FOODRESCUE / CÙNG SỐNG XANH</span><p>Điều tốt đẹp<br>bắt đầu từ <em>chúng mình.</em></p><span class="photo-sticker"><svg class="icon"><use href="#i-leaf"/></svg> GOOD FOOD.<br>GOOD MOOD.</span></div></div><figcaption>Ảnh minh họa đã ghép giao diện FoodRescue; không thể hiện sự xác nhận hay hợp tác của cá nhân, tổ chức trong ảnh.</figcaption></figure>
+    </section>
+
+    <section class="download-section" id="tai-ung-dung" aria-labelledby="download-title"><div class="container download-grid"><div class="download-copy reveal"><p class="eyebrow"><span class="tiny-line"></span> HẸN BẠN Ở BỮA NGON TIẾP THEO</p><h2 id="download-title">Một lần chạm.<br><span>Cả hộp niềm vui.</span></h2><p>Mang FoodRescue theo bạn.<br>Để mỗi bữa ăn đều có thêm một ý nghĩa.</p><div class="download-status"><svg class="icon"><use href="#i-android"/></svg><span id="release-status">Ứng dụng Android đang được hoàn thiện</span></div><div class="download-actions"><button type="button" class="button button-lime" id="download-button" data-open-dialog="download-dialog"><svg class="icon"><use href="#i-android"/></svg><span id="download-label">APK sắp ra mắt</span></button><button class="button button-outline" data-open-dialog="install-dialog" type="button">Hướng dẫn cài đặt</button></div><p class="release-meta" id="release-meta">Đường dẫn tải sẽ có tại đây khi phiên bản chính thức sẵn sàng.</p><p class="platform-note" id="platform-note">Dành cho Android. Phiên bản iOS hiện chưa có.</p></div><div class="download-art reveal" aria-hidden="true"><div class="download-icon"><svg><use href="#i-leaf"/></svg></div><span class="download-wordmark">foodrescue.</span><div class="orbit-chip chip-one"><svg class="icon"><use href="#i-bag"/></svg> Đầy bất ngờ</div><div class="orbit-chip chip-two"><svg class="icon"><use href="#i-heart"/></svg> Đầy ý nghĩa</div><div class="download-orbit"></div><div class="download-orbit second"></div><span class="download-spark">✳</span></div></div></section>
+
+    <section class="faq section-pad container" id="cau-hoi" aria-labelledby="faq-title"><div class="faq-heading reveal"><p class="eyebrow"><span class="tiny-line"></span> BẠN CÓ THỂ ĐANG TÒ MÒ</p><h2 id="faq-title">Một chút giải đáp.<br>Trước khi bắt đầu.</h2><p>Những điều cần biết về FoodRescue<br>và hộp thực phẩm bất ngờ.</p></div><div class="faq-list reveal">
+      <details><summary>FoodRescue là gì?<span class="faq-plus" aria-hidden="true"></span></summary><p>FoodRescue là dự án ứng dụng kết nối người dùng với cửa hàng có thực phẩm còn tốt chưa được bán hết. Thực phẩm được giới thiệu dưới dạng Surprise Box để người dùng khám phá, đặt trước và nhận tại cửa hàng. Ứng dụng hiện đang được hoàn thiện.</p></details>
+      <details><summary>Trong Surprise Box có những gì?<span class="faq-plus" aria-hidden="true"></span></summary><p>Nội dung hộp phụ thuộc vào thực phẩm còn lại của từng cửa hàng trong ngày. Bạn có thể xem nhóm thực phẩm, mô tả, giá và khung giờ nhận trên ứng dụng; các món cụ thể có thể thay đổi. Hãy kiểm tra thông tin thành phần và trao đổi với cửa hàng nếu bạn có dị ứng.</p></details>
+      <details><summary>Tôi sẽ nhận hộp bằng cách nào?<span class="faq-plus" aria-hidden="true"></span></summary><p>Theo mô hình của FoodRescue, bạn đặt hộp trên ứng dụng rồi đến đúng cửa hàng trong khung giờ nhận đã chọn. Kiểm tra địa chỉ và hướng dẫn nhận trong thông tin đơn trước khi đi.</p></details>
+      <details><summary>Khi nào tôi có thể tải ứng dụng?<span class="faq-plus" aria-hidden="true"></span></summary><p>File APK sẽ được đăng tại mục “Tải ứng dụng” khi bản phát hành sẵn sàng. Hiện website giới thiệu giao diện và cách hoạt động dự kiến; chưa cung cấp APK chính thức.</p></details>
+      <details><summary>iPhone có cài được file APK không?<span class="faq-plus" aria-hidden="true"></span></summary><p>APK là định dạng cài đặt dành cho Android và không cài được trên iPhone. FoodRescue hiện hướng tới bản Android; thông tin nền tảng khác sẽ được cập nhật khi có.</p></details>
+    </div></section>
+  </main>
+
+  <footer class="site-footer"><div class="container"><div class="footer-top"><div><a class="brand" href="#" aria-label="FoodRescue — Về đầu trang"><span class="brand-mark"><svg><use href="#i-leaf"/></svg></span><span>food<span class="brand-light">rescue</span><span class="brand-period">.</span></span></a><p>Ăn ngon, tiết kiệm.<br>Cùng giảm lãng phí.</p></div><div class="footer-links"><a href="#cau-chuyen">Câu chuyện</a><a href="#cach-hoat-dong">Cách hoạt động</a><a href="#tai-ung-dung">Ứng dụng Android</a><a href="#cau-hoi">Câu hỏi thường gặp</a></div><a href="#main" class="back-top" aria-label="Về đầu trang">↑</a></div><div class="footer-bottom"><span>© <span id="year">2026</span> FoodRescue. Một dự án vì thực phẩm.</span><button data-open-dialog="privacy-dialog" type="button">Quyền riêng tư trên website</button><span>Được tạo nên bằng sự quan tâm <svg class="icon"><use href="#i-heart"/></svg></span></div></div></footer>
+
+  <dialog id="download-dialog" aria-labelledby="download-dialog-title"><button class="dialog-close" aria-label="Đóng" data-close-dialog>×</button><div class="dialog-icon"><svg class="icon"><use href="#i-bag"/></svg></div><p class="eyebrow">MỘT ĐIỀU TỐT ĐANG ĐƯỢC CHUẨN BỊ</p><h2 id="download-dialog-title">Hẹn bạn sớm nhé!</h2><p>FoodRescue đang hoàn thiện phiên bản Android. Khi APK sẵn sàng, bạn sẽ tải trực tiếp tại chính trang này.</p><p>Hiện chưa có file tải chính thức. Bạn có thể khám phá giao diện và cách hoạt động trước.</p><button class="button button-green" data-close-dialog>Đã hiểu</button></dialog>
+  <dialog id="install-dialog" aria-labelledby="install-title"><button class="dialog-close" aria-label="Đóng" data-close-dialog>×</button><p class="eyebrow">DÀNH CHO ĐIỆN THOẠI ANDROID</p><h2 id="install-title">Cài FoodRescue<br>trong vài bước.</h2><ol class="install-steps"><li><strong>Tải bản APK chính thức</strong><span>Khi bản phát hành có tại đây, dùng điện thoại Android và chọn “Tải APK cho Android”.</span></li><li><strong>Mở file vừa tải</strong><span>Mở APK trong mục Tải xuống. Nếu Android yêu cầu, chỉ cho phép ứng dụng đang mở file cài đặt từ nguồn này.</span></li><li><strong>Cài đặt và mở ứng dụng</strong><span>Làm theo hướng dẫn của Android. Có thể tắt lại quyền cài ứng dụng từ nguồn này sau khi hoàn tất.</span></li></ol><p class="dialog-note">Chưa có APK chính thức. Tên tùy chọn cài đặt có thể khác nhau theo thiết bị. Không bỏ qua cảnh báo bảo mật của hệ thống.</p><button class="button button-green" data-close-dialog>Đã hiểu</button></dialog>
+  <dialog id="privacy-dialog" aria-labelledby="privacy-title"><button class="dialog-close" aria-label="Đóng" data-close-dialog>×</button><p class="eyebrow">RÕ RÀNG VÀ ĐƠN GIẢN</p><h2 id="privacy-title">Quyền riêng tư<br>trên website.</h2><p>Trang giới thiệu này không yêu cầu tạo tài khoản, không có biểu mẫu thu thập thông tin cá nhân và không cài công cụ quảng cáo hoặc phân tích hành vi.</p><p>Website tải phông chữ từ Google Fonts. Đơn vị cung cấp phông chữ và dịch vụ lưu trữ website có thể tiếp nhận thông tin kỹ thuật như địa chỉ IP khi xử lý yêu cầu truy cập.</p><p>Chính sách dành cho ứng dụng FoodRescue sẽ được cung cấp cùng bản phát hành. Ảnh giao diện trên trang sử dụng dữ liệu minh họa.</p><button class="button button-green" data-close-dialog>Đóng</button></dialog>
+  <div class="scroll-progress" id="scroll-progress" aria-hidden="true"></div>
+</body>
+</html>
