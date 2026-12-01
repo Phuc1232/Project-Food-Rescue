@@ -82,6 +82,7 @@ pickup:
     keys: ${PICKUP_CODE_KEYS:}
     backfill-enabled: false
 payos:
+  code-registry-dir: ${PAYOS_CODE_REGISTRY_DIR:${user.home}/.foodrescue/payment-codes}
   client-id: ${PAYOS_CLIENT_ID:}
   api-key: ${PAYOS_API_KEY:}
   checksum-key: ${PAYOS_CHECKSUM_KEY:}

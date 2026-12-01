@@ -34,6 +34,29 @@ class SaleBatchTests : StoreTestFixtures() {
         val custom = json(create(c, mapOf("sellingPrice" to 40000, "minimumValue" to 80000))); assertEquals(40000, custom["sellingPrice"].asInt())
     }
 
+    @Test fun `plan and start survive reload and scheduled stock opens only at its start`() {
+        val c = setup()
+        val start = tomorrowAt(8)
+        val batch = json(create(c, mapOf("plannedQuantity" to 10, "salesStart" to start)))
+        val id = batch["id"].asString()
+        val ownerPath = "${base(c.store)}/$id"
+        val saved = json(call(ownerPath, token = c.owner))
+        assertEquals(10, saved["plannedQuantity"].asInt())
+        assertEquals(Instant.parse(start), Instant.parse(saved["salesStart"].asString()))
+        assertEquals("NO_ELIGIBLE_BOX", json(action(c, id, "PUBLISH"))["code"].asString())
+        box(c.store, UUID.fromString(id))
+        assertEquals(200, action(c, id, "PUBLISH").statusCode())
+        val customer = user("scheduled@example.test")
+        val offerPath = "/api/v1/surprise-boxes/$id"
+        assertFalse(json(call(offerPath, token = customer))["orderable"].asBoolean())
+        assertFalse(call("/api/v1/surprise-boxes", token = customer).body().contains(id))
+        jdbc.update("update sale_batch set sales_start=now()-interval '1 second' where id=?", UUID.fromString(id))
+        assertTrue(json(call(offerPath, token = customer))["orderable"].asBoolean())
+        assertTrue(call("/api/v1/surprise-boxes", token = customer).body().contains(id))
+        assertField(create(c, mapOf("salesStart" to tomorrowAt(9))), "salesStart")
+        assertField(create(c, mapOf("plannedQuantity" to 0)), "plannedQuantity")
+    }
+
     @Test fun `AC-02 invalid batches`() {
         val c = setup()
         val inactive = json(call("/api/v1/stores/${c.store}/box-templates", "POST", mapOf("name" to "Cũ", "categoryCode" to "BAKERY", "description" to "x",

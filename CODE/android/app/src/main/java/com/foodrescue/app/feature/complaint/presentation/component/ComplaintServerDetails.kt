@@ -27,7 +27,7 @@ internal fun ComplaintServerDetails(facts: ComplaintServerFacts) {
     if (facts.approvedRefundAmount > 0) FoodRescueCard {
         Text("Hoàn tiền theo kết quả xử lý", style = MaterialTheme.typography.titleMedium)
         Text("Số tiền được chấp thuận: ${money(facts.approvedRefundAmount)}")
-        Text(if (facts.refundedAmount >= facts.approvedRefundAmount) "Đã hoàn tiền: ${money(facts.refundedAmount)}"
+        Text(if (facts.refundedAmount >= facts.approvedRefundAmount) "Admin đã ghi nhận chuyển khoản: ${money(facts.refundedAmount)}"
             else "Đã hoàn: ${money(facts.refundedAmount)} · đang chờ xử lý phần còn lại")
     }
 }

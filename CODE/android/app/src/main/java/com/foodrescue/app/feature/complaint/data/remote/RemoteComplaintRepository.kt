@@ -12,12 +12,16 @@ import retrofit2.http.*
 import java.util.UUID
 
 internal interface ComplaintApi {
+    @POST("api/v1/complaints/{id}/refunds/{refundId}/recipient")
+    suspend fun submitRecipient(@Path("id") id: String, @Path("refundId") refundId: String, @Body body: SubmitRecipientDto):
+        com.foodrescue.app.feature.account.data.remote.RefundRequestDto
     @GET("api/v1/complaints") suspend fun list(@Query("size") size: Int = 50, @Query("page") page: Int = 0): PageDto<CustomerComplaintSummaryDto>
     @GET("api/v1/complaints/{id}") suspend fun get(@Path("id") id: String): ComplaintDetailDto
     @POST("api/v1/complaints") suspend fun submit(@Header(IDEMPOTENCY_HEADER) key: String, @Body body: ComplaintSubmitDto): ComplaintDetailDto
     @POST("api/v1/complaints/{id}/supplement") suspend fun supplement(@Path("id") id: String, @Body body: ComplaintSupplementDto): ComplaintDetailDto
 }
 @Serializable internal data class CustomerComplaintSummaryDto(val id: String, val orderId: String, val status: String, val createdAt: String)
+@Serializable internal class SubmitRecipientDto(val bank: String, val holder: String, val number: String, val expectedVersion: Long)
 @Serializable internal data class ComplaintSubmitDto(val orderId: String, val type: String, val description: String, val attachmentIds: List<String> = emptyList())
 @Serializable internal data class ComplaintSupplementDto(val description: String, val attachmentIds: List<String> = emptyList())
 
@@ -74,6 +78,13 @@ internal class RemoteComplaintRepository(private val api: ComplaintApi, private 
         uploads[it.id] ?: uploader.upload(it.previewUri, it.name).id.also { file -> uploads[it.id] = file }
     }
 
+    override suspend fun submitRecipient(complaintId: String, requestId: String, version: Long, account: RefundAccountInput) =
+        writing.withLock {
+            apiCall { api.submitRecipient(complaintId, requestId, SubmitRecipientDto(account.bank, account.holder, account.number, version)) }
+            val updated = apiCall { api.get(complaintId) }
+            remember(map(updated, loadOrder(updated.orderId)))
+        }
+
     private fun remember(item: CustomerComplaint): CustomerComplaint {
         server = (server.filterNot { it.id == item.id } + item).sortedByDescending { it.createdAtMillis }
         return item
@@ -99,6 +110,11 @@ internal class RemoteComplaintRepository(private val api: ComplaintApi, private 
             maxOf(created, parseInstantMillisOrNull(c.resolvedAt) ?: 0, parseInstantMillisOrNull(c.closedAt) ?: 0),
             c.decision ?: c.requestedInfoNote,
             server = ComplaintServerFacts(c.status, c.outcome, c.approvedRefundAmount ?: 0,
-                c.refundRequests.sumOf { it.refundedAmount }, c.attachmentFileIds))
+                c.refundRequests.sumOf { it.refundedAmount }, c.attachmentFileIds, c.responsibility,
+                c.refundRequests.mapNotNull { r ->
+                    val destination = if (r.status == "FULFILLED") "RECORDED" else r.recipientStatus ?: return@mapNotNull null
+                    ComplaintRefundDestination(r.id, r.approvedAmount ?: r.requestedAmount, destination,
+                        r.paymentReference, r.recipientLastFour, r.recipientNote, r.version)
+                }))
     }
 }

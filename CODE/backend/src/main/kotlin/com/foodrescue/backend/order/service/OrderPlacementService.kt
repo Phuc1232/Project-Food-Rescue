@@ -83,13 +83,14 @@ class OrderPlacementService(private val outbox: NotificationOutboxService,
         }
         val now = clock.instant()
         val p = MapSqlParameterSource("id", r.batchId).addValue("now", Timestamp.from(now)).addValue("n", r.quantity)
-        val row = jdbc.query("""SELECT s.status AS store_status, s.owner_id, b.status AS batch_status, b.order_deadline FROM sale_batch b
+        val row = jdbc.query("""SELECT s.status AS store_status, s.owner_id, b.status AS batch_status, b.order_deadline, (b.sales_start IS NULL OR b.sales_start <= :now) AS started FROM sale_batch b
             JOIN store s ON s.id = b.store_id WHERE b.id = :id FOR SHARE OF s, b""", p) { rs, _ ->
-            arrayOf(rs.getString(1), rs.getObject(2, UUID::class.java), rs.getString(3), rs.getTimestamp(4).toInstant()) }.firstOrNull()
+            arrayOf(rs.getString(1), rs.getObject(2, UUID::class.java), rs.getString(3), rs.getTimestamp(4).toInstant(), rs.getBoolean("started")) }.firstOrNull()
             ?: throw ApiException(404, "NOT_FOUND", "Resource not found")
         if (row[1] == customerId) throw ApiException(409, "OWN_STORE", "You cannot order from your own store")
         if (row[0] != "ACTIVE") throw ApiException(409, "STORE_NOT_ACTIVE", "Store is not active")
         if (row[2] != "OPEN") throw unavailable("PAUSED", 0)
+        if (row[4] != true) throw unavailable("NOT_STARTED", 0)
         if (!(row[3] as java.time.Instant).isAfter(now)) throw unavailable("DEADLINE_PASSED", 0)
         val policy = policies.at(now)
         if (policy.policyVersion != r.acceptedPolicyVersion)
@@ -137,6 +138,7 @@ class OrderPlacementService(private val outbox: NotificationOutboxService,
         listOf(FieldViolation("quantity", available.toString())))
 
     private fun unavailable(reason: String, available: Long) = when (reason) {
+        "NOT_STARTED" -> ApiException(409, "SALE_NOT_STARTED", "Sale has not started")
         "DEADLINE_PASSED" -> ApiException(409, "ORDER_DEADLINE_PASSED", "Order deadline has passed")
         "SOLD_OUT" -> notEnough(available)
         else -> ApiException(409, "BATCH_NOT_OPEN", "Sale batch is not open")

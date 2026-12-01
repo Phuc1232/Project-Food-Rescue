@@ -2,6 +2,8 @@
 package com.foodrescue.backend.surprisebox.dto
 
 import jakarta.validation.constraints.NotNull
+import jakarta.validation.constraints.Min
+import jakarta.validation.constraints.Max
 import java.math.BigDecimal
 import java.time.Instant
 import java.util.UUID
@@ -13,5 +15,7 @@ data class SaleBatchCreateRequest(
     val minimumValue: BigDecimal? = null,
     @field:NotNull val orderDeadline: Instant?,
     @field:NotNull val pickupStartsAt: Instant?,
-    @field:NotNull val pickupEndsAt: Instant?
+    @field:NotNull val pickupEndsAt: Instant?,
+    @field:Min(1) @field:Max(9999) val plannedQuantity: Int? = null,
+    val salesStart: Instant? = null
 )

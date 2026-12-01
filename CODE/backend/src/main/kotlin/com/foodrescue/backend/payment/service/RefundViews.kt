@@ -24,6 +24,6 @@ class RefundViews(private val refunds: RefundRepository, private val jdbc: JdbcT
             r.approvedAmount?.setScale(0), refunded, p?.id, p?.providerTransactionId, p?.receivedAmount?.setScale(0),
             p?.let { (it.receivedAmount - refunds.refundedForPayment(it.id!!)).setScale(0) },
             if (forAdmin) r.order.customer.displayName else null, if (forAdmin) r.order.customer.loginIdentifier else null,
-            r.createdAt, r.approvedAt, attempts)
+            r.createdAt, r.approvedAt, attempts, r.destinationStatus(), r.recipientLastFour, r.recipientNote, r.version)
     }
 }

@@ -8,6 +8,27 @@ class OwnerBoxRulesTest {
     private val batch = SaleBatch("sale", template, 10, 1000, 3000, 4000, 5000, BatchControl.PUBLISHED)
     private val catalog = OwnerBoxCatalog(listOf(template), listOf(batch))
 
+    @Test fun `remote batch preserves planned quantity and uses available stock for publish`() {
+        val row = com.foodrescue.app.feature.staff.data.remote.SaleBatchDto("sale", "bread", "Hộp bánh",
+            sellingPrice = 2000, minimumValue = 61000, orderDeadline = "2026-12-01T03:10:00Z",
+            pickupStartsAt = "2026-12-01T03:20:00Z", pickupEndsAt = "2026-12-01T03:30:00Z", status = "DRAFT")
+        with(com.foodrescue.app.feature.staff.data.remote.StoreOpsMapping) {
+            val counts = com.foodrescue.app.feature.staff.data.remote.BoxCountsDto(packed = 1, blocked = 1)
+            val legacy = row.toSaleBatch(counts, forPacking = false)
+            assertEquals("", legacy.toDraft().quantity)
+            assertEquals("Chưa thiết lập", com.foodrescue.app.feature.surprisebox.presentation.component.boxDateTime(legacy.salesStart))
+            val scheduled = row.copy(plannedQuantity = 10, salesStart = "2026-12-01T03:00:00Z")
+            val empty = scheduled.toSaleBatch(counts, forPacking = false)
+            assertEquals(10, empty.quantity)
+            assertEquals(0, empty.remaining)
+            assertFalse(BatchAction.PUBLISH in empty.actionsAt(empty.salesStart))
+            val ready = scheduled.toSaleBatch(counts.copy(packed = 2, eligible = 1, available = 1), forPacking = false)
+            assertEquals(1, ready.remaining)
+            assertTrue(BatchAction.PUBLISH in ready.actionsAt(ready.salesStart))
+            assertFalse(BatchAction.PUBLISH in ready.actionsAt(ready.salesEnd))
+        }
+    }
+
     @Test fun `valid template saves normalized values and keeps identity`() {
         val result = catalog.saveTemplate(template.toDraft().copy(name = "  Hộp bánh ngon  ", price = "55000"), "unused")
         assertEquals("bread", result.templates.single().id)

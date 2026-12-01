@@ -19,7 +19,7 @@ internal fun SaleBatchEditorScreen(state: OwnerBoxesUiState, onBack: () -> Unit,
     val old = state.editedBatch
     val template = state.batchTemplate
     val lockTemplate = old != null && (old.control != BatchControl.DRAFT || old.committed > 0)
-    val lockTimes = old != null && (old.committed > 0 || old.packed > 0)
+    val lockTimes = old != null && (old.committed > 0 || (old.availableBoxes == null && old.packed > 0))
     FoodRescuePage(if (draft.id == null) "Tạo đợt bán" else "Chỉnh sửa đợt bán", onBack, modifier, footer = {
         FoodRescueButton(if (state.busy) "Đang lưu…" else "Lưu đợt bán", onSave, Modifier.fillMaxWidth(), enabled = !state.busy)
     }) {
@@ -27,18 +27,18 @@ internal fun SaleBatchEditorScreen(state: OwnerBoxesUiState, onBack: () -> Unit,
         StoreErrorMessage(state.error)
         BoxChoice("Mẫu hộp", draft.templateId, (state.catalog.templates.filter { it.active }.map { it.id } + listOfNotNull(template?.id)).distinct(),
             { id -> (template?.takeIf { it.id == id } ?: state.catalog.templates.firstOrNull { it.id == id })?.name ?: "Chọn mẫu hộp" },
-            { onEdit(draft.copy(templateId = it)) }, enabled = !state.busy && !lockTemplate)
+            { onEdit(draft.copy(templateId = it)) }, enabled = !state.busy && !lockTemplate && old?.availableBoxes == null)
         if (template != null) FoodRescueCard {
-            StoreValue("Giá bán / hộp", money(template.price))
-            StoreValue("Giá trị tối thiểu", money(template.minimumValue))
+            StoreValue("Giá khách trả / hộp", money(template.price))
+            StoreValue("Giá trị món tối thiểu / hộp", money(template.minimumValue))
         }
-        FoodRescueTextField("Số lượng hộp", draft.quantity, { onEdit(draft.copy(quantity = it)) }, enabled = !state.busy,
+        FoodRescueTextField("Số hộp dự kiến", draft.quantity, { onEdit(draft.copy(quantity = it)) }, enabled = !state.busy,
             placeholder = "10", error = BoxField.QUANTITY.message.takeIf { BoxField.QUANTITY in state.fields },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
         if (old != null && old.committed > 0) Text("${old.held} hộp đang giữ · ${old.sold} hộp đã bán. Giá và lịch nhận đã được chốt cho khách.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         HorizontalDivider()
-        if (old != null && old.packed > 0) Text("${old.packed} hộp đã đóng gói, ${old.prepared} hộp còn tính vào tiến độ. Giữ nguyên lịch nhận và số lượng đủ cho các hộp hợp lệ cùng đơn đã giữ hoặc bán.",
+        if (old != null && old.packed > 0) Text("${old.packed} hộp đã đóng gói, ${old.prepared} hộp còn tính vào tiến độ. Giá trị và hạn dùng của từng hộp được kiểm tra theo lịch nhận.",
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Text("Thời gian mở bán", style = MaterialTheme.typography.titleLarge)
         BoxDateTimeField("Mở bán lúc", draft.salesStart, { onEdit(draft.copy(salesStart = it)) }, enabled = !state.busy && !lockTemplate)

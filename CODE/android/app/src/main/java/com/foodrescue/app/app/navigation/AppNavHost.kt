@@ -13,8 +13,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -35,9 +33,8 @@ import com.foodrescue.app.feature.menu.presentation.MenuRoute
 import com.foodrescue.app.feature.menu.presentation.MenuViewModel
 import com.foodrescue.app.di.RepositoryModule
 import com.foodrescue.app.di.NetworkModule
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.launch
 import com.foodrescue.app.feature.auth.presentation.AuthRoute
+import com.foodrescue.app.feature.auth.presentation.AuthPage
 import com.foodrescue.app.feature.auth.presentation.AuthViewModel
 import com.foodrescue.app.feature.discovery.presentation.DiscoveryViewModel
 import com.foodrescue.app.feature.order.presentation.BookingViewModel
@@ -65,23 +62,28 @@ fun AppNavHost(modifier: Modifier = Modifier) {
     val auth: AuthViewModel = viewModel(factory = RepositoryModule.authViewModelFactory)
     val profile = session.profile
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val authRepository = remember { if (NetworkModule.useRemoteApi) RepositoryModule.authRepository() else null }
     var accountRequest by rememberSaveable { mutableStateOf<List<String>?>(null) }
     val accounts = remember(context) { RepositoryModule.accountSessionRepository(context) }
+    val clearAccount: () -> Unit = {
+        accountRequest = null
+        auth.reset()
+        RepositoryModule.remoteSession = null
+    }
     val signOut: () -> Unit = {
-        accountRequest = null; auth.reset()
-        if (authRepository != null && session.remote != null) scope.launch { runCatching { authRepository.logout() } }
-        session.signOut()
+        clearAccount()
+        auth.navigate(AuthPage.LOGIN)
+        if (authRepository != null) session.logout(authRepository) else session.signOut()
     }
     if (authRepository != null) {
         when {
+            session.signingOut -> SessionProgress("Đang đăng xuất…", modifier)
             profile != null && session.remote != null -> {
                 RepositoryModule.remoteSession = session.remote
-                RemoteSessionWatcher(authRepository, session) { signOut() }
+                RemoteSessionWatcher(authRepository, session) { clearAccount(); session.signOut() }
                 SignedInRoutes(profile, session, auth, signOut, authRepository, modifier)
             }
-            profile != null -> RestoreRemoteSession(authRepository, session, signOut, modifier)
+            session.needsRemoteRestore -> RestoreRemoteSession(authRepository, session, signOut, modifier)
             else -> AuthRoute(modifier = modifier, viewModel = auth, onSignedIn = session::signInRemote)
         }
         return
@@ -213,6 +215,8 @@ private fun SignedInRoutes(profile: CustomerProfile, session: SessionViewModel, 
         DisposableEffect(store, menu, boxes, orders, employees, revenue) {
             onDispose { store.clearTransient(); menu.clearTransient(); boxes.clearTransient(); orders.clear(); employees.clear(); revenue.clear() }
         }
+        var packingBatch by rememberSaveable(account) { mutableStateOf<String?>(null) }
+        var inspectRejected by rememberSaveable(account) { mutableStateOf(false) }
         OwnerRoute(account, store, onChangePassword = onChangePassword,
             operationsContent = { back ->
                 val ops: StaffPackingViewModel = viewModel(key = "owner.ops:$account", factory = remember(account) { RepositoryModule.staffPackingViewModelFactory(account, ownerOperations = true) })
@@ -228,7 +232,20 @@ private fun SignedInRoutes(profile: CustomerProfile, session: SessionViewModel, 
             onCustomer = { store.clearTransient(); menu.clearTransient(); boxes.clearTransient(); orders.clear(); employees.clear(); revenue.clear(); session.switchToCustomer() },
             onLogout = { store.clearTransient(); menu.clearTransient(); boxes.clearTransient(); orders.clear(); employees.clear(); revenue.clear(); signOut() }, modifier = modifier,
             menuContent = { name, back -> MenuRoute(name, menu, back) },
-            boxesContent = { name, back, onMenu -> OwnerBoxesRoute(name, boxes, back, onMenu) },
+            boxesContent = { name, back, onMenu ->
+                val target = packingBatch
+                if (target == null) OwnerBoxesRoute(name, boxes, back, onMenu,
+                    onPack = { inspectRejected = false; packingBatch = it },
+                    onRejected = { inspectRejected = true; packingBatch = it })
+                else {
+                    val packing: StaffPackingViewModel = viewModel(key = "batch.packing:$account:$target",
+                        factory = remember(account) { RepositoryModule.staffPackingViewModelFactory(account, ownerOperations = true) })
+                    com.foodrescue.app.feature.staff.presentation.OwnerBatchPackingRoute(target, packing, inspectRejected) {
+                        packingBatch = null
+                        boxes.load()
+                    }
+                }
+            },
             boxesFullscreen = boxes.state.page != OwnerBoxPage.LIST,
             ordersContent = { name -> OwnerOrdersRoute(name, orders) },
             ordersFullscreen = orders.state.page != OwnerOrderPage.LIST,
@@ -276,7 +293,9 @@ private fun SignedInRoutes(profile: CustomerProfile, session: SessionViewModel, 
             { applications.clear(); complaints.clear(); refunds.clear(); supervision.clear(); users.clear(); finance.clear(); policy.clear()
                 cancellations?.clear(); storeChanges?.clear(); signOut() },
             modifier, refunds, supervision, users, finance, policy, notifications, cancellations, storeChanges, onChangePassword,
-            statistics, payments)
+            statistics, payments, sessionsContent = authRepository?.let { repository ->
+                { com.foodrescue.app.feature.auth.presentation.DeviceSessionsCard(repository) }
+            })
     } else if (destination == Destinations.STAFF) {
         val account = profile.email.trim().lowercase(Locale.ROOT)
         val factory = remember(account) { RepositoryModule.staffPackingViewModelFactory(account) }

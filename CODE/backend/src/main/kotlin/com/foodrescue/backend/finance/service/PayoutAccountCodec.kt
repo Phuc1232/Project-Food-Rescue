@@ -17,6 +17,9 @@ class PayoutAccountCodec(properties: PayoutAccountProperties) {
         encrypt("$storeId:$accountVersion", accountNumber)
 
     fun encryptRefundSender(paymentId: UUID, json: String) = encrypt("refund-sender:$paymentId", json)
+    fun encryptRefundRecipient(requestId: UUID, json: String) = encrypt("refund-recipient:$requestId", json)
+    fun decryptRefundRecipient(requestId: UUID, keyId: String, ciphertext: String) =
+        decrypt("refund-recipient:$requestId", keyId, ciphertext)
     fun decryptRefundSender(paymentId: UUID, keyId: String, encrypted: String) =
         decrypt("refund-sender:$paymentId", keyId, encrypted)
 

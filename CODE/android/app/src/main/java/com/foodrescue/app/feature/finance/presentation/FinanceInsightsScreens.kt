@@ -162,7 +162,27 @@ internal fun AdminPaymentsScreen(vm: AdminPaymentsViewModel, modifier: Modifier 
         } }
         if (state.loading) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
         state.error?.let { item { StoreErrorMessage(it) } }
-        if (state.loaded && !state.loading && state.payments.isEmpty()) item {
+        if (state.bucket in setOf(PaymentBucket.ALL, PaymentBucket.NEEDS_ACTION)) items(state.linkReviews, key = { "link:${it.id}" }) { review ->
+            var editing by remember(review.id) { mutableStateOf(false) }
+            var basis by remember(review.id) { mutableStateOf("") }
+            FoodRescueCard {
+                Text("Cần kiểm tra mã payOS · ${review.providerOrderCode}", style = MaterialTheme.typography.titleMedium)
+                StoreValue("Đơn hàng", review.orderCode)
+                StoreValue("Số tiền cần thu", money(review.expectedAmount))
+                StoreValue("payOS báo đã nhận", review.observedPaid?.let { money(it) } ?: "Chưa xác định")
+                Text(if (review.observedPaid != null && review.observedPaid != review.expectedAmount)
+                    "Mã đã tồn tại, số tiền không khớp." else "Chưa xác định được liên kết thuộc đơn này.")
+                TextButton({ editing = true }, enabled = !state.busy) { Text("Ghi kết quả đối chiếu") }
+            }
+            if (editing) AlertDialog(onDismissRequest = { editing = false }, title = { Text("Xác nhận mã thuộc đơn khác?") },
+                text = { Column {
+                    Text("Chỉ xác nhận sau khi đã tra giao dịch gốc. Khách có thể tạo QR mới nếu đơn còn hạn giữ hộp.")
+                    OutlinedTextField(basis, { basis = it.take(1000) }, label = { Text("Căn cứ đối chiếu") })
+                } }, confirmButton = { TextButton({ editing = false; vm.resolveForeignLink(review.id, basis) },
+                    enabled = !state.busy && basis.trim().length >= 10) { Text("Xác nhận thuộc đơn khác") } },
+                dismissButton = { TextButton({ editing = false }) { Text("Để sau") } })
+        }
+        if (state.loaded && !state.loading && state.payments.isEmpty() && state.linkReviews.isEmpty()) item {
             Text(if (state.bucket == PaymentBucket.NEEDS_ACTION) "Không có giao dịch cần xử lý." else "Không có giao dịch.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

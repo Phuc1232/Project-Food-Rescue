@@ -11,10 +11,13 @@ import com.foodrescue.app.feature.complaint.presentation.component.ComplaintEvid
 import com.foodrescue.app.feature.complaint.presentation.component.ComplaintReviewTimeline
 import com.foodrescue.app.feature.complaint.presentation.component.ComplaintRefundSummary
 import com.foodrescue.app.feature.complaint.presentation.component.ComplaintServerDetails
+import com.foodrescue.app.feature.store.domain.PayoutBank
 
 @Composable
 internal fun ComplaintDetailScreen(complaint: CustomerComplaint?, onBack: () -> Unit,
-    onOrder: (String) -> Unit, modifier: Modifier = Modifier, onSupplement: (() -> Unit)? = null) {
+    onOrder: (String) -> Unit, modifier: Modifier = Modifier, onSupplement: (() -> Unit)? = null,
+    submitRecipient: (suspend (String, String, Long, RefundAccountInput) -> Unit)? = null, refresh: () -> Unit = {},
+    banks: List<PayoutBank> = emptyList()) {
     FoodRescuePage("Chi tiết khiếu nại", onBack, modifier, footer = {
         if (complaint != null) FoodRescueButton("Xem đơn hàng", { onOrder(complaint.order.id) }, Modifier.fillMaxWidth())
     }) {
@@ -37,6 +40,11 @@ internal fun ComplaintDetailScreen(complaint: CustomerComplaint?, onBack: () -> 
                 Text(complaint.order.reference, style = MaterialTheme.typography.bodyMedium)
                 Text(complaint.order.boxName, style = MaterialTheme.typography.bodyMedium)
                 Text("${complaint.order.quantity} hộp · ${money(complaint.order.amount)}", style = MaterialTheme.typography.bodyMedium)
+            }
+            complaint.server?.destinations?.forEach { destination ->
+                androidx.compose.runtime.key(destination.id, destination.version) {
+                    ComplaintRefundAccountCard(complaint, destination, banks, submitRecipient, refresh)
+                }
             }
             FoodRescueCard {
                 Text("Nội dung đã gửi", style = MaterialTheme.typography.titleMedium)

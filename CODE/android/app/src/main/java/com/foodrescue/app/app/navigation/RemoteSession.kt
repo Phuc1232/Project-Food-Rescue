@@ -28,7 +28,7 @@ internal fun RestoreRemoteSession(repository: AuthRepository, session: SessionVi
         error = null
         try {
             val restored = repository.currentSession()
-            if (restored != null) session.signInRemote(restored) else onSignedOut()
+            if (restored != null) session.signInRemote(restored) else session.signOut()
         } catch (cancelled: CancellationException) { throw cancelled
         } catch (failure: Exception) { error = failure.apiErrorOrNull()?.userMessage() ?: "Chưa khôi phục được phiên đăng nhập." }
     }
@@ -37,7 +37,17 @@ internal fun RestoreRemoteSession(repository: AuthRepository, session: SessionVi
         val message = error
         if (message == null) { CircularProgressIndicator(); Text("Đang khôi phục phiên đăng nhập…") }
         else { Text(message); FoodRescueButton("Thử lại", { attempt++ }) }
-        TextButton(onSignedOut) { Text("Đăng xuất") }
+        if (message != null) TextButton(onSignedOut) { Text("Đăng xuất") }
+    }
+}
+
+@Composable
+internal fun SessionProgress(message: String, modifier: Modifier = Modifier) {
+    Column(modifier.fillMaxSize().systemBarsPadding(),
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally) {
+        CircularProgressIndicator()
+        Text(message)
     }
 }
 

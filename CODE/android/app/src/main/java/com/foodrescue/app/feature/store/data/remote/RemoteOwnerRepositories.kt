@@ -252,7 +252,7 @@ internal class RemoteOwnerBoxRepository(private val api: OwnerApi, private val o
     private val files: FileUploading? = null) : OwnerBoxRepository {
     override val supportsCover: Boolean get() = files != null
     private val templateVersions = mutableMapOf<String, Long>()
-    private val batchVersions = mutableMapOf<String, Long>()
+    private val batchVersions = mutableMapOf<String, com.foodrescue.app.feature.staff.data.remote.SaleBatchDto>()
 
     override suspend fun load(): OwnerBoxCatalog = coroutineScope {
         val store = context.requireStore()
@@ -261,10 +261,10 @@ internal class RemoteOwnerBoxRepository(private val api: OwnerApi, private val o
         synchronized(templateVersions) { templates.forEach { templateVersions[it.id] = it.version } }
         val categories = templates.associate { it.id to OwnerMapping.boxCategory(it.categoryCode) }
         val rawBatches = raw.await()
-        synchronized(batchVersions) { rawBatches.forEach { batchVersions[it.id] = it.version } }
+        synchronized(batchVersions) { rawBatches.forEach { batchVersions[it.id] = it } }
         OwnerBoxCatalog(templates.map { BoxTemplate(it.id, it.name, OwnerMapping.boxCategory(it.categoryCode), it.description, it.safetyWarnings,
             it.defaultMinimumValue, it.defaultSellingPrice, it.active, it.coverFileId) },
-            ops.storeBatches(store, forPacking = false, categories = categories))
+            ops.storeBatches(store, forPacking = false, categories = categories, rows = rawBatches))
     }
 
     override suspend fun saveTemplate(draft: BoxTemplateDraft): OwnerBoxCatalog {
@@ -297,18 +297,43 @@ internal class RemoteOwnerBoxRepository(private val api: OwnerApi, private val o
     override suspend fun saveBatch(draft: SaleBatchDraft): OwnerBoxCatalog {
         val store = context.requireStore()
         val body = SaleBatchWriteDto(templateId = draft.templateId, orderDeadline = formatInstant(draft.salesEnd),
-            pickupStartsAt = formatInstant(draft.pickupStart), pickupEndsAt = formatInstant(draft.pickupEnd))
+            pickupStartsAt = formatInstant(draft.pickupStart), pickupEndsAt = formatInstant(draft.pickupEnd),
+            salesStart = draft.salesStart.takeIf { it > 0 }?.let(::formatInstant), plannedQuantity = draft.quantity.toIntOrNull())
         try {
             val id = draft.id
             if (id == null) apiCallNoContent { api.createBatch(store, body) }
-            else apiCallNoContent { api.updateBatch(store, id, body.copy(templateId = null, version = batchVersions[id] ?: 0)) }
+            else {
+                val old = synchronized(batchVersions) { batchVersions[id] } ?: error("Missing batch version")
+                apiCallNoContent { api.updateBatch(store, id, body.copy(templateId = null, version = old.version,
+                    pickupStartsAt = body.pickupStartsAt.takeIf { draft.pickupStart != parseInstantMillis(old.pickupStartsAt) },
+                    pickupEndsAt = body.pickupEndsAt.takeIf { draft.pickupEnd != parseInstantMillis(old.pickupEndsAt) })) }
+            }
         } catch (failure: ApiException) { throw boxError(failure) }
         return load()
     }
 
     override suspend fun operate(id: String, action: BatchAction): OwnerBoxCatalog {
-        apiCallNoContent { api.batchAction(context.requireStore(), id, BatchActionDto(action.name)) }
-        return load()
+        val confirmed = try {
+            apiCallNoContent { api.batchAction(context.requireStore(), id, BatchActionDto(action.name)) }
+            true
+        } catch (failure: ApiException) {
+            if (failure.error !is ApiError.Network && failure.error !is ApiError.Server) throw failure
+            false
+        }
+        val catalog = try {
+            load()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            throw BatchStatusNeedsRefresh(confirmed)
+        }
+        val expected = when (action) {
+            BatchAction.PUBLISH, BatchAction.RESUME -> BatchControl.PUBLISHED
+            BatchAction.PAUSE -> BatchControl.PAUSED
+            BatchAction.END -> BatchControl.ENDED
+        }
+        if (!confirmed && catalog.batches.none { it.id == id && it.control == expected }) throw BatchStatusNeedsRefresh(false)
+        return catalog
     }
 
     private fun boxError(failure: ApiException): Exception {
@@ -319,7 +344,8 @@ internal class RemoteOwnerBoxRepository(private val api: OwnerApi, private val o
             if ("coverFileId" in fields) add(BoxField.COVER)
             if ("safetyWarnings" in fields) add(BoxField.ALLERGENS); if (fields.any { it.contains("SellingPrice", true) }) add(BoxField.PRICE)
             if (fields.any { it.contains("MinimumValue", true) }) add(BoxField.VALUE); if ("templateId" in fields) add(BoxField.TEMPLATE)
-            if ("orderDeadline" in fields) add(BoxField.SALES); if (fields.any { it.startsWith("pickup") }) add(BoxField.PICKUP)
+            if ("plannedQuantity" in fields) add(BoxField.QUANTITY)
+            if ("orderDeadline" in fields || "salesStart" in fields) add(BoxField.SALES); if (fields.any { it.startsWith("pickup") }) add(BoxField.PICKUP)
         }.ifEmpty { setOf(BoxField.NAME) })
     }
 }

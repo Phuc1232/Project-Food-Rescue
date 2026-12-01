@@ -14,6 +14,7 @@ import org.springframework.stereotype.Component
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 import java.util.UUID
 
 /** The two database steps around the provider call (CLAUDE.md §5): reserve the intent, then record the outcome. */
@@ -22,6 +23,7 @@ class PaymentRequestStore(
     private val orders: CustomerOrderRepository,
     private val requests: PaymentRequestRepository,
     private val jdbc: JdbcTemplate,
+    private val codes: PaymentCodeRegistry,
     private val clock: Clock
 ) {
     /** Returns the live request (READY = reuse as is, PENDING = outcome unknown) or a new PENDING one; order row locked. */
@@ -31,16 +33,45 @@ class PaymentRequestStore(
         val now = clock.instant()
         if (order.status != OrderStatus.PENDING_PAYMENT || order.holdExpiresAt.isBefore(now.plus(MIN_HOLD)))
             throw ApiException(409, "ORDER_NOT_PAYABLE", "Order is not waiting for payment (status ${order.status}) or its hold ends too soon")
+        requests.findFirstByOrderIdAndLinkReviewTrueAndReviewResolvedFalseOrderByCreatedAtDesc(orderId)?.let { return it }
         requests.findFirstByOrderIdAndStatusIn(orderId, LIVE)?.let { return it }
-        val code = jdbc.queryForObject("SELECT nextval('payment_order_code_seq')", Long::class.java)!!
+        val code = if (provider == "PAYOS") {
+            codes.allocate(jdbc.queryForObject("SELECT coalesce(max(provider_order_code), 0) FROM payment_request", Long::class.java)!!)
+        } else jdbc.queryForObject("SELECT nextval('payment_order_code_seq')", Long::class.java)!!
         return requests.saveAndFlush(PaymentRequest(order, provider, null, "order:$orderId:code:$code", order.totalAmount, order.currency, null,
             order.holdExpiresAt, PaymentRequestStatus.PENDING, providerOrderCode = code))
     }
 
     @Transactional
-    fun complete(requestId: UUID, link: PaymentLink): PaymentRequest {
+    fun claim(id: UUID): LinkCreationClaim? {
+        val r = requests.findForUpdate(id)!!
+        val now = clock.instant()
+        if (r.status != PaymentRequestStatus.PENDING || r.linkReview || r.createLeaseUntil?.isAfter(now) == true) return null
+        val lease = now.plusSeconds(60).truncatedTo(java.time.temporal.ChronoUnit.MICROS)
+        val retry = r.createAttempted
+        r.createLeaseUntil = lease
+        r.createAttempted = true
+        return LinkCreationClaim(lease, retry)
+    }
+
+    @Transactional
+    fun releaseClaim(id: UUID, lease: Instant) {
+        val r = requests.findForUpdate(id)!!
+        if (r.createLeaseUntil == lease) r.createLeaseUntil = null
+    }
+
+    @Transactional
+    fun conflict(id: UUID, paid: Long?, lease: Instant) {
+        val r = requests.findForUpdate(id)!!
+        if (r.createLeaseUntil != lease || r.status != PaymentRequestStatus.PENDING) return
+        r.linkReview = true
+        r.observedPaid = paid
+    }
+
+    @Transactional
+    fun complete(requestId: UUID, link: PaymentLink, lease: Instant): PaymentRequest {
         val r = requests.findForUpdate(requestId)!!
-        if (r.status == PaymentRequestStatus.PENDING) {
+        if (r.status == PaymentRequestStatus.PENDING && !r.linkReview && r.createLeaseUntil == lease) {
             r.providerRequestId = link.paymentLinkId; r.paymentUrl = link.checkoutUrl; r.qrCode = link.qrCode.ifEmpty { null }
             r.status = PaymentRequestStatus.READY
             requests.saveAndFlush(r)
@@ -49,9 +80,9 @@ class PaymentRequestStore(
     }
 
     @Transactional
-    fun fail(requestId: UUID): PaymentRequest {
+    fun fail(requestId: UUID, lease: Instant): PaymentRequest {
         val r = requests.findForUpdate(requestId)!!
-        if (r.status == PaymentRequestStatus.PENDING) { r.status = PaymentRequestStatus.FAILED; requests.saveAndFlush(r) }
+        if (r.status == PaymentRequestStatus.PENDING && !r.linkReview && r.createLeaseUntil == lease) r.status = PaymentRequestStatus.FAILED
         return r
     }
 
@@ -60,9 +91,17 @@ class PaymentRequestStore(
 
     companion object {
         /** Call inside a transaction (lazy order). */
-        fun toView(r: PaymentRequest) = PaymentRequestView(r.id!!, r.order.id!!, r.order.orderCode, r.providerOrderCode, r.provider, r.status.name,
-            r.expectedAmount.setScale(0), r.currency, r.paymentUrl, r.qrCode, r.providerOrderCode?.let(PaymentRequestService::description), r.expiresAt,
-            r.order.status.name)
+        fun toView(r: PaymentRequest): PaymentRequestView {
+            val status = when {
+                r.linkReview && !r.reviewResolved -> "UNDER_REVIEW"
+                !r.reviewResolved && r.order.status == OrderStatus.PENDING_PAYMENT && r.reconcileNote?.startsWith("MISSING_WEBHOOK:") == true -> "VERIFYING_PAYMENT"
+                else -> r.status.name
+            }
+            val payable = status == "READY" && r.order.status == OrderStatus.PENDING_PAYMENT
+            return PaymentRequestView(r.id!!, r.order.id!!, r.order.orderCode, r.providerOrderCode, r.provider, status,
+                r.expectedAmount.setScale(0), r.currency, r.paymentUrl.takeIf { payable }, r.qrCode.takeIf { payable },
+                r.providerOrderCode?.let(PaymentRequestService::description), r.expiresAt, r.order.status.name)
+        }
 
         val LIVE = setOf(PaymentRequestStatus.PENDING, PaymentRequestStatus.READY)
         val MIN_HOLD: Duration = Duration.ofSeconds(60)

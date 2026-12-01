@@ -95,7 +95,7 @@ class SaleBatchLifecycleService(
     /** SD-03 #16-22: store ACTIVE, template usable, deadline not passed, at least one sellable box. */
     private fun requireSellable(b: SaleBatch) {
         salesPolicy.requireSellable(b.store)
-        if (!b.template.active) throw ApiException(409, "CONFLICT", "Template is inactive")
+        if (!b.template.active) throw ApiException(409, "TEMPLATE_INACTIVE", "Template is inactive")
         if (!b.orderDeadline.isAfter(clock.instant())) throw ApiException(409, "ORDER_DEADLINE_PASSED", "Order deadline has passed")
         if (availability.available(b.id!!) == 0L)
             throw ApiException(409, "NO_ELIGIBLE_BOX", "No packed box meets the batch conditions yet; pack boxes first")

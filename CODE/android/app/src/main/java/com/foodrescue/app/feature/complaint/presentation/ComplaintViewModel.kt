@@ -1,5 +1,7 @@
 package com.foodrescue.app.feature.complaint.presentation
 
+import com.foodrescue.app.feature.store.domain.PayoutBank
+
 import androidx.compose.runtime.*
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -30,6 +32,7 @@ internal data class ComplaintUiState(
 }
 
 internal class ComplaintViewModel(private val repository: ComplaintRepository, private val evidence: ComplaintEvidenceStore,
+    val banks: List<PayoutBank> = emptyList(),
     private val clock: () -> Long = System::currentTimeMillis) : ViewModel() {
     var state by mutableStateOf(ComplaintUiState(repository.load(), repository.loadDraft() ?: newDraft()))
         private set
@@ -141,6 +144,13 @@ internal class ComplaintViewModel(private val repository: ComplaintRepository, p
             catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { if (owner == generation) state = state.copy(error = "Chưa tải được khiếu nại. Vui lòng thử lại.") }
         }
+    }
+
+    suspend fun submitRecipient(complaintId: String, requestId: String, version: Long, account: RefundAccountInput) {
+        val owner = generation
+        refreshing?.cancel()
+        val updated = repository.submitRecipient(complaintId, requestId, version, account)
+        if (owner == generation) state = state.copy(cases = state.cases.map { if (it.id == updated.id) updated else it })
     }
 
     fun beginSupplement(id: String) {

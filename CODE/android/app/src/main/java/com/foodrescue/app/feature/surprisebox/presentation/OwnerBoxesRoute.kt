@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.filterNotNull
 
 @Composable
 internal fun OwnerBoxesRoute(storeName: String, vm: OwnerBoxesViewModel, onBack: () -> Unit, onMenu: () -> Unit,
-    modifier: Modifier = Modifier) {
+    modifier: Modifier = Modifier, onPack: (String) -> Unit = {}, onRejected: (String) -> Unit = {}) {
     val state = vm.state
     val snackbar = remember { SnackbarHostState() }
     val back = { vm.back(onBack) }
@@ -37,7 +37,9 @@ internal fun OwnerBoxesRoute(storeName: String, vm: OwnerBoxesViewModel, onBack:
                 vm::searchValueMenu, vm::valueQuantity, vm::loadValueMenu, vm::applyValueEstimate)
             state.page == OwnerBoxPage.BATCH_EDIT -> SaleBatchEditorScreen(state, back, vm::editBatch, vm::saveBatch)
             state.page == OwnerBoxPage.BATCH_DETAIL && state.selected != null -> SaleBatchDetailScreen(checkNotNull(state.selected), state.now,
-                state.busy, state.error, back, { vm.beginBatch(batch = state.selected) }, vm::requestAction)
+                state.busy, state.error, back, { vm.beginBatch(batch = state.selected) }, vm::requestAction,
+                onPack = { onPack(checkNotNull(state.selectedId)) }, onRejected = { onRejected(checkNotNull(state.selectedId)) },
+                onReload = vm::load, needsRefresh = state.needsStatusRefresh)
             else -> OwnerBoxesScreen(storeName, state, vm::section, vm::search, vm::filter, { vm.beginTemplate() }, vm::beginTemplate,
                 vm::requestToggle, { vm.beginBatch(it) }, vm::openBatch, onMenu)
         }
@@ -58,7 +60,7 @@ internal fun OwnerBoxesRoute(storeName: String, vm: OwnerBoxesViewModel, onBack:
                 BatchAction.RESUME -> "Tiếp tục đợt bán?"; BatchAction.END -> "Kết thúc đợt bán?" }) },
             text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(when (action) {
-                    BatchAction.PUBLISH -> "Đợt bán sẽ mở theo lịch đã chọn với số lượng, giá và giờ nhận hiện tại."
+                    BatchAction.PUBLISH -> if ((state.selected?.salesStart ?: 0) > state.now) "Khách có thể đặt từ ${com.foodrescue.app.feature.surprisebox.presentation.component.boxDateTime(checkNotNull(state.selected).salesStart)}." else "Mở bán ${state.selected?.remaining ?: 0} hộp hiện có cho khách đặt?"
                     BatchAction.PAUSE -> "Tạm ngừng nhận đơn mới. Các hộp đã đặt và thông tin nhận hàng được giữ nguyên."
                     BatchAction.RESUME -> "Mở lại số hộp còn lại trong khung giờ bán đã thiết lập."
                     BatchAction.END -> "Đợt bán sẽ ngừng nhận đơn mới và không thể mở lại. Các đơn đã có vẫn cần được xử lý."

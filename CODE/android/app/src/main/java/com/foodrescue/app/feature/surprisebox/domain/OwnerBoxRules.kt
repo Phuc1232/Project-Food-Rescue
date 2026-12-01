@@ -24,13 +24,13 @@ internal fun SaleBatch.statusAt(now: Long): BatchStatus = when {
     control == BatchControl.DRAFT -> BatchStatus.DRAFT
     now >= salesEnd -> BatchStatus.ENDED
     control == BatchControl.PAUSED -> BatchStatus.PAUSED
-    remaining == 0 -> BatchStatus.SOLD_OUT
     now < salesStart -> BatchStatus.SCHEDULED
+    remaining == 0 -> BatchStatus.SOLD_OUT
     else -> BatchStatus.SELLING
 }
 
 internal fun SaleBatch.actionsAt(now: Long): Set<BatchAction> = when (statusAt(now)) {
-    BatchStatus.DRAFT -> if (now < salesEnd) setOf(BatchAction.PUBLISH, BatchAction.END) else setOf(BatchAction.END)
+    BatchStatus.DRAFT -> if (now < salesEnd && remaining > 0) setOf(BatchAction.PUBLISH, BatchAction.END) else setOf(BatchAction.END)
     BatchStatus.SCHEDULED, BatchStatus.SELLING -> setOf(BatchAction.PAUSE, BatchAction.END)
     BatchStatus.PAUSED -> if (remaining > 0) setOf(BatchAction.RESUME, BatchAction.END) else setOf(BatchAction.END)
     BatchStatus.SOLD_OUT -> setOf(BatchAction.END)
@@ -44,12 +44,12 @@ internal fun SaleBatchDraft.validationErrors(catalog: OwnerBoxCatalog, now: Long
     val sameTemplate = old?.template?.id == templateId
     if (!sameTemplate && catalog.templates.none { it.id == templateId && it.active }) add(BoxField.TEMPLATE)
     val count = quantity.takeIf { it.matches(Regex("[0-9]{1,5}")) }?.toIntOrNull()
-    if (count == null || count !in 1..9999 || count < maxOf(old?.committed ?: 0, old?.prepared ?: 0)) add(BoxField.QUANTITY)
+    if (count == null || count !in 1..9999 || (old?.availableBoxes == null && count < maxOf(old?.committed ?: 0, old?.prepared ?: 0))) add(BoxField.QUANTITY)
     if (salesStart <= 0 || salesStart >= salesEnd || salesEnd <= now) add(BoxField.SALES)
     if (pickupStart < salesEnd || pickupEnd <= pickupStart) add(BoxField.PICKUP)
     // A published start time describes history; only a draft may move it.
     if (old != null && old.control != BatchControl.DRAFT && (templateId != old.template.id || salesStart != old.salesStart)) add(BoxField.LOCKED)
-    if (old != null && (old.committed > 0 || old.packed > 0) && (templateId != old.template.id || salesStart != old.salesStart ||
+    if (old != null && (old.committed > 0 || (old.availableBoxes == null && old.packed > 0)) && (templateId != old.template.id || salesStart != old.salesStart ||
             salesEnd != old.salesEnd || pickupStart != old.pickupStart || pickupEnd != old.pickupEnd)) add(BoxField.LOCKED)
 }
 

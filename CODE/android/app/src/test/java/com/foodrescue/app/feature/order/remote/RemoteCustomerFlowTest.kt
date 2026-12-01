@@ -32,6 +32,7 @@ class RemoteCustomerFlowTest {
     private val requests = CopyOnWriteArrayList<RecordedRequest>()
     private val now = Instant.parse("2026-11-29T08:00:00Z").toEpochMilli()
     private var orderStatus = "PENDING_PAYMENT"
+    @Volatile private var paymentStatus = "READY"
     private var placeStatus = 201
     private val batch = "0b6d7a0e-1111-4c1b-9a51-000000000001"
     private val store = "5a1c3f00-2222-4c1b-9a51-000000000002"
@@ -77,7 +78,7 @@ class RemoteCustomerFlowTest {
                         "page":0,"size":20,"totalElements":1,"totalPages":1}""")
                     path == "/api/v1/orders/$order" -> json(200, orderView())
                     path == "/api/v1/orders/$order/payment" -> json(if (request.method == "POST") 201 else 200,
-                        """{"id":"pay","orderId":"$order","orderCode":"FR123456","provider":"FAKE","status":"READY","amount":100000,"currency":"VND",
+                        """{"id":"pay","orderId":"$order","orderCode":"FR123456","provider":"FAKE","status":"$paymentStatus","amount":100000,"currency":"VND",
                         "checkoutUrl":"https://pay.example/c","qrCode":"00020101021238570010A000000727","transferDescription":"FR FR123456",
                         "expiresAt":"2026-11-29T08:10:00Z","orderStatus":"PENDING_PAYMENT"}""")
                     path == "/api/v1/orders/$order/refunds" -> json(200, "[]")
@@ -189,6 +190,30 @@ class RemoteCustomerFlowTest {
         vm.confirm()
         waitFor("preview accepted order placed") { vm.pendingOpen != null && !vm.busy }
         assertEquals("reservation:$order", vm.pendingOpen)
+    }
+
+    @Test fun `checking a disputed code reads status until admin releases it`() = runBlocking {
+        paymentStatus = "UNDER_REVIEW"
+        val (catalog, gateway) = stack()
+        val vm = BookingViewModel(SavedStateHandle(), catalog, { PaymentResult.UNAVAILABLE }, remote = gateway, clock = { now })
+        vm.restoreHistory()
+        waitFor("disputed payment") { vm.state.reservations.firstOrNull()?.payment?.linkCheck != null }
+        fun payment() = vm.state.reservations.single().payment!!
+        fun creations() = requests.count { it.method == "POST" && it.url.encodedPath.endsWith("/payment") }
+        assertNull(payment().qrPayload)
+        assertNull(payment().checkoutUrl)
+        vm.checkPayment(order)
+        waitFor("review checked") { !vm.busy }
+        assertEquals(0, creations())
+        paymentStatus = "FAILED"
+        vm.checkPayment(order)
+        waitFor("admin decision received") { !vm.busy && payment().status == PaymentStatus.FAILED }
+        assertEquals(0, creations())
+        paymentStatus = "READY"
+        vm.checkPayment(order)
+        waitFor("replacement available") { !vm.busy && payment().status == PaymentStatus.READY }
+        assertEquals(1, creations())
+        assertNotNull(payment().qrPayload)
     }
 
     @Test fun `sold out conflict shows the server message and a new intent gets a new key`() = runBlocking {

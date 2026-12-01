@@ -19,7 +19,7 @@ import com.foodrescue.app.core.util.money
 
 @Composable
 internal fun PaymentQrCard(amount: Long, timeRemaining: String, modifier: Modifier = Modifier,
-    qrPayload: String? = null, checkoutUrl: String? = null, transferDescription: String? = null) {
+    qrPayload: String? = null, checkoutUrl: String? = null, transferDescription: String? = null, remoteOrder: Boolean = false) {
     val uriHandler = androidx.compose.ui.platform.LocalUriHandler.current
     val qr = androidx.compose.runtime.remember(qrPayload) { qrPayload?.let { runCatching { com.foodrescue.app.core.util.qrBitmap(it).asImageBitmap() }.getOrNull() } }
     val qrSide = if (LocalConfiguration.current.screenHeightDp < 480) 144.dp else 240.dp
@@ -38,7 +38,7 @@ internal fun PaymentQrCard(amount: Long, timeRemaining: String, modifier: Modifi
             if (qr != null) {
                 // Transaction QR from the server (payOS VietQR); payment is confirmed only by the server.
                 Image(qr, "Mã QR thanh toán", Modifier.widthIn(max = qrSide).fillMaxWidth().aspectRatio(1f))
-            } else {
+            } else if (!remoteOrder) {
                 // Non-payable local QR fixture (offline demo).
                 Image(painterResource(R.drawable.payment_qr), "Mã QR thanh toán",
                     Modifier.widthIn(max = qrSide).fillMaxWidth().aspectRatio(1f))
@@ -47,7 +47,7 @@ internal fun PaymentQrCard(amount: Long, timeRemaining: String, modifier: Modifi
             checkoutUrl?.let { url ->
                 androidx.compose.material3.TextButton(onClick = { runCatching { uriHandler.openUri(url) } }) { Text("Mở trang thanh toán") }
             }
-            Text("Quét mã để thanh toán", style = MaterialTheme.typography.bodyMedium)
+            Text(if (qr != null || !remoteOrder) "Quét mã để thanh toán" else "Chưa hiển thị được mã QR.", style = MaterialTheme.typography.bodyMedium)
             Text("Mã hết hạn sau $timeRemaining", style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary)
         }

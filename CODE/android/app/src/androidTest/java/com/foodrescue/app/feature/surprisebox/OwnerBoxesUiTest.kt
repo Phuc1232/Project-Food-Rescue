@@ -67,12 +67,36 @@ class OwnerBoxesUiTest {
         compose.onNodeWithText("Tính từ menu").performScrollTo().assertIsDisplayed()
     }
 
+    @Test fun draftWithNoAvailableStockOpensPackingAndExpiredDraftOpensEditor() {
+        val draft = batch.copy(control = BatchControl.DRAFT, held = 0, sold = 0, availableBoxes = 0)
+        val repo = MemoryBoxes(OwnerBoxCatalog(listOf(template), listOf(draft)))
+        var clock = now
+        var packedBatch: String? = null
+        val vm = OwnerBoxesViewModel(SavedStateHandle(), repo, menu) { clock }
+        compose.setContent { FoodRescueTheme { OwnerBoxesRoute("Tiệm", vm, {}, {}, onPack = { packedBatch = it }) } }
+        compose.waitUntil { !vm.state.loading }
+        compose.runOnIdle { vm.openBatch(draft.id) }
+        compose.onNodeWithText("Đóng gói hộp đầu tiên").performClick()
+        assertEquals(draft.id, packedBatch)
+        compose.runOnIdle {
+            repo.value = repo.value.copy(batches = listOf(draft.copy(packed = 1, eligible = 1, availableBoxes = 1)))
+            vm.load()
+        }
+        compose.waitUntil { !vm.state.busy }
+        compose.onNodeWithText("Mở bán").performClick()
+        compose.onNodeWithText("Xác nhận").assertIsDisplayed()
+        compose.onNodeWithText("Để sau").performClick()
+        compose.runOnIdle { clock = draft.salesEnd; vm.refreshTime() }
+        compose.onNodeWithText("Chỉnh sửa lịch").performClick()
+        compose.onNodeWithText("Lưu đợt bán").assertIsDisplayed()
+    }
+
     @Test fun createBatchValidateSavePublishPauseAndEnd() {
         val repo = MemoryBoxes(); val vm = OwnerBoxesViewModel(SavedStateHandle(), repo, menu) { now }; open(vm)
         compose.onNodeWithText("Tạo đợt bán").performScrollTo().performClick()
         compose.onNodeWithText("Lưu đợt bán").performClick()
         assertTrue(BoxField.QUANTITY in vm.state.fields)
-        compose.onNodeWithContentDescription("Số lượng hộp").performScrollTo().performTextReplacement("12")
+        compose.onNodeWithContentDescription("Số hộp dự kiến").performScrollTo().performTextReplacement("12")
         compose.onNodeWithText("Lưu đợt bán").performClick()
         compose.waitUntil(5_000) { vm.state.page == OwnerBoxPage.BATCH_DETAIL }
         compose.onNodeWithText("Lên lịch mở bán").performClick()

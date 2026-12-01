@@ -72,7 +72,7 @@ class OfferQueryService(private val jdbc: NamedParameterJdbcTemplate, private va
     @Transactional(readOnly = true)
     fun detail(batchId: UUID): OfferDetail {
         val p = MapSqlParameterSource("now", Timestamp.from(clock.instant())).addValue("id", batchId)
-        val d = jdbc.query("""SELECT b.id, b.status, b.order_deadline > :now AS before_deadline, t.name AS box_name, t.description, c.code,
+        val d = jdbc.query("""SELECT b.id, b.status, b.order_deadline > :now AS before_deadline, $STARTED AS started, t.name AS box_name, t.description, c.code,
                 c.name AS category_name, b.selling_price, b.minimum_value, ${BatchAvailability.AVAILABLE_COUNT_SQL} AS available, b.order_deadline,
                 b.pickup_starts_at, b.pickup_ends_at, b.safety_warnings, s.id AS store_id, s.name AS store_name, s.address, s.latitude, s.longitude,
                 s.timezone, t.cover_file_id IS NOT NULL AS has_cover
@@ -80,6 +80,7 @@ class OfferQueryService(private val jdbc: NamedParameterJdbcTemplate, private va
             val available = rs.getLong("available"); val status = rs.getString("status")
             val reason = when {
                 status == "PAUSED" -> "PAUSED"; status == "ENDED" -> "ENDED"
+                !rs.getBoolean("started") -> "NOT_STARTED"
                 !rs.getBoolean("before_deadline") -> "DEADLINE_PASSED"; available == 0L -> "SOLD_OUT"; else -> null
             }
             OfferDetail(rs.getObject("id", UUID::class.java), status, reason == null, reason, rs.getString("box_name"), rs.getString("description"),
@@ -116,7 +117,8 @@ class OfferQueryService(private val jdbc: NamedParameterJdbcTemplate, private va
     companion object {
         const val FROM = "FROM sale_batch b JOIN store s ON s.id = b.store_id JOIN box_template t ON t.id = b.template_id JOIN food_category c ON c.id = t.category_id"
         /** BR-T51-01: OPEN, before the deadline, ACTIVE store, at least one sellable box. */
-        const val ON_SALE = "b.status = 'OPEN' AND b.order_deadline > :now AND s.status = 'ACTIVE' AND ${BatchAvailability.AVAILABLE_COUNT_SQL} > 0"
+        const val STARTED = "(b.sales_start IS NULL OR b.sales_start <= :now)"
+        const val ON_SALE = "$STARTED AND b.status = 'OPEN' AND b.order_deadline > :now AND s.status = 'ACTIVE' AND ${BatchAvailability.AVAILABLE_COUNT_SQL} > 0"
         val SORTS = setOf("distance", "price", "pickupStartsAt")
     }
 }

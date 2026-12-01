@@ -211,11 +211,11 @@ object RepositoryModule {
         initializer {
             if (NetworkModule.useRemoteApi) return@initializer checkNotNull(this[APPLICATION_KEY]).let { context -> val evidence = LocalEvidenceStore(context, email)
                 ComplaintViewModel(com.foodrescue.app.feature.complaint.data.remote.RemoteComplaintRepository(NetworkModule.api(), NetworkModule.api(), uploader(context),
-                    LocalComplaintRepository(context, email, evidence)), evidence) }
+                    LocalComplaintRepository(context, email, evidence)), evidence, banks = LocalPayoutBanks.all) }
            
             val context = checkNotNull(this[APPLICATION_KEY])
             val evidence = LocalEvidenceStore(context, email)
-            ComplaintViewModel(LocalComplaintRepository(context, email, evidence), evidence)
+            ComplaintViewModel(LocalComplaintRepository(context, email, evidence), evidence, banks = LocalPayoutBanks.all)
         }
     }
 

@@ -9,6 +9,16 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class RemoteSessionTest {
+    @Test fun coldStartRestoresOnceAndExplicitSignOutStaysSignedOut() {
+        val model = SessionViewModel(SavedStateHandle())
+        assertTrue(model.needsRemoteRestore)
+        model.signInRemote(session(true))
+        assertFalse(model.needsRemoteRestore)
+        model.signOut()
+        assertFalse(model.needsRemoteRestore)
+        assertNull(model.role)
+    }
+
     private fun session(admin: Boolean = false, vararg stores: StoreAccess) =
         AccountSession("acc", CustomerProfile("An", "an@example.test"), 2, admin, stores.toList())
 

@@ -12,6 +12,7 @@ import com.foodrescue.app.feature.discovery.data.remote.RemoteCatalogRepository
 import com.foodrescue.app.feature.finance.domain.FinancialTerms
 import com.foodrescue.app.feature.order.domain.*
 import com.foodrescue.app.feature.payment.domain.PaymentStatus
+import com.foodrescue.app.feature.payment.domain.LinkCheck
 import com.foodrescue.app.feature.payment.domain.QrPayment
 import com.foodrescue.app.feature.refund.domain.OrderRefund
 import com.foodrescue.app.feature.refund.domain.RefundStatus
@@ -131,11 +132,20 @@ internal class RemoteCustomerOrderGateway(
         val paid = view.status in paidStatuses || (view.status == "CANCELLED" && (money?.verifiedPaid ?: 0) > 0)
         val qr = when {
             paid -> QrPayment(view.orderCode, total, PaymentStatus.SUCCEEDED, changed)
+            view.status == "EXPIRED" || view.status == "CANCELLED" -> QrPayment(view.orderCode, total, PaymentStatus.EXPIRED, changed)
             payment != null -> QrPayment(view.orderCode, total, when (payment.status) {
+                "READY" -> PaymentStatus.READY
+                "PENDING", "UNDER_REVIEW", "VERIFYING_PAYMENT" -> PaymentStatus.PROCESSING
                 "FAILED" -> PaymentStatus.FAILED
                 "EXPIRED" -> PaymentStatus.EXPIRED
-                else -> if (view.status == "EXPIRED") PaymentStatus.EXPIRED else PaymentStatus.READY
-            }, created, payment.qrCode, payment.checkoutUrl, payment.transferDescription)
+                else -> PaymentStatus.PROCESSING
+            }, created, payment.qrCode.takeIf { payment.status == "READY" }, payment.checkoutUrl.takeIf { payment.status == "READY" }, payment.transferDescription,
+                when (payment.status) {
+                    "VERIFYING_PAYMENT" -> LinkCheck.VERIFYING_PAYMENT
+                    "PENDING" -> LinkCheck.PENDING
+                    "READY", "FAILED", "EXPIRED" -> null
+                    else -> LinkCheck.UNDER_REVIEW
+                })
             else -> null
         }
         val cancelled = changed.takeIf { view.status == "CANCELLED" }

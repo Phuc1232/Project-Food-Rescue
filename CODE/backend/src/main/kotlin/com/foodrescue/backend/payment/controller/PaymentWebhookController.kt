@@ -22,7 +22,10 @@ class PaymentWebhookController(private val gateway: PaymentGateway, private val 
         val payment = try { gateway.verifyWebhook(body.orEmpty()) }
             catch (_: InvalidSignatureException) { throw ApiException(400, "INVALID_SIGNATURE", "Invalid webhook signature") }
         val outcome = try { confirmations.record(gateway.provider, payment) }
-            catch (_: DataIntegrityViolationException) { WebhookOutcome.DUPLICATE }   // same transaction delivered twice at the same instant
+            catch (failure: DataIntegrityViolationException) {
+                if (!confirmations.alreadyRecorded(gateway.provider, payment.reference)) throw failure
+                WebhookOutcome.DUPLICATE
+            }
         return mapOf("success" to true, "outcome" to outcome.name)
     }
 }

@@ -24,6 +24,7 @@ internal fun CustomerComplaintRoute(destination: String, vm: ComplaintViewModel,
         vm.addEvidence(selected.map { it.toString() })
     }
     val pending = vm.pendingOpen
+    LaunchedEffect(destination) { if (destination.startsWith("complaint:")) vm.refreshCases() }
     LaunchedEffect(pending) { pending?.let { vm.consumePendingOpen(); onSubmitted(it) } }
     val addEvidence: () -> Unit = {
         try { picker.launch(arrayOf("image/*")) }
@@ -34,7 +35,8 @@ internal fun CustomerComplaintRoute(destination: String, vm: ComplaintViewModel,
         destination == "complaints" -> CustomerComplaintsScreen(vm.state, onBack, { onOpen("complaint-new") },
             { onOpen("complaint:$it") }, vm::selectFilter, modifier, vm::refreshCases)
         destination.startsWith("complaint:") -> ComplaintDetailScreen(vm.state.cases.firstOrNull { it.id == destination.substringAfter(':') },
-            onBack, { onOpen("reservation:$it") }, modifier, onSupplement = { onOpen("complaint-supplement:${destination.substringAfter(':')}") })
+            onBack, { onOpen("reservation:$it") }, modifier, onSupplement = { onOpen("complaint-supplement:${destination.substringAfter(':')}") },
+            submitRecipient = vm::submitRecipient, refresh = vm::refreshCases, banks = vm.banks)
         destination.startsWith("complaint-supplement:") -> {
             LaunchedEffect(destination) { vm.beginSupplement(destination.substringAfter(':')) }
             ComplaintSupplementScreen(vm.state, onBack, vm::changeDescription, addEvidence, vm::removeEvidence, vm::submitSupplement, modifier)

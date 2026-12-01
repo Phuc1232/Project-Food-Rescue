@@ -6,13 +6,14 @@ import com.foodrescue.app.feature.staff.domain.EmployeePermission
 import com.foodrescue.app.feature.staff.domain.StaffAccess
 
 internal val SaleBatch.packingTarget: Int get() = if (control == BatchControl.ENDED) sold else quantity
-internal fun SaleBatch.canPackAt(now: Long): Boolean = control != BatchControl.DRAFT && now < pickupEnd && prepared < packingTarget
+private val SaleBatch.canPackBeyondTarget get() = availableBoxes != null && control != BatchControl.ENDED
+internal fun SaleBatch.canPackAt(now: Long): Boolean = control != BatchControl.DRAFT && now < pickupEnd && (canPackBeyondTarget || prepared < packingTarget)
 
 internal fun PackingDraft.packingIssues(access: StaffAccess?, batch: SaleBatch?, menu: List<MenuItem>, now: Long): Set<PackingIssue> = buildSet {
     if (access?.allowed != true || EmployeePermission.PREPARE_BOXES !in access.permissions) add(PackingIssue.ACCESS)
     if (batch == null || batch.id != batchId || batch.control == BatchControl.DRAFT || now >= batch.pickupEnd ||
         (batch.control == BatchControl.ENDED && batch.sold == 0)) add(PackingIssue.BATCH)
-    if (batch != null && batch.prepared >= batch.packingTarget) add(PackingIssue.CAPACITY)
+    if (batch != null && !batch.canPackBeyondTarget && batch.prepared >= batch.packingTarget) add(PackingIssue.CAPACITY)
     val current = menu.associateBy { it.id }
     if (selections.any { selected -> current[selected.itemId].let { item -> item == null || item.status != MenuStatus.ACTIVE ||
             item.price != selected.unitPrice || item.unit != selected.unit || item.updatedAtMillis != selected.updatedAt } }) add(PackingIssue.MENU_CHANGED)

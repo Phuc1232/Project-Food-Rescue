@@ -2,6 +2,9 @@ package com.foodrescue.app.feature.auth
 
 import com.foodrescue.app.core.network.*
 import com.foodrescue.app.feature.auth.data.remote.RemoteAuthRepository
+import com.foodrescue.app.feature.auth.domain.DeviceSession
+import com.foodrescue.app.feature.auth.presentation.SessionGroups
+import java.time.Instant
 import kotlinx.coroutines.runBlocking
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -9,6 +12,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DeviceSessionsTest {
+    @Test fun summaryCountsOnlyActiveSessionsAndPinsCurrentEvenWhenOlder() {
+        val now = Instant.parse("2026-12-01T00:00:00Z")
+        fun session(id: String, secondsAgo: Long, current: Boolean = false) = DeviceSession(id,
+            now.minusSeconds(secondsAgo).toString(), now.plusSeconds(300).toString(), null, current)
+        val current = session("current", 30, true)
+        val active = (1..12).map { session("other-$it", it.toLong()) }
+        val expired = session("expired", 80).copy(expiresAt = now.toString())
+        val revoked = session("revoked", 60).copy(revokedAt = now.minusSeconds(1).toString())
+        val groups = SessionGroups(active.reversed() + listOf(expired, current, revoked), now)
+        assertEquals(current, groups.current)
+        assertEquals(active, groups.others)
+        assertEquals(listOf(revoked, expired), groups.history)
+        assertEquals("Thiết bị này · 12 phiên khác đang hoạt động", groups.summary)
+        assertEquals("Chỉ thiết bị này đang đăng nhập", SessionGroups(listOf(current, expired), now).summary)
+    }
+
     @Test fun listsAllPagesAndOnlyClearsTokensWhenCurrentSessionIsRevoked() = runBlocking {
         val server = MockWebServer()
         server.start()
