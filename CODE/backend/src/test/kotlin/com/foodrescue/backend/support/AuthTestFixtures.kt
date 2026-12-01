@@ -60,7 +60,8 @@ abstract class AuthTestFixtures {
         val REFERENCE_TABLES=setOf("permission","food_category")
         val FINANCIAL_POLICY_SEED: String = AuthTestFixtures::class.java.getResource("/db/migration/V12__financial_policy_seed.sql")!!.readText()
             .let { it.substring(it.indexOf("INSERT INTO financial_policy")).trimEnd().removeSuffix(";") }
-        private val postgres=PostgreSQLContainer("postgres:16-alpine").apply { start() }
+        // Shared by every cached Spring context (each keeps its own Hikari pool): the default 100 connections run out.
+        private val postgres=PostgreSQLContainer("postgres:16-alpine").withCommand("postgres","-c","max_connections=400").apply { start() }
         @JvmStatic @DynamicPropertySource fun properties(r: DynamicPropertyRegistry) {
             r.add("spring.datasource.url",postgres::getJdbcUrl); r.add("spring.datasource.username",postgres::getUsername)
             r.add("spring.datasource.password",postgres::getPassword); TestAuthKeys.configure(r)
