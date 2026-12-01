@@ -1,0 +1,166 @@
+# Backend CI/CD.
+# - Every backend change (push to master, pull request): build + tests.
+# - Tag backend-v* or a manual run from master: also build the image, push it to ECR and deploy it on EC2 via SSM.
+# AWS access uses GitHub OIDC, so no secrets are stored in GitHub. Setup: CODE/backend/deploy/README.md
+name: backend
+
+on:
+  push:
+    branches: [master]
+    tags: ['backend-v*']
+    paths:
+      - 'CODE/backend/**'
+      - '.github/workflows/backend.yml'
+  pull_request:
+    paths:
+      - 'CODE/backend/**'
+      - '.github/workflows/backend.yml'
+  workflow_dispatch:
+
+env:
+  AWS_REGION: ap-southeast-1
+  AWS_ROLE_ARN: arn:aws:iam::547619826368:role/foodrescue-github-deploy
+  ECR_REPOSITORY: foodrescue-backend
+  SERVER_TAG: foodrescue-prod
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04-arm
+    defaults:
+      run:
+        working-directory: CODE/backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+          cache-dependency-path: |
+            CODE/backend/*.gradle.kts
+            CODE/backend/gradle/wrapper/gradle-wrapper.properties
+
+      - name: Build and test (Testcontainers uses the runner's Docker)
+        run: sh ./gradlew build --no-daemon --console=plain
+
+      - name: Upload test report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-report
+          path: CODE/backend/build/reports/tests/test
+          retention-days: 7
+
+      - name: Keep the boot jar for the image job
+        if: startsWith(github.ref, 'refs/tags/backend-v') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master')
+        uses: actions/upload-artifact@v4
+        with:
+          name: boot-jar
+          path: CODE/backend/build/libs/foodrescue-backend.jar
+          if-no-files-found: error
+          retention-days: 3
+
+  image:
+    needs: test
+    if: startsWith(github.ref, 'refs/tags/backend-v') || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master')
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      tag: ${{ steps.push.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: boot-jar
+          path: CODE/backend/build/libs
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build and push arm64 image (tag = commit SHA, immutable)
+        id: push
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          image="$REGISTRY/$ECR_REPOSITORY:$GITHUB_SHA"
+          if aws ecr describe-images --repository-name "$ECR_REPOSITORY" --image-ids imageTag="$GITHUB_SHA" >/dev/null 2>&1; then
+            echo "Image for $GITHUB_SHA already exists in ECR; reusing it."
+          else
+            docker build --pull -t "$image" CODE/backend
+            docker push "$image"
+          fi
+          echo "tag=$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: image
+    runs-on: ubuntu-24.04-arm
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: production-deploy
+      cancel-in-progress: false
+    steps:
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Deploy on EC2 through SSM Run Command
+        env:
+          TAG: ${{ needs.image.outputs.tag }}
+        run: |
+          set -euo pipefail
+          instance="$(aws ec2 describe-instances \
+            --filters "Name=tag:Name,Values=$SERVER_TAG" "Name=instance-state-name,Values=running" \
+            --query 'Reservations[].Instances[].InstanceId' --output text)"
+          if [ "$(wc -w <<<"$instance")" -ne 1 ]; then
+            echo "Expected exactly one running instance tagged Name=$SERVER_TAG, found: '$instance'"
+            exit 1
+          fi
+
+          # The host checks out the deploy files of this exact commit, then deploys the matching image.
+          jq -n --arg sha "$GITHUB_SHA" --arg tag "$TAG" '{
+            commands: [
+              "set -euo pipefail",
+              "cd /srv/foodrescue/repo",
+              "git fetch --quiet --depth 1 origin \($sha)",
+              "git checkout --quiet --force --detach FETCH_HEAD",
+              "bash CODE/backend/deploy/deploy.sh \($tag)"
+            ],
+            executionTimeout: ["900"]
+          }' > ssm-params.json
+
+          command_id="$(aws ssm send-command --instance-ids "$instance" \
+            --document-name AWS-RunShellScript --comment "foodrescue deploy ${GITHUB_SHA::12}" \
+            --parameters file://ssm-params.json --query Command.CommandId --output text)"
+          echo "SSM command $command_id on $instance"
+
+          status=Pending
+          for _ in $(seq 1 100); do
+            sleep 10
+            status="$(aws ssm get-command-invocation --command-id "$command_id" --instance-id "$instance" \
+              --query Status --output text 2>/dev/null || echo Pending)"
+            case "$status" in Pending|InProgress|Delayed) ;; *) break ;; esac
+          done
+
+          aws ssm get-command-invocation --command-id "$command_id" --instance-id "$instance" \
+            --query StandardOutputContent --output text || true
+          aws ssm get-command-invocation --command-id "$command_id" --instance-id "$instance" \
+            --query StandardErrorContent --output text >&2 || true
+          if [ "$status" != Success ]; then
+            echo "Deploy finished with status: $status"
+            exit 1
+          fi

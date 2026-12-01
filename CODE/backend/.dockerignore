@@ -1,9 +1,3 @@
-.gradle/
-build/
-.idea/
-*.iml
-.env
-.env.*
-docs/
-tmp/
-.agents/
+# The Dockerfile only copies the prebuilt boot jar; nothing else (sources, .env, keys) enters the build context.
+*
+!build/libs/foodrescue-backend.jar

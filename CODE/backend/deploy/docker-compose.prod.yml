@@ -1,0 +1,60 @@
+# Production stack on the EC2 host. Normally started by deploy.sh, which supplies IMAGE_TAG and compose.env.
+# Host layout (deploy/ec2-bootstrap.sh): /srv/foodrescue/{config,keys,data,caddy} on a persistent EBS volume.
+name: foodrescue
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "20m"
+    max-file: "5"
+
+services:
+  app:
+    image: ${ECR_IMAGE:?set ECR_IMAGE in compose.env}:${IMAGE_TAG:?IMAGE_TAG is set by deploy.sh}
+    restart: unless-stopped
+    env_file:
+      - ${APP_ENV_FILE:-/srv/foodrescue/config/app.env}
+    # These win over app.env: paths match the mounts below, and only the Caddy container is a trusted proxy.
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      FILE_STORAGE_DIR: /data/files
+      PAYOS_CODE_REGISTRY_DIR: /data/payment-codes
+      JWT_PRIVATE_KEY_LOCATION: file:/run/keys/jwt-private.pem
+      JWT_PUBLIC_KEY_LOCATION: file:/run/keys/jwt-public.pem
+      TRUSTED_PROXY_CIDRS: 172.30.0.10/32
+    volumes:
+      - ${STATE_DIR:-/srv/foodrescue}/data/files:/data/files
+      - ${STATE_DIR:-/srv/foodrescue}/data/payment-codes:/data/payment-codes
+      - ${STATE_DIR:-/srv/foodrescue}/keys:/run/keys:ro
+    ports:
+      - "127.0.0.1:8080:8080"  # host-only, for deploy.sh health checks; the public entry is Caddy
+    networks:
+      edge:
+        ipv4_address: 172.30.0.20
+    stop_grace_period: 40s
+    logging: *logging
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN in compose.env}
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in compose.env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${STATE_DIR:-/srv/foodrescue}/caddy/data:/data
+      - ${STATE_DIR:-/srv/foodrescue}/caddy/config:/config
+    networks:
+      edge:
+        ipv4_address: 172.30.0.10
+    logging: *logging
+
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
