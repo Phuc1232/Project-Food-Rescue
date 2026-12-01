@@ -93,8 +93,8 @@ internal fun OwnerBoxesScreen(storeName: String, state: OwnerBoxesUiState, onSec
                     Text(if (template.active) "Đang sử dụng" else "Ngừng sử dụng", style = MaterialTheme.typography.labelMedium,
                         color = if (template.active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                        BoxMetric("Giá bán / hộp", money(template.price), Modifier.weight(1f))
-                        BoxMetric("Giá trị tối thiểu", money(template.minimumValue), Modifier.weight(1f))
+                        BoxMetric("Giá khách trả / hộp", money(template.price), Modifier.weight(1f))
+                        BoxMetric("Giá trị món tối thiểu / hộp", money(template.minimumValue), Modifier.weight(1f))
                     }
                     Text(template.description, style = MaterialTheme.typography.bodyMedium)
                     Text("Dị ứng: ${template.allergens}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

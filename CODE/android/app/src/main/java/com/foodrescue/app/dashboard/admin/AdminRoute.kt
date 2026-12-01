@@ -3,11 +3,15 @@ package com.foodrescue.app.dashboard.admin
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
@@ -39,6 +43,7 @@ internal enum class AdminTab(val label: String, val icon: FoodRescueIcon, val av
     CASES("Xử lý", FoodRescueIcon.RECEIPT, true), FINANCE("Tài chính", FoodRescueIcon.BANK, true), USERS("Người dùng", FoodRescueIcon.PEOPLE, true),
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AdminRoute(email: String, vm: StoreApplicationsViewModel, complaints: AdminComplaintsViewModel,
     onLogout: () -> Unit, modifier: Modifier = Modifier, refunds: AdminRefundsViewModel? = null,
@@ -46,7 +51,8 @@ internal fun AdminRoute(email: String, vm: StoreApplicationsViewModel, complaint
     settlements: AdminFinanceViewModel? = null, policy: FinancialPolicyViewModel? = null,
     notifications: NotificationsViewModel? = null, cancellations: AdminCancellationsViewModel? = null,
     storeChanges: StoreChangeReviewViewModel? = null, onChangePassword: (() -> Unit)? = null,
-    statistics: FinanceStatisticsViewModel? = null, payments: AdminPaymentsViewModel? = null) {
+    statistics: FinanceStatisticsViewModel? = null, payments: AdminPaymentsViewModel? = null,
+    sessionsContent: (@Composable () -> Unit)? = null) {
     val state = vm.state
     val cases = complaints.state
     val finance = refunds?.state
@@ -60,6 +66,7 @@ internal fun AdminRoute(email: String, vm: StoreApplicationsViewModel, complaint
     var casesTab by rememberSaveable { mutableStateOf(AdminCasesTab.COMPLAINTS) }
     var tab by rememberSaveable { mutableStateOf(AdminTab.OVERVIEW) }
     var showAccount by rememberSaveable { mutableStateOf(false) }
+    var confirmLogout by rememberSaveable { mutableStateOf(false) }
     var showNotes by rememberSaveable { mutableStateOf(false) }
     var showMap by rememberSaveable(state.selectedKey) { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -105,7 +112,9 @@ internal fun AdminRoute(email: String, vm: StoreApplicationsViewModel, complaint
     LaunchedEffect(finance?.notice) { finance?.notice?.let { snackbar.showSnackbar(it); refunds.consumeNotice() } }
     LaunchedEffect(state.notice) { state.notice?.let { snackbar.showSnackbar(it); vm.consumeNotice() } }
     LaunchedEffect(cases.notice) { cases.notice?.let { snackbar.showSnackbar(it); complaints.consumeNotice() } }
-    val back: () -> Unit = { if (!state.busy && !cases.busy && finance?.busy != true && supervisionState?.busy != true && people?.busy != true && settlementState?.busy != true && policyState?.busy != true) {
+    val canLeave = !state.busy && !cases.busy && finance?.busy != true && supervisionState?.busy != true &&
+        people?.busy != true && settlementState?.busy != true && policyState?.busy != true
+    val back: () -> Unit = { if (canLeave) {
         if (policyState?.draft != null) policy.back()
         else if (settlementState?.draft != null || settlementState?.selectedKey != null) settlements.back()
         else if (people?.selectedKey != null) users.back()
@@ -157,7 +166,7 @@ internal fun AdminRoute(email: String, vm: StoreApplicationsViewModel, complaint
             finance?.selected != null && finance.transferAction != null -> AdminRefundTransferScreen(finance, back, refunds::bankTransactionId,
                 refunds::transferredAt, refunds::evidence, refunds::note, refunds::reviewTransfer, refunds::submitTransfer, refunds::dismiss)
             finance?.selected != null -> AdminRefundDetailScreen(finance, back, refunds::prepare, refunds::refresh,
-                onTransfer = refunds::prepareTransfer, loadRecipient = refunds::recipient)
+                onTransfer = refunds::prepareTransfer, loadRecipient = refunds::recipient, reviewRecipient = refunds::reviewRecipient)
             cases.selected != null && cases.decision != null -> AdminComplaintDecisionScreen(cases, back, complaints::decide,
                 complaints::note, complaints::amount, complaints::prepareConfirmation, complaints::confirm, complaints::dismissConfirmation, complaints::liability)
             cases.selected != null -> AdminComplaintDetailScreen(cases, back, complaints::receive, complaints::decide, complaints::refresh,
@@ -233,12 +242,27 @@ internal fun AdminRoute(email: String, vm: StoreApplicationsViewModel, complaint
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 110.dp))
     }
-    if (showAccount) AlertDialog(onDismissRequest = { showAccount = false }, title = { Text("Quản trị viên") },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(email)
+    if (showAccount) ModalBottomSheet(onDismissRequest = { showAccount = false },
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Tài khoản quản trị viên", style = MaterialTheme.typography.titleLarge)
+            Text(email, style = MaterialTheme.typography.bodyMedium)
+            sessionsContent?.invoke()
             if (onChangePassword != null) TextButton({ showAccount = false; onChangePassword() }) { Text("Đổi mật khẩu") }
-        } }, confirmButton = { TextButton({ showAccount = false; onLogout() }, enabled = !state.busy && !cases.busy && finance?.busy != true && supervisionState?.busy != true && people?.busy != true && settlementState?.busy != true && policyState?.busy != true) { Text("Đăng xuất") } },
-        dismissButton = { TextButton({ showAccount = false }) { Text("Đóng") } })
+            OutlinedButton({ confirmLogout = true }, Modifier.fillMaxWidth(), enabled = canLeave) {
+                Text("Đăng xuất khỏi thiết bị này")
+            }
+        }
+    }
+    if (confirmLogout) AlertDialog(onDismissRequest = { confirmLogout = false },
+        title = { Text("Đăng xuất tài khoản quản trị trên thiết bị này?") },
+        dismissButton = { TextButton({ confirmLogout = false }) { Text("Ở lại") } },
+        confirmButton = { TextButton({
+            confirmLogout = false
+            showAccount = false
+            onLogout()
+        }, enabled = canLeave) { Text("Đăng xuất") } })
 }
 
 @Composable
@@ -250,9 +274,11 @@ internal fun AdminShell(tab: AdminTab, onTab: (AdminTab) -> Unit, onAccount: () 
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FoodRescueBrand()
             Spacer(Modifier.weight(1f))
-            Text("Quản trị viên", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TextButton(onAccount, modifier = Modifier.semantics { contentDescription = "Tài khoản quản trị viên" }) {
+                Text("Tài khoản")
+                FoodRescueGlyph(FoodRescueIcon.CHEVRON, Modifier.size(16.dp))
+            }
             if (notifications?.state?.available == true) NotificationBell(notifications.state.badge, onNotifications)
-            IconButton(onAccount) { FoodRescueGlyph(FoodRescueIcon.PERSON, description = "Tài khoản quản trị viên") }
         }
     }, bottomBar = { NavigationBar(containerColor = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
         AdminTab.entries.forEach { item -> NavigationBarItem(selected = item == tab, onClick = { onTab(item) }, enabled = item.available,

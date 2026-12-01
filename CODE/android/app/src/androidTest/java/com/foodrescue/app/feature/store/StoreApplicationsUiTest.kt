@@ -169,8 +169,11 @@ class StoreApplicationsUiTest {
         compose.waitUntil(10000) { compose.onAllNodesWithContentDescription("Tài khoản quản trị viên").fetchSemanticsNodes().isNotEmpty() }
         shot("actual-dashboard")
         compose.onNodeWithContentDescription("Tài khoản quản trị viên").performClick()
+        compose.onNodeWithText("Đăng xuất khỏi thiết bị này").performScrollTo().performClick()
+        compose.onNodeWithText("Ở lại").performClick()
+        compose.onNodeWithText("Đăng xuất khỏi thiết bị này").performScrollTo().performClick()
         compose.onNodeWithText("Đăng xuất").performClick()
-        compose.onNodeWithText("Đăng nhập", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription("Email").assertIsDisplayed()
     }
 
     @Test fun storeMapShowsSavedPinAndAddress() {

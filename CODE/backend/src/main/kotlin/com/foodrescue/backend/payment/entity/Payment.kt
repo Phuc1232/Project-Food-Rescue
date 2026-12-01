@@ -45,5 +45,6 @@ class Payment(
     var senderKeyId: String? = null,
 
     @field:Column(name = "sender_ciphertext", columnDefinition = "text")
-    var senderCiphertext: String? = null
+    var senderCiphertext: String? = null,
+    var reportedOrderCode: Long? = null
 ) : MutableEntity()

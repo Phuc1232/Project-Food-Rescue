@@ -25,6 +25,14 @@ internal class RemoteFinanceStatisticsRepository(private val api: AdminApi) : Fi
 /** BR-30: GET /admin/payments, POST …/{id}/assign, POST /admin/payment-reconciliation/run. */
 internal class RemoteAdminPaymentRepository(private val api: AdminApi) : AdminPaymentRepository {
     override val supportsLedgerReconciliation: Boolean get() = true
+    override suspend fun linkReviews(): List<PaymentLinkReview> = try {
+        allPages(key = LinkReviewDto::id) { api.linkReviews(it) }.map {
+            PaymentLinkReview(it.id, it.orderCode, it.providerOrderCode, it.expectedAmount, it.observedPaid)
+        }
+    } catch (failure: ApiException) {
+        if (failure.error is ApiError.NotFound) emptyList() else throw failure
+    }
+    override suspend fun resolveForeignLink(id: String, note: String) = apiCallNoContent { api.resolveForeignLink(id, LinkReviewNoteDto(note)) }
     override suspend fun inspect(id: String): PaymentInspection = coroutineScope {
         val payment = map(apiCall { api.paymentDetail(id) })
         val order = payment.orderId

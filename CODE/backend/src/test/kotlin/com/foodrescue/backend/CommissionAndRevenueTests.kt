@@ -26,7 +26,8 @@ class CommissionAndRevenueTests : StoreTestFixtures() {
         val batch=openOffer(storeId,owner,boxes=2); customer=user("customer@example.test")
         order=UUID.fromString(json(placeOrder(customer,batch,2))["id"].asString())
         val code=json(call("/api/v1/orders/$order/payment","POST",token=customer))["providerOrderCode"].asLong()
-        assertEquals(200,call("/api/v1/payments/webhooks/payos","POST",(gateway as FakePaymentGateway).webhookFor(code,60000,"paid")).statusCode())
+        assertEquals(200,call("/api/v1/payments/webhooks/payos","POST",(gateway as FakePaymentGateway).webhookFor(code,60000,"paid",
+            sender = com.foodrescue.backend.payment.dto.SenderBankAccount("MB","TEST CUSTOMER","000123450678"))).statusCode())
         payment=jdbc.queryForObject("select id from payment where order_id=?",UUID::class.java,order)!!
     }
     fun completed(total: Int=60000, rate: String="0.10") {

@@ -13,5 +13,6 @@ data class RefundConfirmRequest(
     @field:NotBlank @field:Pattern(regexp = "^[A-Za-z0-9._-]{4,64}$") val bankTransactionId: String?,
     @field:NotNull val transferredAt: Instant?,
     @field:NotNull val evidenceFileId: UUID?,
-    @field:Size(max = 1000) val note: String? = null
+    @field:Size(max = 1000) val note: String? = null,
+    val expectedVersion: Long? = null
 )

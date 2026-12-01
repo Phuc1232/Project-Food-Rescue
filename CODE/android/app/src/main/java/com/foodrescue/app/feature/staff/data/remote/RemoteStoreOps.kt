@@ -66,16 +66,13 @@ internal object StoreOpsMapping {
         else -> BatchControl.ENDED
     }
 
-    /** The server has no fixed batch size: a batch sells its eligible packed boxes. Allow packing headroom. */
     fun SaleBatchDto.toSaleBatch(counts: BoxCountsDto, category: BoxCategory = BoxCategory.MIXED, forPacking: Boolean = true): SaleBatch {
         val sold = counts.allocated + counts.delivered
-        val ended = control(status) == BatchControl.ENDED
         val control = if (!forPacking && status == "DRAFT") BatchControl.DRAFT else control(status)
-        val quantity = maxOf(1, counts.held + sold, if (ended) 0 else counts.packed + PACKING_HEADROOM)
         return SaleBatch(id, BoxTemplate(templateId, templateName, category, "", safetyWarnings, minimumValue, sellingPrice),
-            quantity, 0, parseInstantMillis(orderDeadline), parseInstantMillis(pickupStartsAt), parseInstantMillis(pickupEndsAt),
+            plannedQuantity ?: 0, salesStart?.let(::parseInstantMillis) ?: 0, parseInstantMillis(orderDeadline), parseInstantMillis(pickupStartsAt), parseInstantMillis(pickupEndsAt),
             control, held = counts.held, sold = sold, packed = counts.packed, eligible = counts.eligible,
-            handedOver = counts.delivered, rejected = counts.blocked, recheck = counts.awaitingInspection)
+            handedOver = counts.delivered, rejected = counts.blocked, recheck = counts.awaitingInspection, availableBoxes = counts.available)
     }
 
     fun storageOf(text: String) = BoxStorage.entries.firstOrNull { it.name == text.trim() } ?: when {
@@ -119,14 +116,13 @@ internal object StoreOpsMapping {
 
     fun wholeQuantity(text: String): Int? = runCatching { BigDecimal(text.trim()).intValueExact() }.getOrNull()?.takeIf { it > 0 }
 
-    const val PACKING_HEADROOM = 20
 }
 
 /** Loads batches (+ counts) and box details of a store. */
 internal suspend fun StoreOpsApi.storeBatches(store: String, forPacking: Boolean = true,
-    categories: Map<String, BoxCategory> = emptyMap()): List<SaleBatch> = coroutineScope {
+    categories: Map<String, BoxCategory> = emptyMap(), rows: List<SaleBatchDto>? = null): List<SaleBatch> = coroutineScope {
     with(StoreOpsMapping) {
-        apiCall { batches(store) }.map { batch -> async {
+        (rows ?: apiCall { batches(store) }).map { batch -> async {
             batch.toSaleBatch(apiCall { counts(store, batch.id) }, categories[batch.templateId] ?: BoxCategory.MIXED, forPacking)
         } }.awaitAll()
     }

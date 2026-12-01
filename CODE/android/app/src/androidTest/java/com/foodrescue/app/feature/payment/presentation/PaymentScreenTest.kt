@@ -19,11 +19,11 @@ class PaymentScreenTest {
     private var orders = 0
     private var rebooks = 0
 
-    private fun show(status: PaymentStatus) {
+    private fun show(status: PaymentStatus, linkCheck: com.foodrescue.app.feature.payment.domain.LinkCheck? = null, remainingSeconds: Long = 567) {
         compose.setContent {
             FoodRescueTheme {
-                PaymentScreen(PaymentUiState(QrPayment("FR123456789ABC", 78000, status, 1000),
-                    "Tiệm bánh Ban Mai", 2, "Thứ Ba, 10/11/2026\n18:00 – 20:00", "12 Nguyễn Huệ, Quận 1", 567,
+                PaymentScreen(PaymentUiState(QrPayment("FR123456789ABC", 78000, status, 1000, linkCheck = linkCheck),
+                    "Tiệm bánh Ban Mai", 2, "Thứ Ba, 10/11/2026\n18:00 – 20:00", "12 Nguyễn Huệ, Quận 1", remainingSeconds,
                     pickupCode = "FR123456789ABC"),
                     onBack = {}, onCheck = { checks++ }, onOrders = { orders++ }, onRebook = { rebooks++ })
             }
@@ -47,6 +47,14 @@ class PaymentScreenTest {
         assertEquals(1, checks)
     }
 
+    @Test fun conflictingCodeShowsStatusCheckWithoutQr() {
+        show(PaymentStatus.PROCESSING, com.foodrescue.app.feature.payment.domain.LinkCheck.UNDER_REVIEW)
+        compose.onNodeWithText("Đang đối chiếu mã thanh toán").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Mã QR thanh toán").assertDoesNotExist()
+        compose.onNodeWithText("Kiểm tra trạng thái").performClick()
+        assertEquals(1, checks)
+    }
+
     @Test fun processingCannotStartAnotherPayment() {
         show(PaymentStatus.PROCESSING)
         compose.onNodeWithText("Kiểm tra thanh toán").assertDoesNotExist()
@@ -55,6 +63,15 @@ class PaymentScreenTest {
         compose.onNodeWithText("Theo dõi trong Đơn hàng").performClick()
         assertEquals(1, orders)
         assertEquals(0, checks)
+    }
+
+    @Test fun expiringHoldHidesStatusCheckAndQr() {
+        show(PaymentStatus.PROCESSING, com.foodrescue.app.feature.payment.domain.LinkCheck.UNDER_REVIEW, remainingSeconds = 0)
+        compose.onNodeWithContentDescription("Mã QR thanh toán").assertDoesNotExist()
+        compose.onNodeWithText("Kiểm tra trạng thái").assertDoesNotExist()
+        compose.onNodeWithText("Đã hết hạn thanh toán").assertIsDisplayed()
+        compose.onNodeWithText("Đặt lại hộp").performClick()
+        assertEquals(1, rebooks)
     }
 
     @Test fun successOpensOrdersWithoutAnotherPaymentAction() {

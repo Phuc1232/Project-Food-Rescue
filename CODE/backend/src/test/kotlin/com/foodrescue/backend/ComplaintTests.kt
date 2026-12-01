@@ -90,8 +90,34 @@ class ComplaintTests : StoreTestFixtures() {
         val id=complaint(); assertEquals(200,decide(id).statusCode())
         val rid=jdbc.queryForObject("select id from refund_request where complaint_id=?",UUID::class.java,UUID.fromString(id))!!
         assertEquals(200,call("/api/v1/admin/refund-requests/$rid/approve","POST",mapOf("amount" to 30000,"note" to "Approved"),admin).statusCode())
-        val r=call("/api/v1/admin/refund-requests/$rid/confirm","POST",mapOf("bankTransactionId" to "BANK1","evidenceFileId" to imageId(admin),"transferredAt" to clock.time),admin)
+        val base = "/api/v1/admin/refund-requests/$rid"
+        val transfer = mapOf("bankTransactionId" to "BANK1", "evidenceFileId" to imageId(admin), "transferredAt" to clock.time)
+        assertEquals(409, call("$base/confirm", "POST", transfer, admin).statusCode())
+        val version = verifyRecipient(id, rid)
+        assertEquals(409, call("$base/confirm", "POST", transfer + ("expectedVersion" to version - 1), admin).statusCode())
+        val r = call("$base/confirm", "POST", transfer + ("expectedVersion" to version), admin)
         assertEquals(200,r.statusCode(),r.body()); assertEquals("CLOSED",json(call("/api/v1/complaints/$id",token=customer))["status"].asString())
+    }
+    private fun verifyRecipient(id: String, rid: UUID): Long {
+        val base = "/api/v1/admin/refund-requests/$rid"
+        fun version() = json(call(base, token = admin))["version"].asLong()
+        val path = "/api/v1/complaints/$id/refunds/$rid/recipient"
+        val fields = mapOf("bank" to "MB", "holder" to "TEST CUSTOMER", "number" to "000123450678")
+        val input = fields + ("expectedVersion" to version())
+        assertEquals(404, call(path, "POST", input, owner).statusCode())
+        val submitted = call(path, "POST", input, customer)
+        assertEquals(200, submitted.statusCode(), submitted.body())
+        assertFalse(submitted.body().contains("000123450678"))
+        val initial = version()
+        fun review(accept: Boolean, v: Long) = call("$base/recipient/review", "POST",
+            mapOf("accept" to accept, "expectedVersion" to v, "note" to "Check the payer name"), admin)
+        assertEquals(200, review(false, initial).statusCode())
+        assertEquals(409, review(true, initial).statusCode())
+        assertEquals(200, call(path, "POST", fields + ("expectedVersion" to version()), customer).statusCode())
+        assertEquals("000123450678", json(call("$base/recipient", token = admin))["account"]["number"].asString())
+        assertEquals(200, review(true, version()).statusCode())
+        assertEquals(409, call(path, "POST", fields + ("expectedVersion" to version()), customer).statusCode())
+        return version()
     }
     @Test fun `AC-07 additional refund uses original payment and forfeits compensation`() {
         noShow(); jdbc.update("""insert into refund_request(id,created_at,updated_at,version,order_id,payment_id,reason,requested_amount,status,reason_code)
@@ -177,7 +203,8 @@ class ComplaintTests : StoreTestFixtures() {
                 assertEquals(200,call("/api/v1/admin/refund-requests/$rid/fail","POST",mapOf("note" to "Bank unavailable"),admin).statusCode())
                 assertEquals("DECIDED",json(call("/api/v1/complaints/$id",token=customer))["status"].asString())
             }
-            val r=call("/api/v1/admin/refund-requests/$rid/confirm","POST",mapOf("bankTransactionId" to "MULTI-$index","evidenceFileId" to imageId(admin),"transferredAt" to clock.time),admin)
+            val version = verifyRecipient(id, rid!!)
+            val r=call("/api/v1/admin/refund-requests/$rid/confirm","POST",mapOf("expectedVersion" to version,"bankTransactionId" to "MULTI-$index","evidenceFileId" to imageId(admin),"transferredAt" to clock.time),admin)
             assertEquals(200,r.statusCode(),r.body())
             assertEquals(if(index==0) "DECIDED" else "CLOSED",json(call("/api/v1/complaints/$id",token=customer))["status"].asString())
         }

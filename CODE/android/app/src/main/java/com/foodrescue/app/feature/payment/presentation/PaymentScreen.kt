@@ -26,6 +26,7 @@ internal data class PaymentUiState(
     val address: String,
     val remainingSeconds: Long,
     val pickupCode: String? = null,
+    val remoteOrder: Boolean = false,
 )
 
 @Composable
@@ -38,7 +39,8 @@ internal fun PaymentScreen(
     modifier: Modifier = Modifier,
 ) {
     val payment = state.payment
-    val status = payment.status
+    val status = if (state.remainingSeconds == 0L && payment.status != PaymentStatus.SUCCEEDED) PaymentStatus.EXPIRED else payment.status
+    val linkCheck = payment.linkCheck.takeUnless { status == PaymentStatus.EXPIRED }
     val time = (state.remainingSeconds / 60).toString().padStart(2, '0') + ":" +
         (state.remainingSeconds % 60).toString().padStart(2, '0')
     FoodRescuePage("Thanh toán payOS", onBack, modifier, footer = {
@@ -46,18 +48,23 @@ internal fun PaymentScreen(
             PaymentStatus.READY -> "Kiểm tra thanh toán"
             PaymentStatus.PROCESSING -> "Theo dõi trong Đơn hàng"
             PaymentStatus.SUCCEEDED -> "Về Đơn hàng"
-            PaymentStatus.FAILED -> "Kiểm tra lại"
+            PaymentStatus.FAILED -> if (state.remoteOrder) "Tạo lại mã QR" else "Kiểm tra lại"
             PaymentStatus.EXPIRED -> "Đặt lại hộp"
         }
-        FoodRescueButton(label, when (status) {
+        FoodRescueButton(if (linkCheck != null) "Kiểm tra trạng thái" else label, if (linkCheck != null) onCheck else when (status) {
             PaymentStatus.READY, PaymentStatus.FAILED -> onCheck
             PaymentStatus.PROCESSING, PaymentStatus.SUCCEEDED -> onOrders
             PaymentStatus.EXPIRED -> onRebook
         }, Modifier.fillMaxWidth())
     }) {
-        if (status == PaymentStatus.READY) {
+        if (linkCheck != null) {
+            FoodRescueCard {
+                Text(linkCheck.title, style = MaterialTheme.typography.titleMedium)
+                Text("Nếu bạn đã chuyển khoản, vui lòng không chuyển thêm. Kiểm tra trạng thái để xem kết quả.")
+            }
+        } else if (status == PaymentStatus.READY) {
             PaymentQrCard(payment.amount, time, qrPayload = payment.qrPayload, checkoutUrl = payment.checkoutUrl,
-                transferDescription = payment.transferDescription)
+                transferDescription = payment.transferDescription, remoteOrder = state.remoteOrder)
         } else {
             PaymentStatusHeader(status)
             if (status == PaymentStatus.SUCCEEDED && state.pickupCode != null) PickupCodeCard(state.pickupCode)

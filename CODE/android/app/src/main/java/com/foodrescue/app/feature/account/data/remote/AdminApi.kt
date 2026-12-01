@@ -27,6 +27,8 @@ internal interface AdminApi {
     @GET("api/v1/admin/stores/{id}") suspend fun store(@Path("id") id: String): AdminStoreDetailDto
     @POST("api/v1/admin/stores/{id}/status") suspend fun storeStatus(@Path("id") id: String, @Body body: StoreStatusDto): AdminStoreDetailDto
     @GET("api/v1/admin/finance/statistics") suspend fun financeStatistics(@Query("storeId") storeId: String?, @Query("from") from: String?): FinanceStatisticsDto
+    @GET("api/v1/admin/payment-link-reviews") suspend fun linkReviews(@Query("page") page: Int, @Query("size") size: Int = MAX_PAGE_SIZE): PageDto<LinkReviewDto>
+    @POST("api/v1/admin/payment-link-reviews/{id}/foreign") suspend fun resolveForeignLink(@Path("id") id: String, @Body body: LinkReviewNoteDto): Response<Unit>
     @GET("api/v1/admin/payments/{id}") suspend fun paymentDetail(@Path("id") id: String): AdminPaymentDto
     @GET("api/v1/admin/orders/{id}/money") suspend fun orderMoney(@Path("id") id: String): com.foodrescue.app.feature.finance.data.remote.AdminOrderMoneyDto
     @GET("api/v1/admin/finance/orders/{id}/ledger") suspend fun orderLedger(@Path("id") id: String): com.foodrescue.app.feature.finance.data.remote.OrderLedgerDto
@@ -59,6 +61,8 @@ internal interface AdminApi {
     @GET("api/v1/admin/refund-requests") suspend fun refunds(@Query("page") page: Int = 0, @Query("size") size: Int = MAX_PAGE_SIZE): PageDto<RefundRequestDto>
     @GET("api/v1/admin/refund-requests/{id}") suspend fun refund(@Path("id") id: String): RefundRequestDto
     @GET("api/v1/admin/refund-requests/{id}/recipient") suspend fun refundRecipient(@Path("id") id: String): RefundRecipientResponseDto
+    @POST("api/v1/admin/refund-requests/{id}/recipient/review")
+    suspend fun reviewRecipient(@Path("id") id: String, @Body body: ReviewRecipientDto): RefundRequestDto
     @POST("api/v1/admin/refund-requests/{id}/approve") suspend fun approveRefund(@Path("id") id: String, @Body body: RefundApproveDto): RefundRequestDto
     @POST("api/v1/admin/refund-requests/{id}/confirm") suspend fun confirmRefund(@Path("id") id: String, @Body body: RefundConfirmDto): RefundRequestDto
     @POST("api/v1/admin/refund-requests/{id}/fail") suspend fun failRefund(@Path("id") id: String, @Body body: NoteDto): RefundRequestDto
@@ -132,6 +136,9 @@ internal interface AdminApi {
     val orderCode: String? = null, val orderId: String? = null, @Serializable(with = MoneySerializer::class) val amount: Long = 0, val status: String = "", val bucket: String = "",
     val receivedAt: String, val verifiedAt: String? = null, val refundReason: String? = null)
 @Serializable internal data class PaymentAssignDto(val orderCode: String, val note: String)
+@Serializable internal data class LinkReviewDto(val id: String, val orderCode: String, val providerOrderCode: Long,
+    val expectedAmount: Long, val observedPaid: Long? = null)
+@Serializable internal data class LinkReviewNoteDto(val note: String)
 @Serializable internal data class ReconciliationReportDto(val checked: Int = 0, val expiredRequests: Int = 0, val ordersReleased: Int = 0,
     val missingWebhook: Int = 0, val providerErrors: Int = 0)
 @Serializable internal data class AuditLogDto(val id: String, val entityType: String = "", val action: String = "", val actorDisplayName: String? = null,
@@ -188,11 +195,14 @@ internal interface AdminApi {
     @Serializable(with = MoneySerializer::class) val paymentAmount: Long? = null,
     @Serializable(with = MoneySerializer::class) val refundableFromPayment: Long? = null,
     val customerName: String? = null, val createdAt: String,
-    val approvedAt: String? = null, val attempts: List<RefundAttemptDto> = emptyList())
+    val approvedAt: String? = null, val attempts: List<RefundAttemptDto> = emptyList(),
+    val recipientStatus: String? = null, val recipientLastFour: String? = null, val recipientNote: String? = null,
+    val version: Long = 0)
 @Serializable internal class RefundRecipientDto(val bank: String, val holder: String, val number: String)
-@Serializable internal class RefundRecipientResponseDto(val account: RefundRecipientDto? = null)
+@Serializable internal class RefundRecipientResponseDto(val account: RefundRecipientDto? = null, val version: Long = 0)
+@Serializable internal class ReviewRecipientDto(val accept: Boolean, val expectedVersion: Long, val note: String?)
 @Serializable internal data class RefundConfirmDto(val bankTransactionId: String, val transferredAt: String, val evidenceFileId: String,
-    val note: String? = null)
+    val note: String? = null, val expectedVersion: Long? = null)
 @Serializable internal data class RefundApproveDto(@Serializable(with = MoneySerializer::class) val amount: Long, val note: String)
 @Serializable internal data class AdminSettlementDto(val id: String, val storeId: String, val settlementCode: String = "", val periodStartsAt: String,
     val periodEndsAt: String, val status: String, @Serializable(with = MoneySerializer::class) val payableAmount: Long = 0,

@@ -12,6 +12,25 @@ import org.junit.Test
 import java.util.concurrent.CopyOnWriteArrayList
 
 class FinanceDetailsRemoteTest {
+    @Test fun adminReadsDisputedAmountsAndRecordsEvidence() = runBlocking {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse.Builder().body("""{"content":[{"id":"review","orderCode":"FR1","providerOrderCode":100006,"expectedAmount":10000,"observedPaid":2000}],"totalPages":1}""").build())
+            server.enqueue(MockResponse.Builder().code(204).build())
+            server.start()
+            val http = HttpClientFactory(ApiConfig(server.url("/").toString()), InMemoryTokenStore(), SessionEvents())
+            val repo = RemoteAdminPaymentRepository(http.create())
+            val review = repo.linkReviews().single()
+            assertEquals(10000L, review.expectedAmount)
+            assertEquals(2000L, review.observedPaid)
+            repo.resolveForeignLink(review.id, "Verified original receipt")
+            assertEquals("/api/v1/admin/payment-link-reviews", server.takeRequest().url.encodedPath)
+            val resolution = server.takeRequest()
+            assertEquals("POST", resolution.method)
+            assertEquals("/api/v1/admin/payment-link-reviews/review/foreign", resolution.url.encodedPath)
+            assertEquals("""{"note":"Verified original receipt"}""", resolution.body!!.utf8())
+        }
+    }
+
     private val ledger = """{"orderId":"o","orderCode":"FR1","balanced":false,"collectedVerified":30000.00,"refundedVerified":0,"netCollected":30000,
         "grossCommission":6000,"commissionAdjustment":0,"netCommission":6000,"grossStorePayable":24000,"storeAdjustment":-1000.00,"netStorePayable":23000,
         "grossNoShowCompensation":0,"noShowAdjustment":0,"netNoShowCompensation":0,"netAllocated":29000,

@@ -16,10 +16,11 @@ class FakePaymentGateway(private val mapper: ObjectMapper) : PaymentGateway {
     @Volatile var failNext: PaymentGatewayException.Kind? = null
     val created = java.util.concurrent.atomic.AtomicInteger()
 
+    @Synchronized
     override fun createLink(request: PaymentLinkRequest): PaymentLink {
         maybeFail()
         val existing = links[request.orderCode]
-        if (existing != null && existing.status == PaymentLinkStatus.PENDING)
+        if (existing != null)
             throw PaymentGatewayException(PaymentGatewayException.Kind.REJECTED, "payOS rejected the request: code=231 desc=Đơn thanh toán đã tồn tại",
                 providerCode = PaymentGatewayException.PAYOS_LINK_EXISTS)
         val id = UUID.randomUUID().toString().replace("-", "")
@@ -30,7 +31,8 @@ class FakePaymentGateway(private val mapper: ObjectMapper) : PaymentGateway {
 
     override fun getLink(orderCode: Long): PaymentLinkInfo {
         maybeFail()
-        return links[orderCode] ?: throw PaymentGatewayException(PaymentGatewayException.Kind.REJECTED, "payOS rejected the request: code=101 desc=not found", providerCode = "101")
+        return links[orderCode] ?: throw PaymentGatewayException(PaymentGatewayException.Kind.REJECTED, "Link not found",
+            providerCode = PaymentGatewayException.PAYOS_LINK_NOT_FOUND)
     }
 
     override fun cancelLink(orderCode: Long, reason: String): PaymentLinkInfo {

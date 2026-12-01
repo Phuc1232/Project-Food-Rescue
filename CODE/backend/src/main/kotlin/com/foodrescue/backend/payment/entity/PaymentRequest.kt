@@ -51,5 +51,11 @@ class PaymentRequest(
     var reconcileNote: String? = null,
 
     @field:Column(name = "reconciled_at", nullable = true)
-    var reconciledAt: Instant? = null
+    var reconciledAt: Instant? = null,
+    var linkReview: Boolean = false,
+    var observedPaid: Long? = null,
+    var reviewResolved: Boolean = false,
+    var createLeaseUntil: Instant? = null,
+    var createAttempted: Boolean = false,
+    var legacyProbe: Boolean = false
 ) : MutableEntity()

@@ -56,11 +56,12 @@ class SaleBatchService(
             ?: throw invalid(listOf(FieldViolation("templateId", "Active template not found")))
         val errors = mutableListOf<FieldViolation>()
         val (selling, minimum) = money(r.sellingPrice ?: template.defaultSellingPrice, r.minimumValue ?: template.defaultMinimumValue, errors)
-        errors += window.check(store, r.orderDeadline!!, r.pickupStartsAt!!, r.pickupEndsAt!!, requireFutureDeadline = true)
+        validateStart(r.salesStart, r.orderDeadline!!, errors)
+        errors += window.check(store, r.orderDeadline, r.pickupStartsAt!!, r.pickupEndsAt!!, requireFutureDeadline = true)
         if (errors.isNotEmpty()) throw invalid(errors)
         val owner = accounts.findById(ownerId).orElse(null) ?: authenticationFailed()
         val b = batches.saveAndFlush(SaleBatch(store, template, window.saleDate(store, r.pickupStartsAt), selling!!, minimum!!, r.orderDeadline,
-            r.pickupStartsAt, r.pickupEndsAt, template.safetyWarnings, SaleBatchStatus.DRAFT))
+            r.pickupStartsAt, r.pickupEndsAt, template.safetyWarnings, SaleBatchStatus.DRAFT, plannedQuantity = r.plannedQuantity, salesStart = r.salesStart))
         history.record(owner, store, ENTITY, b.id!!, "SALE_BATCH_CREATED", null, views.snapshot(b) + mapOf("templateId" to template.id))
         return views.view(b)
     }
@@ -73,22 +74,31 @@ class SaleBatchService(
         if (b.version != r.version) throw ApiException(409, "CONFLICT", "Sale batch has changed; reload and try again")
         if (b.status !in EDITABLE) throw ApiException(409, "CONFLICT", "Only DRAFT or PAUSED batches can be edited")
         val termsChanged = listOf(r.sellingPrice, r.minimumValue, r.pickupStartsAt, r.pickupEndsAt, r.safetyWarnings).any { it != null }
-        if (termsChanged && hasOrders(b.id!!)) throw ApiException(409, "CONFLICT", "Batch has orders; only orderDeadline can change")
+        val startChanged = r.salesStart != null && r.salesStart != b.salesStart
+        if (startChanged && b.status != SaleBatchStatus.DRAFT) throw ApiException(409, "CONFLICT", "Only a draft may change its sales start")
+        if ((termsChanged || startChanged || (r.plannedQuantity != null && r.plannedQuantity != b.plannedQuantity)) && hasOrders(b.id!!)) throw ApiException(409, "CONFLICT", "Batch has orders; only orderDeadline can change")
         val errors = mutableListOf<FieldViolation>()
         val warnings = r.safetyWarnings?.trim()?.also { if (it.isEmpty()) errors += FieldViolation("safetyWarnings", "Must not be blank") }
         val (selling, minimum) = money(r.sellingPrice ?: b.sellingPrice, r.minimumValue ?: b.minimumValue, errors)
         val deadline = r.orderDeadline ?: b.orderDeadline; val start = r.pickupStartsAt ?: b.pickupStartsAt; val end = r.pickupEndsAt ?: b.pickupEndsAt
+        validateStart(r.salesStart ?: b.salesStart, deadline, errors)
         errors += window.check(b.store, deadline, start, end, requireFutureDeadline = r.orderDeadline != null)
         if (errors.isNotEmpty()) throw invalid(errors)
         val before = views.snapshot(b)
         b.sellingPrice = selling!!; b.minimumValue = minimum!!; b.orderDeadline = deadline; b.pickupStartsAt = start; b.pickupEndsAt = end
         b.saleDate = window.saleDate(b.store, start); warnings?.let { b.safetyWarnings = it }
+        r.salesStart?.let { b.salesStart = it }
+        r.plannedQuantity?.let { b.plannedQuantity = it }
         val after = views.snapshot(b)
         if (before == after) return views.view(b)
         batches.saveAndFlush(b)
         val owner = accounts.findById(ownerId).orElse(null) ?: authenticationFailed()
         history.record(owner, b.store, ENTITY, b.id!!, "SALE_BATCH_UPDATED", before.filter { (k, v) -> after[k] != v }, after.filter { (k, v) -> before[k] != v })
         return views.view(b)
+    }
+
+    private fun validateStart(start: java.time.Instant?, deadline: java.time.Instant, errors: MutableList<FieldViolation>) {
+        if (start != null && !start.isBefore(deadline)) errors += FieldViolation("salesStart", "Must be before order deadline")
     }
 
     private fun hasOrders(batchId: UUID) = jdbc.queryForObject("SELECT count(*) FROM customer_order WHERE sale_batch_id = ?", Long::class.java, batchId)!! > 0

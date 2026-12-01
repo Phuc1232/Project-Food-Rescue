@@ -308,7 +308,13 @@ internal class RemoteAdminRefundRepository(private val api: AdminApi, private va
     override suspend fun load(): List<RefundCase> = allPages(key = RefundRequestDto::id) { api.refunds(page = it) }.map(::map)
 
     override suspend fun recipient(requestId: String): RefundRecipient? =
-        apiCall { api.refundRecipient(requestId) }.account?.let { RefundRecipient(it.bank, it.holder, it.number) }
+        apiCall { api.refundRecipient(requestId) }.let { response ->
+            response.account?.let { RefundRecipient(it.bank, it.holder, it.number, response.version) }
+        }
+
+    override suspend fun reviewRecipient(requestId: String, version: Long, accept: Boolean, note: String?) {
+        apiCall { api.reviewRecipient(requestId, ReviewRecipientDto(accept, version, note)) }
+    }
 
     override suspend fun decide(expected: RefundCase, approve: Boolean, note: String): RefundCase {
         if (!approve) throw ApiException(ApiError.Conflict("REFUND_CANNOT_BE_REJECTED",
@@ -322,12 +328,15 @@ internal class RemoteAdminRefundRepository(private val api: AdminApi, private va
         val fileId = evidence[transfer.evidenceUri] ?: files.upload(transfer.evidenceUri, "chung-tu-hoan-tien").id
             .also { evidence[transfer.evidenceUri] = it }
         val body = RefundConfirmDto(transfer.bankTransactionId.trim(), formatInstant(transfer.transferredAtMillis), fileId,
-            transfer.note.trim().ifBlank { null })
+            transfer.note.trim().ifBlank { null }, expected.server?.version)
         return try { map(apiCall { api.confirmRefund(expected.id, body) }) }
         catch (failure: ApiException) {
             if (failure.error !is ApiError.Conflict) throw failure
             // Same status as when the admin opened the form → the only remaining 409 is a reused bank transaction id.
-            if (map(apiCall { api.refund(expected.id) }).status == expected.status) throw DuplicateBankTransaction() else throw StaleRefund()
+            val fresh = map(apiCall { api.refund(expected.id) })
+            if (fresh.status != expected.status || fresh.server?.version != expected.server?.version || !fresh.destinationReady)
+                throw StaleRefund()
+            throw DuplicateBankTransaction()
         }
     }
 
@@ -340,7 +349,7 @@ internal class RemoteAdminRefundRepository(private val api: AdminApi, private va
     /** The obligation must still be in the state the admin reviewed (approved, not yet fulfilled). */
     private suspend fun current(expected: RefundCase) {
         val now = map(apiCall { api.refund(expected.id) })
-        if (now.status != expected.status || !now.canRecordTransfer) throw StaleRefund()
+        if (now.status != expected.status || now.server?.version != expected.server?.version || !now.canRecordTransfer) throw StaleRefund()
     }
 
     internal fun map(r: RefundRequestDto): RefundCase {
@@ -375,7 +384,7 @@ internal class RemoteAdminRefundRepository(private val api: AdminApi, private va
         }
         return RefundCase(r.customerName ?: r.orderCode, r.orderId, r.id, source, r.orderId, reason, amount, created, null, transaction,
             server = RefundServerFacts(r.orderCode.ifBlank { r.orderId.take(8) }, r.customerName.orEmpty(),
-                r.refundableFromPayment ?: 0, r.paymentAmount ?: 0, r.refundedAmount, r.paymentReference))
+                r.refundableFromPayment ?: 0, r.paymentAmount ?: 0, r.refundedAmount, r.paymentReference, r.recipientStatus, r.version))
     }
 }
 

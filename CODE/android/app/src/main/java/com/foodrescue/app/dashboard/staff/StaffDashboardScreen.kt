@@ -100,8 +100,8 @@ internal fun StaffDashboardScreen(state: StaffPackingUiState, onBegin: (String) 
                         Text("Nhận ${boxDateTime(batch.pickupStart)}", style = MaterialTheme.typography.bodySmall)
                     }
                     Text("Giá trị mỗi hộp từ ${money(batch.template.minimumValue)}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Row { Text("Tiến độ chuẩn bị", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall); Text("${batch.prepared}/${batch.packingTarget} hộp", style = MaterialTheme.typography.labelMedium) }
-                    LinearProgressIndicator(progress = { (batch.prepared.toFloat() / batch.packingTarget.coerceAtLeast(1)).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(5.dp))
+                    Row { Text("Tiến độ chuẩn bị", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall); Text(if (batch.quantity > 0) "${batch.prepared}/${batch.packingTarget} hộp" else "${batch.prepared} hộp đã chuẩn bị", style = MaterialTheme.typography.labelMedium) }
+                    if (batch.quantity > 0) LinearProgressIndicator(progress = { (batch.prepared.toFloat() / batch.packingTarget.coerceAtLeast(1)).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(5.dp))
                     if (batch.rejected + batch.expired > 0) Text("${batch.rejected} hộp không đạt · ${batch.expired} hộp hết hạn", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     FoodRescueButton(if (state.draft.id.isEmpty()) "Đóng gói hộp" else "Tiếp tục bản nháp", { onBegin(batch.id) }, Modifier.fillMaxWidth(), enabled = state.canPrepare)
                 }

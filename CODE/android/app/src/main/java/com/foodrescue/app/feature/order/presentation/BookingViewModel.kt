@@ -190,6 +190,10 @@ internal class BookingViewModel(
     fun openPayment(id: String): Boolean {
         if (remote != null) {
             val order = state.reservations.firstOrNull { it.id == id } ?: return false
+            if (order.payment?.linkCheck != null) {
+                remoteAction(id, open = "payment:$id") { remote.refresh(id) }
+                return false
+            }
             if (order.payment?.status == PaymentStatus.SUCCEEDED || order.payment?.qrPayload != null || order.payment?.checkoutUrl != null) return true
             remoteAction(id, open = "payment:$id") { remote.requestPayment(id) }
             return false
@@ -209,6 +213,15 @@ internal class BookingViewModel(
 
     fun checkPayment(id: String) {
         if (remote != null) {
+            val payment = state.reservations.firstOrNull { it.id == id }?.payment
+            if (payment?.linkCheck == LinkCheck.UNDER_REVIEW || payment?.linkCheck == LinkCheck.VERIFYING_PAYMENT) {
+                remoteAction(id) { remote.refresh(id) }
+                return
+            }
+            if (payment?.linkCheck != null || payment?.status == PaymentStatus.FAILED) {
+                remoteAction(id) { remote.requestPayment(id) }
+                return
+            }
             checking += id
             state.reservations.firstOrNull { it.id == id }?.let { order -> order.payment?.let { mirror(order.copy(payment = it.copy(status = PaymentStatus.PROCESSING))) } }
             poll(remote, id); return

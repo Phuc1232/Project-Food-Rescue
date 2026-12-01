@@ -17,6 +17,14 @@ import java.util.concurrent.TimeUnit
  * APIs yet (T4.3, T5.2), so they are inserted with SQL.
  */
 abstract class StoreTestFixtures : AuthTestFixtures() {
+    companion object {
+        @JvmStatic
+        @org.springframework.test.context.DynamicPropertySource
+        fun storePaymentGateway(registry: org.springframework.test.context.DynamicPropertyRegistry) {
+            registry.add("payment.gateway") { "fake" }
+        }
+    }
+
     val pdf = "%PDF-1.7\n".toByteArray() + ByteArray(256)
 
     /** A fixed application clock must include the policy just seeded by PostgreSQL's clock.

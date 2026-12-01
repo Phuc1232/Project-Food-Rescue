@@ -45,7 +45,8 @@ internal interface StoreOpsApi {
 @Serializable internal data class SaleBatchDto(val id: String, val templateId: String, val templateName: String, val saleDate: String = "",
     @Serializable(with = MoneySerializer::class) val sellingPrice: Long, @Serializable(with = MoneySerializer::class) val minimumValue: Long,
     val orderDeadline: String, val pickupStartsAt: String, val pickupEndsAt: String, val safetyWarnings: String = "",
-    val status: String, val statusReason: String? = null, val version: Long = 0, val available: Long = 0)
+    val status: String, val statusReason: String? = null, val version: Long = 0, val available: Long = 0,
+    val salesStart: String? = null, val plannedQuantity: Int? = null)
 @Serializable internal data class PrefillItemDto(val menuItemId: String, val quantity: Int, val status: String, @Serializable(with = MoneySerializer::class) val currentUnitPrice: Long)
 @Serializable internal data class BoxCountsDto(val packed: Int = 0, val eligible: Int = 0, val held: Int = 0, val allocated: Int = 0,
     val delivered: Int = 0, val blocked: Int = 0, val awaitingInspection: Int = 0, val ineligible: Int = 0, val available: Int = 0)

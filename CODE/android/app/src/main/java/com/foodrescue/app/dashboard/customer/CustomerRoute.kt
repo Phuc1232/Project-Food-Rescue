@@ -174,7 +174,7 @@ internal fun CustomerRoute(
         PaymentScreen(PaymentUiState(paymentReservation.payment, paymentBox.store, paymentReservation.quantity,
             bookingDate(paymentReservation.pickup.startMillis) + "\n" + bookingHours(paymentReservation.pickup),
             paymentBox.location?.address ?: paymentBox.district, paymentReservation.remainingSeconds(bookingState.nowMillis),
-            paymentReservation.pickupCode(bookingState.nowMillis)),
+            paymentReservation.pickupCode(bookingState.nowMillis), remoteOrder = paymentReservation.isRemote),
             back, onCheck = { booking.checkPayment(paymentId) },
             onOrders = {
                 booking.selectFilter(OrderFilter.ALL)

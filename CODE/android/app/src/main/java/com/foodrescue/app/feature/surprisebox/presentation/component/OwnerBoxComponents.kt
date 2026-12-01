@@ -19,7 +19,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
-internal fun boxDateTime(millis: Long): String = SimpleDateFormat("HH:mm · dd/MM/yyyy", Locale.forLanguageTag("vi-VN")).format(Date(millis))
+internal fun boxDateTime(millis: Long): String = if (millis <= 0) "Chưa thiết lập" else SimpleDateFormat("HH:mm · dd/MM/yyyy", Locale.forLanguageTag("vi-VN")).format(Date(millis))
 
 @Composable
 internal fun BatchStatusBadge(status: BatchStatus, modifier: Modifier = Modifier) {
@@ -67,7 +67,7 @@ internal fun BoxDateTimeField(label: String, value: Long, onChange: (Long) -> Un
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(label, style = MaterialTheme.typography.labelLarge)
         OutlinedButton(onClick = {
-            val calendar = Calendar.getInstance().apply { timeInMillis = value; set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
+            val calendar = Calendar.getInstance().apply { if (value > 0) timeInMillis = value; set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }
             dateDialog = DatePickerDialog(context, { _, year, month, day ->
                 calendar.set(year, month, day)
                 timeDialog = TimePickerDialog(context, { _, hour, minute ->
@@ -85,9 +85,9 @@ internal fun BoxDateTimeField(label: String, value: Long, onChange: (Long) -> Un
 @Composable
 internal fun BoxStock(batch: SaleBatch, modifier: Modifier = Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        LinearProgressIndicator(progress = { batch.committed.toFloat() / batch.quantity }, modifier = Modifier.fillMaxWidth().height(6.dp))
+        if (batch.quantity > 0) LinearProgressIndicator(progress = { (batch.committed.toFloat() / batch.quantity).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth().height(6.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            BoxMetric("Còn lại", batch.remaining.toString(), Modifier.weight(1f))
+            BoxMetric("Có thể bán", batch.remaining.toString(), Modifier.weight(1f))
             BoxMetric("Đang giữ", batch.held.toString(), Modifier.weight(1f))
             BoxMetric("Đã bán", batch.sold.toString(), Modifier.weight(1f))
         }

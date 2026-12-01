@@ -13,7 +13,7 @@ internal data class OwnerBoxesUiState(
     val fields: Set<BoxField> = emptySet(), val error: String? = null, val message: String? = null,
     val confirmDiscard: Boolean = false, val pendingAction: BatchAction? = null, val toggleTemplateId: String? = null,
     val calculator: BoxValueCalculatorState = BoxValueCalculatorState(),
-    val supportsCover: Boolean = false,
+    val supportsCover: Boolean = false, val needsStatusRefresh: Boolean = false,
 ) {
     val selected: SaleBatch? get() = catalog.batches.firstOrNull { it.id == selectedId }
     val editedBatch: SaleBatch? get() = catalog.batches.firstOrNull { it.id == batchDraft.id }

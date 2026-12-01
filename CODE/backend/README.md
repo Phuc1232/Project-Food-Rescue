@@ -1,5 +1,9 @@
 # FoodRescue backend
 
+### Cấp mã thanh toán payOS
+
+Backend lưu bộ đếm theo kênh payOS ngoài database đơn hàng, mặc định tại `~/.foodrescue/payment-codes`. Các tiến trình dùng cùng kênh phải trỏ `PAYOS_CODE_REGISTRY_DIR` đến cùng thư mục bền vững hỗ trợ khóa file liên tiến trình. Khi chuyển máy, giữ thư mục này cùng với bản sao lưu. Với nhiều máy, dùng volume chia sẻ có hỗ trợ khóa file hoặc tách kênh payOS. Khi phục hồi, giữ bản bộ đếm mới nhất. Backend dành mã trước khi gọi payOS và đối chiếu định danh link khi nhận webhook.
+
 Independent Spring Boot / Kotlin Gradle project. Open this directory as the IDE project.
 Requires JDK 21. Package: com.foodrescue.backend.
 

@@ -105,7 +105,7 @@ internal interface OwnerApi {
     @Serializable(with = MoneySerializer::class) val defaultMinimumValue: Long, val coverFileId: String? = null)
 @Serializable internal data class TemplateStatusDto(val version: Long, val active: Boolean, val reason: String)
 @Serializable internal data class SaleBatchWriteDto(val version: Long? = null, val templateId: String? = null, val orderDeadline: String,
-    val pickupStartsAt: String, val pickupEndsAt: String)
+    val pickupStartsAt: String?, val pickupEndsAt: String?, val salesStart: String? = null, val plannedQuantity: Int? = null)
 @Serializable internal data class BatchActionDto(val action: String)
 
 @Serializable internal data class StoreOrderDetailDto(val order: OrderViewDto, val customerName: String = "", val money: OrderMoneyDto)

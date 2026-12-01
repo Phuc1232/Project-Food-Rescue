@@ -8,8 +8,11 @@ package com.foodrescue.backend.payment.gateway
 class PaymentGatewayException(val kind: Kind, message: String, cause: Throwable? = null, val providerCode: String? = null) : RuntimeException(message, cause) {
     enum class Kind { NOT_CONFIGURED, TIMEOUT, NETWORK, REJECTED, UNAVAILABLE, INVALID_RESPONSE }
 
+    val isMissingLink: Boolean get() = kind == Kind.REJECTED && providerCode == PAYOS_LINK_NOT_FOUND
+
     companion object {
         /** payOS: "Đơn thanh toán đã tồn tại". */
         const val PAYOS_LINK_EXISTS = "231"
+        const val PAYOS_LINK_NOT_FOUND = "101"
     }
 }

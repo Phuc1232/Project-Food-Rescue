@@ -14,10 +14,11 @@ import com.foodrescue.app.feature.refund.presentation.component.*
 @Composable
 internal fun AdminRefundDetailScreen(state: AdminRefundsState, onBack: () -> Unit,
     onPrepare: (Boolean) -> Unit, onRefresh: () -> Unit, modifier: Modifier = Modifier,
-    onTransfer: (RefundTransferAction) -> Unit = {}, loadRecipient: suspend (String) -> RefundRecipient? = { null }) {
+    onTransfer: (RefundTransferAction) -> Unit = {}, loadRecipient: suspend (String) -> RefundRecipient? = { null },
+    reviewRecipient: suspend (String, Long, Boolean, String?) -> Unit = { _, _, _, _ -> }) {
     val row = state.selected ?: return
     val canReject = row.source == RefundSource.STORE_CANCELLATION && row.status == AdminRefundStatus.PENDING
-    FoodRescuePage("Chi tiết hoàn tiền", onBack, modifier, footer = if (row.canRecordTransfer) ({
+    FoodRescuePage("Chi tiết hoàn tiền", onBack, modifier, footer = if (row.canRecordTransfer && row.destinationReady) ({
         FoodRescueButton(if (row.status == AdminRefundStatus.FAILED) "Xác nhận chuyển lại thành công" else "Xác nhận đã chuyển khoản",
             { onTransfer(RefundTransferAction.CONFIRM) }, Modifier.fillMaxWidth(), enabled = !state.busy && state.error == null)
         TextButton({ onTransfer(RefundTransferAction.FAIL) }, Modifier.fillMaxWidth(), enabled = !state.busy && state.error == null) {
@@ -31,7 +32,8 @@ internal fun AdminRefundDetailScreen(state: AdminRefundsState, onBack: () -> Uni
         RefundBadge(row.status)
         Text(money(row.amount), style = MaterialTheme.typography.headlineLarge, color = MaterialTheme.colorScheme.primary)
         Text(row.source.label, style = MaterialTheme.typography.titleMedium)
-        if (row.manualTransfer && row.canRecordTransfer) Text(if (row.status == AdminRefundStatus.FAILED)
+        if (row.canRecordTransfer && !row.destinationReady) Text(recipientLabel(row.server?.recipientStatus).orEmpty())
+        else if (row.manualTransfer && row.canRecordTransfer) Text(if (row.status == AdminRefundStatus.FAILED)
             "Lần chuyển gần nhất không thành công. Chuyển lại rồi ghi nhận mã giao dịch mới."
             else "Đã duyệt số tiền. Chuyển khoản cho khách rồi ghi nhận mã giao dịch và chứng từ.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         else if (row.status == AdminRefundStatus.PROCESSING) {
@@ -39,7 +41,7 @@ internal fun AdminRefundDetailScreen(state: AdminRefundsState, onBack: () -> Uni
             Text("Đang chờ kết quả hoàn tiền. Trạng thái sẽ tự cập nhật.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         state.error?.let { RefundError(it, onRefresh, !state.busy) }
-        if (row.canRecordTransfer) key(row.id) { RefundRecipientCard(row, loadRecipient) }
+        if (row.canRecordTransfer) key(row.id, row.server?.version) { RefundRecipientCard(row, loadRecipient, reviewRecipient) }
         if (!row.canProcess && row.status == AdminRefundStatus.PENDING) FoodRescueCard {
             Text("Chưa đủ điều kiện xử lý", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.titleMedium)
             Text(if (row.order == null && row.server == null) "Chưa tìm thấy đơn hàng gốc để đối chiếu." else "Khoản đề nghị vượt số tiền còn có thể hoàn hoặc thanh toán chưa được xác nhận.")

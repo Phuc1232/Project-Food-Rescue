@@ -65,7 +65,7 @@ class StoreSearchService(private val jdbc: NamedParameterJdbcTemplate, private v
     }
 
     private companion object {
-        val OPEN_OFFERS = "(SELECT count(*) FROM sale_batch b WHERE b.store_id = s.id AND b.status = 'OPEN' AND b.order_deadline > :now AND " +
+        val OPEN_OFFERS = "(SELECT count(*) FROM sale_batch b WHERE b.store_id = s.id AND b.status = 'OPEN' AND ${OfferQueryService.STARTED} AND b.order_deadline > :now AND " +
             "${com.foodrescue.backend.surprisebox.service.BatchAvailability.AVAILABLE_COUNT_SQL} > 0)"
     }
 }

@@ -73,13 +73,74 @@ class ManualRefundService(private val outbox: NotificationOutboxService,
     fun recipient(adminId: UUID, id: UUID): RefundRecipientView {
         val request = obligations.findById(id).orElse(null) ?: notFound()
         if (request.status != RefundRequestStatus.APPROVED) throw conflict("Approve the refund before viewing its destination")
-        val payment = request.payment ?: return RefundRecipientView(null)
-        val encrypted = payment.senderCiphertext ?: return RefundRecipientView(null)
-        val json = senderCodec.decryptRefundSender(payment.id!!, checkNotNull(payment.senderKeyId), encrypted)
-        val account = mapper.readValue(json, SenderBankAccount::class.java)
+        val account = readAccount(request) ?: return RefundRecipientView(null, request.version)
         val admin = accounts.findById(adminId).orElse(null) ?: authenticationFailed()
         history.record(admin, request.order.store, ENTITY, id, "REFUND_RECIPIENT_VIEWED", null, null)
-        return RefundRecipientView(account)
+        return RefundRecipientView(account, request.version)
+    }
+
+    private fun readAccount(r: RefundRequest): SenderBankAccount? {
+        val encrypted = r.recipientCiphertext
+        val json = if (encrypted != null) {
+            senderCodec.decryptRefundRecipient(r.id!!, checkNotNull(r.recipientKeyId), encrypted)
+        } else {
+            val p = r.payment ?: return null
+            val sender = p.senderCiphertext ?: return null
+            senderCodec.decryptRefundSender(p.id!!, checkNotNull(p.senderKeyId), sender)
+        }
+        return mapper.readValue(json, SenderBankAccount::class.java)
+    }
+
+    private fun storeAccount(r: RefundRequest, account: SenderBankAccount, status: String) {
+        r.recipientCiphertext = senderCodec.encryptRefundRecipient(r.id!!, mapper.writeValueAsString(account))
+        r.recipientKeyId = senderCodec.activeKeyId
+        r.recipientLastFour = account.number.takeLast(4)
+        r.recipientStatus = status
+        r.recipientNote = null
+    }
+
+    private fun checkVersion(r: RefundRequest, expected: Long?) {
+        if (r.version != expected) throw ApiException(409, "REFUND_CHANGED", "Reload the refund request")
+    }
+
+    @Transactional
+    fun submitRecipient(customerId: UUID, complaintId: UUID, id: UUID, input: SubmitRefundRecipient): RefundRequestView {
+        val r = obligations.findForUpdate(id)?.takeIf { it.order.customer.id == customerId && it.complaint?.id == complaintId }
+            ?: notFound()
+        checkVersion(r, input.expectedVersion)
+        if (r.status != RefundRequestStatus.APPROVED || r.destinationStatus() !in setOf("NEEDED", "NEEDS_EDIT"))
+            throw conflict("Refund is not awaiting account information")
+        val holder = input.holder.trim()
+        if (holder.length < 2 || holder.any { it.isISOControl() } || holder.none { it.isLetter() })
+            throw invalid(FieldViolation("holder", "Enter the account holder name"))
+        if (input.bank.trim().length < 2) throw invalid(FieldViolation("bank", "Select a bank"))
+        storeAccount(r, SenderBankAccount(input.bank.trim(), holder, input.number), "SUBMITTED")
+        obligations.saveAndFlush(r)
+        history.record(r.order.customer, r.order.store, ENTITY, id, "REFUND_RECIPIENT_SUBMITTED", null, mapOf("version" to r.version))
+        return views.view(r, false)
+    }
+
+    @Transactional
+    fun reviewRecipient(adminId: UUID, id: UUID, input: ReviewRefundRecipient): RefundRequestView {
+        val r = obligations.findForUpdate(id) ?: notFound()
+        checkVersion(r, input.expectedVersion)
+        if (r.status != RefundRequestStatus.APPROVED || r.recipientStatus != "SUBMITTED")
+            throw conflict("No submitted account awaiting review")
+        val note = input.note?.trim()
+        if (!input.accept && note.isNullOrBlank()) throw invalid(FieldViolation("note", "Enter a reason for correction"))
+        r.recipientStatus = if (input.accept) "VERIFIED" else "NEEDS_EDIT"
+        r.recipientNote = if (input.accept) null else note
+        obligations.saveAndFlush(r)
+        val code = if (input.accept) "REFUND_RECIPIENT_VERIFIED" else "REFUND_RECIPIENT_CORRECTION"
+        history.record(accounts.findById(adminId).orElseThrow(), r.order.store, ENTITY, id, code, null, mapOf("version" to r.version))
+        recipientNotice(r, code)
+        return views.view(r, true)
+    }
+
+    private fun recipientNotice(r: RefundRequest, code: String) {
+        val complaintId = r.complaint?.id ?: return
+        outbox.orderEvent(r.order, NType.REFUND, code, key = "$code:${r.id}:${r.version}",
+            payload = mapOf("refundRequestId" to r.id, "complaintId" to complaintId))
     }
 
     @Transactional
@@ -95,9 +156,12 @@ class ManualRefundService(private val outbox: NotificationOutboxService,
         if (amount > refundable) throw invalid(FieldViolation("amount", "Only $refundable can still be refunded from the original payment"))   // UC-72 E1
         val admin = accounts.findById(adminId).orElse(null) ?: authenticationFailed()
         o.approvedAmount = amount; o.approvedBy = admin; o.approvedAt = clock.instant(); o.status = RefundRequestStatus.APPROVED
+        if (o.destinationStatus() == "ORIGINAL" && o.recipientCiphertext == null)
+            storeAccount(o, checkNotNull(readAccount(o)), "ORIGINAL")
         obligations.saveAndFlush(o)
         history.record(admin, o.order.store, ENTITY, o.id!!, "REFUND_APPROVED", null, mapOf("amount" to amount, "note" to r.note!!.trim()))
-        outbox.orderEvent(o.order,NType.REFUND,"REFUND_APPROVED",key="REFUND_APPROVED:${o.id}:${o.version}",payload=mapOf("refundRequestId" to o.id,"amount" to amount))
+        if (o.destinationStatus() == "NEEDED") recipientNotice(o, "REFUND_RECIPIENT_NEEDED")
+        else outbox.orderEvent(o.order,NType.REFUND,"REFUND_APPROVED",key="REFUND_APPROVED:${o.id}:${o.version}",payload=mapOf("refundRequestId" to o.id,"amount" to amount,"complaintId" to o.complaint?.id))
         return views.view(o, true)
     }
 
@@ -108,6 +172,16 @@ class ManualRefundService(private val outbox: NotificationOutboxService,
         orders.findForUpdate(obligations.findOrderId(id) ?: notFound()) ?: notFound()
         val o = obligations.findForUpdate(id) ?: notFound()
         if (o.status != RefundRequestStatus.APPROVED) throw conflict("Refund obligation must be APPROVED (it is ${o.status})")
+        if (o.complaint != null) {
+            when (o.destinationStatus()) {
+                "VERIFIED" -> checkVersion(o, r.expectedVersion)
+                "ORIGINAL" -> {
+                    if (r.expectedVersion != null) checkVersion(o, r.expectedVersion)
+                    if (o.recipientCiphertext == null) storeAccount(o, checkNotNull(readAccount(o)), "ORIGINAL")
+                }
+                else -> throw ApiException(409, "REFUND_RECIPIENT_UNVERIFIED", "Verify the refund recipient first")
+            }
+        }
         val bankId = r.bankTransactionId!!.trim()
         if (refunds.existsByProviderRefundId(bankId)) throw conflict("This bank transaction id is already recorded")
         val file = files.findById(r.evidenceFileId!!).orElse(null)?.takeIf { it.uploadedBy.id == adminId }

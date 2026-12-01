@@ -3,7 +3,6 @@ package com.foodrescue.backend.payment.service
 
 import com.foodrescue.backend.common.exception.ApiException
 import com.foodrescue.backend.order.repository.CustomerOrderRepository
-import com.foodrescue.backend.payment.PaymentRequestStatus
 import com.foodrescue.backend.payment.dto.PaymentRequestView
 import com.foodrescue.backend.payment.gateway.*
 import com.foodrescue.backend.payment.gateway.PaymentGatewayException.Kind
@@ -11,8 +10,10 @@ import com.foodrescue.backend.payment.repository.PaymentRequestRepository
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import java.time.Instant
 import java.util.UUID
 
+data class LinkCreationClaim(val until: Instant, val retry: Boolean)
 data class PaymentRequestResult(val view: PaymentRequestView, val created: Boolean)
 
 /**
@@ -31,37 +32,61 @@ class PaymentRequestService(
 
     fun getOrCreate(customerId: UUID, orderId: UUID): PaymentRequestResult {
         val r = store.reserve(customerId, orderId, gateway.provider)
-        if (r.status == PaymentRequestStatus.READY) return PaymentRequestResult(view(r.id!!), false)
+        val id = r.id!!
+        val claim = store.claim(id) ?: return PaymentRequestResult(view(id), false)
+        val lease = claim.until
         val code = r.providerOrderCode!!
-        val link = try {
-            gateway.createLink(PaymentLinkRequest(code, r.expectedAmount.toLong(), description(code), payos.returnUrl, payos.cancelUrl, r.expiresAt))
-        } catch (e: PaymentGatewayException) {
-            if (e.kind == Kind.REJECTED && e.providerCode != PaymentGatewayException.PAYOS_LINK_EXISTS) {
-                lookup(code)?.let { return PaymentRequestResult(view(store.complete(r.id!!, it).id!!), true) }
-                store.fail(r.id!!)
-                log.warn("Payment link rejected for request {}: {}", r.id, e.kind)
-                throw ApiException(502, "PAYMENT_PROVIDER_REJECTED", "The payment provider refused to create the payment link; try again")
+        val expected = r.expectedAmount.longValueExact()
+        try {
+            if (claim.retry) {
+                val existing = lookupBeforeRetry(code)
+                if (existing != null) {
+                    store.conflict(id, existing.amountPaid, lease)
+                    return PaymentRequestResult(view(id), false)
+                }
             }
-            lookup(code) ?: run {
-                log.warn("Payment link outcome unknown for request {}: {}", r.id, e.kind)
-                throw ApiException(503, "PAYMENT_PROVIDER_UNAVAILABLE", "The payment provider is not reachable; try again shortly")
+            val link = gateway.createLink(PaymentLinkRequest(code, expected, description(code), payos.returnUrl, payos.cancelUrl, r.expiresAt))
+            if (link.orderCode != code || link.amount != expected || link.status != PaymentLinkStatus.PENDING || link.paymentLinkId.isBlank()) {
+                store.conflict(id, null, lease)
+                return PaymentRequestResult(view(id), false)
             }
+            store.complete(id, link, lease)
+            return PaymentRequestResult(view(id), true)
+        } catch (failure: PaymentGatewayException) {
+            val info = if (failure.providerCode == PaymentGatewayException.PAYOS_LINK_EXISTS) {
+                try { gateway.getLink(code) } catch (_: PaymentGatewayException) { null }
+            } else lookupBeforeRetry(code)
+            if (info != null || failure.providerCode == PaymentGatewayException.PAYOS_LINK_EXISTS) {
+                // An unbound request has no proof an existing link was issued to this order.
+                store.conflict(id, info?.amountPaid, lease)
+                return PaymentRequestResult(view(id), false)
+            }
+            if (failure.kind == Kind.REJECTED) {
+                store.fail(id, lease)
+                throw ApiException(502, "PAYMENT_PROVIDER_REJECTED", "Payment link creation was refused")
+            }
+            log.warn("Unconfirmed payment link for request {}: {}", id, failure.kind)
+            throw ApiException(503, "PAYMENT_PROVIDER_UNAVAILABLE", "Payment link creation has not been confirmed")
+        } finally {
+            store.releaseClaim(id, lease)
         }
-        return PaymentRequestResult(view(store.complete(r.id!!, link).id!!), true)
+    }
+
+    private fun lookupBeforeRetry(code: Long): PaymentLinkInfo? = try {
+        gateway.getLink(code)
+    } catch (failure: PaymentGatewayException) {
+        if (failure.isMissingLink) null
+        else throw ApiException(503, "PAYMENT_PROVIDER_UNAVAILABLE", "Payment link status has not been confirmed")
     }
 
     @Transactional(readOnly = true)
     fun current(customerId: UUID, orderId: UUID): PaymentRequestView {
         val order = orders.findById(orderId).orElse(null)?.takeIf { it.customer.id == customerId } ?: notFound()
-        val r = requests.findFirstByOrderIdOrderByCreatedAtDesc(order.id!!) ?: notFound()
+        val r = requests.findFirstByOrderIdAndLinkReviewTrueAndReviewResolvedFalseOrderByCreatedAtDesc(orderId)
+            ?: requests.findFirstByOrderIdOrderByCreatedAtDesc(order.id!!) ?: notFound()
         return PaymentRequestStore.toView(r)
     }
 
-    /** UC-15 E1: an existing PENDING link for the code is reused (payOS get-info has no QR; the checkout page shows it). */
-    private fun lookup(code: Long): PaymentLink? = try {
-        gateway.getLink(code).takeIf { it.status == PaymentLinkStatus.PENDING }
-            ?.let { PaymentLink(it.orderCode, it.paymentLinkId, it.amount, CHECKOUT + it.paymentLinkId, "", it.status) }
-    } catch (_: PaymentGatewayException) { null }
 
     /** Built by the store inside its own transaction (self-invocation would bypass @Transactional here). */
     private fun view(id: UUID): PaymentRequestView = store.view(id)

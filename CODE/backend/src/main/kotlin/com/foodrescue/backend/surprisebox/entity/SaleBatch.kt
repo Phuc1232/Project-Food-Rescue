@@ -47,5 +47,8 @@ class SaleBatch(
 
     // T4.3: reason of a BLOCKED batch (admin or store suspension).
     @field:Column(name = "status_reason", nullable = true, columnDefinition = "text")
-    var statusReason: String? = null
+    var statusReason: String? = null,
+
+    @field:Column(name = "planned_quantity") var plannedQuantity: Int? = null,
+    @field:Column(name = "sales_start") var salesStart: Instant? = null
 ) : MutableEntity()

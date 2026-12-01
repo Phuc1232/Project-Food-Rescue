@@ -17,6 +17,18 @@ class OrderPlacementTests : StoreTestFixtures() {
     private fun available(batch: UUID) = json(call("/api/v1/stores/$store/sale-batches/$batch/box-counts", token = owner))["available"].asInt()
     private fun preview(token: String, batch: UUID, q: Int) = call("/api/v1/orders/preview", "POST", mapOf("batchId" to batch, "quantity" to q), token)
 
+    @Test fun `scheduled offer rejects preview and direct orders until its start`() {
+        val batch = setup(1)
+        val customer = user("scheduled-buyer@example.test")
+        jdbc.update("update sale_batch set sales_start=now()+interval '2 minutes' where id=?", batch)
+        assertEquals("SALE_NOT_STARTED", json(preview(customer, batch, 1))["code"].asString())
+        assertEquals("SALE_NOT_STARTED", json(placeOrder(customer, batch, 1))["code"].asString())
+        assertEquals(1, available(batch))
+        jdbc.update("update sale_batch set sales_start=now()-interval '1 second' where id=?", batch)
+        assertEquals(201, placeOrder(customer, batch, 1).statusCode())
+        assertEquals(0, available(batch))
+    }
+
     @Test fun `AC-01 preview shows the terms and holds nothing`() {
         val batch = setup(); val c = user("customer@example.test")
         val r = preview(c, batch, 2); assertEquals(200, r.statusCode(), r.body())

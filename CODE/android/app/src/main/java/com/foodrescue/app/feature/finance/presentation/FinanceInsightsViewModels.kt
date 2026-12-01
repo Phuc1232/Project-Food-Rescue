@@ -57,7 +57,8 @@ internal class FinanceStatisticsViewModel(private val repository: FinanceStatist
 internal data class AdminPaymentsUiState(val bucket: PaymentBucket = PaymentBucket.NEEDS_ACTION, val payments: List<AdminPayment> = emptyList(),
     val selectedId: String? = null, val orderCode: String = "", val note: String = "", val loading: Boolean = false,
     val busy: Boolean = false, val error: String? = null, val notice: String? = null, val loaded: Boolean = false,
-    val detailLoading: Boolean = false, val money: PaymentOrderMoney? = null, val ledger: OrderLedger? = null) {
+    val detailLoading: Boolean = false, val money: PaymentOrderMoney? = null, val ledger: OrderLedger? = null,
+    val linkReviews: List<PaymentLinkReview> = emptyList()) {
     val selected: AdminPayment? get() = payments.firstOrNull { it.id == selectedId }
     val canAssign: Boolean get() = !busy && !detailLoading && selected?.assignable == true && orderCode.trim().length in 1..64 && note.trim().length in 10..1000
 }
@@ -76,7 +77,11 @@ internal class AdminPaymentsViewModel(private val repository: AdminPaymentReposi
         state = state.copy(loading = true, error = null)
         val bucket = state.bucket
         work = viewModelScope.launch {
-            state = try { state.copy(payments = repository.list(bucket), loading = false, loaded = true) }
+            state = try {
+                val payments = repository.list(bucket)
+                val reviews = if (bucket in setOf(PaymentBucket.ALL, PaymentBucket.NEEDS_ACTION)) repository.linkReviews() else emptyList()
+                state.copy(payments = payments, linkReviews = reviews, loading = false, loaded = true)
+            }
             catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) { state.copy(loading = false, error = failure.apiErrorOrNull()?.userMessage() ?: "Chưa tải được danh sách giao dịch.") }
         }
@@ -134,6 +139,20 @@ internal class AdminPaymentsViewModel(private val repository: AdminPaymentReposi
             if (state.error == null) refresh()
         }
     }
+    fun resolveForeignLink(id: String, note: String) {
+        if (state.busy || note.trim().length !in 10..1000) return
+        state = state.copy(busy = true, error = null)
+        viewModelScope.launch {
+            try {
+                repository.resolveForeignLink(id, note.trim())
+                state = state.copy(notice = "Đã ghi nhận kết quả đối chiếu.")
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (e: Exception) { state = state.copy(error = e.apiErrorOrNull()?.userMessage() ?: "Chưa lưu được kết quả đối chiếu.") }
+            finally { state = state.copy(busy = false) }
+            if (state.error == null) refresh()
+        }
+    }
+
     fun reconcileLedger() {
         if (state.busy || !supportsLedgerReconciliation) return
         state = state.copy(busy = true, error = null)
