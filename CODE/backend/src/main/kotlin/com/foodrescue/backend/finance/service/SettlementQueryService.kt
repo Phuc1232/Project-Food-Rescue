@@ -33,6 +33,57 @@ class SettlementQueryService(private val settlements: SettlementRepository,priva
     fun payableCap(s: Settlement)=(s.totalAmount-carriedRecovery(s)).max(BigDecimal.ZERO).setScale(0)
     fun payoutView(p: StorePayout)=StorePayoutView(p.id!!,p.settlement.id!!,p.payoutAccount.id!!,p.payoutAccount.accountVersion,p.recipientSnapshot,p.amount.setScale(0),p.transferReference,p.status.name,p.transferredAt,p.confirmedAt,p.failureReason,p.note,
         jdbc.queryForList("SELECT file_id FROM attachment WHERE payout_id=:id ORDER BY id",mapOf("id" to p.id),UUID::class.java).filterNotNull())
+    /** Settlement lines are store entitlements. Commission belongs to the companion entries;
+     * a refund is attributed once, after the previous snapshot that included this order. */
+    fun orderBreakdown(s: Settlement, asOf: Instant): List<SettlementOrderView> {
+        val args = mapOf("id" to s.id, "end" to Timestamp.from(s.periodEndsAt), "asOf" to Timestamp.from(asOf))
+        return jdbc.query("""
+            WITH included AS (
+                SELECT e.order_id, l.event_id, l.type, sl.amount
+                FROM settlement_line sl JOIN ledger_entry l ON l.id = sl.ledger_entry_id
+                JOIN financial_event e ON e.id = l.event_id WHERE sl.settlement_id = :id
+            ), amounts AS (
+                SELECT order_id, bool_or(type = 'STORE_PAYABLE') AS sale,
+                    coalesce(sum(amount) FILTER (WHERE type = 'NO_SHOW_COMPENSATION'), 0) AS no_show,
+                    coalesce(sum(amount) FILTER (WHERE type = 'ADJUSTMENT'), 0) AS adjustment,
+                    sum(amount) AS store_amount FROM included GROUP BY order_id
+            )
+            SELECT o.id, o.order_code, o.quantity, a.sale, o.commission_rate,
+                CASE WHEN a.sale THEN o.total_amount ELSE 0 END AS gross,
+                a.no_show, a.adjustment, a.store_amount, money.commission, money.refunded
+            FROM amounts a JOIN customer_order o ON o.id = a.order_id
+            LEFT JOIN LATERAL (
+                SELECT p.period_ends_at, coalesce(p.snapshot_taken_at, p.confirmed_at, p.period_ends_at) AS taken
+                FROM settlement p JOIN settlement_line sl ON sl.settlement_id = p.id
+                JOIN ledger_entry l ON l.id = sl.ledger_entry_id JOIN financial_event e ON e.id = l.event_id
+                WHERE e.order_id = o.id AND p.status <> 'DRAFT' AND p.period_ends_at < :end
+                ORDER BY p.period_ends_at DESC LIMIT 1
+            ) prev ON true
+            CROSS JOIN LATERAL (
+                SELECT coalesce(sum(l.amount) FILTER (WHERE l.type = 'PLATFORM_COMMISSION'
+                    OR (l.type = 'ADJUSTMENT' AND orig.type = 'PLATFORM_COMMISSION')), 0) AS commission,
+                    coalesce(-sum(l.amount) FILTER (WHERE l.type = 'CUSTOMER_REFUND'), 0) AS refunded
+                FROM ledger_entry l JOIN financial_event e ON e.id = l.event_id
+                LEFT JOIN ledger_entry orig ON orig.id = l.original_entry_id
+                WHERE e.order_id = o.id AND (
+                    EXISTS (SELECT 1 FROM included i WHERE i.event_id = l.event_id)
+                    OR (l.occurred_at < :end AND l.occurred_at <= :asOf
+                        AND (prev.taken IS NULL OR l.occurred_at > prev.taken OR l.occurred_at >= prev.period_ends_at)
+                        AND (l.type = 'CUSTOMER_REFUND' OR (orig.type = 'PLATFORM_COMMISSION' AND NOT EXISTS (
+                            SELECT 1 FROM ledger_entry peer JOIN ledger_entry base ON base.id = peer.original_entry_id
+                            WHERE peer.event_id = e.id AND base.type IN ('STORE_PAYABLE','NO_SHOW_COMPENSATION')
+                        ))))
+                )
+            ) money ORDER BY o.order_code, o.id
+        """.trimIndent(), args) { row, _ ->
+            SettlementOrderView(row.getObject("id", UUID::class.java), row.getString("order_code"),
+                row.getInt("quantity"), row.getBoolean("sale"), row.getBigDecimal("gross").setScale(0),
+                row.getBigDecimal("commission_rate").movePointRight(4).intValueExact(),
+                row.getBigDecimal("commission").setScale(0), row.getBigDecimal("refunded").setScale(0),
+                row.getBigDecimal("no_show").setScale(0), row.getBigDecimal("adjustment").setScale(0),
+                row.getBigDecimal("store_amount").setScale(0))
+        }
+    }
     fun detail(s: Settlement): SettlementDetailView {
         val payments=payouts.findAllBySettlementIdOrderByCreatedAtAscIdAsc(s.id!!)
         val paid=payments.filter { it.status==PayoutStatus.VERIFIED }.fold(BigDecimal.ZERO) { sum,p -> sum+p.amount }.setScale(0)
@@ -43,7 +94,8 @@ class SettlementQueryService(private val settlements: SettlementRepository,priva
             SettlementLineView(line.id!!,e.id!!,e.event.order.id!!,e.event.order.orderCode,e.type.name,line.amount.setScale(0),e.originalEntry?.id,originalSettlement)
         }
         val cap=payableCap(s)
-        return SettlementDetailView(s.id!!,s.store.id!!,s.settlementCode,s.periodStartsAt,s.periodEndsAt,s.status.name,s.totalAmount.setScale(0),cap,s.totalAmount.negate().max(BigDecimal.ZERO).setScale(0),carriedRecovery(s),paid,pending,(cap-paid-pending).max(BigDecimal.ZERO),s.confirmedAt,s.previousSettlement?.id,s.snapshotTakenAt,lineViews,snapshot.heldItems,snapshot.unresolvedExceptions,payments.map(::payoutView))
+        return SettlementDetailView(s.id!!,s.store.id!!,s.settlementCode,s.periodStartsAt,s.periodEndsAt,s.status.name,s.totalAmount.setScale(0),cap,s.totalAmount.negate().max(BigDecimal.ZERO).setScale(0),carriedRecovery(s),paid,pending,(cap-paid-pending).max(BigDecimal.ZERO),s.confirmedAt,s.previousSettlement?.id,s.snapshotTakenAt,lineViews,snapshot.heldItems,snapshot.unresolvedExceptions,payments.map(::payoutView),
+            snapshot.orders ?: orderBreakdown(s, s.snapshotTakenAt ?: s.confirmedAt ?: s.periodEndsAt))
     }
     private fun summary(s: Settlement): SettlementSummaryView {
         val d=detail(s)

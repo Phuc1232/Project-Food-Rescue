@@ -33,6 +33,10 @@ class RemoteAdminSettlementTest {
     private var payouts = "[]"
     private var overlap = false
     private var extraStorePage = false
+    private var legacy = false
+    private val orders = """[{"orderId":"o-1","orderCode":"FR-1","quantity":2,"includesSale":true,
+        "commissionBps":1000,"grossAmount":30000.00,"commissionAmount":3000,"refundedAmount":0,
+        "noShowAmount":0,"storeAdjustmentAmount":0,"storeAmount":27000}]"""
 
     private fun json(code: Int, body: String) = MockResponse.Builder().code(code).addHeader("Content-Type", "application/json").body(body).build()
     private fun detail() = """{"id":"$id","storeId":"$store","settlementCode":"STL-1","periodStartsAt":"2026-11-22T17:00:00Z","periodEndsAt":"2026-11-29T17:00:00Z",
@@ -40,7 +44,7 @@ class RemoteAdminSettlementTest {
         "pendingPayoutAmount":0,"remainingPayableAmount":27000,"confirmedAt":${if (status == "DRAFT") "null" else "\"2026-11-29T10:00:00Z\""},
         "snapshotTakenAt":"2026-11-29T09:00:00Z","lines":[{"id":"l1","ledgerEntryId":"e1","orderId":"o-1","orderCode":"FR-1","entryType":"STORE_PAYABLE","amount":27000}],
         "heldItems":[{"orderId":"o-2","ledgerEntryId":null,"reason":"OPEN_COMPLAINT","amount":45000,"detail":"Khiếu nại đang mở"}],
-        "unresolvedExceptions":[],"payouts":$payouts}"""
+        "orders":${if (legacy) "null" else orders},"unresolvedExceptions":[],"payouts":$payouts}"""
 
     @Before fun start() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
@@ -57,6 +61,9 @@ class RemoteAdminSettlementTest {
                         "createdAt":"2026-11-01T00:00:00Z"}],"page":0,"size":2,"totalElements":${if (extraStorePage) 3 else 2},"totalPages":${if (extraStorePage) 2 else 1}}""")
                     path == "/api/v1/admin/stores/$store" -> json(200, """{"profile":{"id":"$store","name":"Tiệm An","address":"1 Lê Lợi","latitude":10.7,"longitude":106.7,
                         "status":"ACTIVE","timezone":"Asia/Ho_Chi_Minh","version":1,"openingHours":[]},"owner":{"id":"u","displayName":"An"}}""")
+                    path == "/api/v1/admin/finance/statistics" && !legacy -> json(200, """{"ledger":{
+                        "verifiedCollectedAmount":213000,"verifiedRefundedAmount":30000,"pendingRefundAmount":15000,
+                        "netCommissionAmount":6300,"eligibleCommissionAmount":300}}""")
                     path == "/api/v1/admin/finance/settlements" -> json(200, """{"content":[${detail()}],"page":0,"size":50,"totalElements":1,"totalPages":1}""")
                     path == "/api/v1/admin/finance/settlements/$id" -> json(200, detail())
                     path == "/api/v1/admin/finance/settlements/draft" -> if (overlap)
@@ -110,10 +117,25 @@ class RemoteAdminSettlementTest {
         assertEquals(SettlementStatus.PENDING, draft.record.status); assertEquals(listOf(SettlementAction.CONFIRM), draft.actions)
         assertTrue(draft.canRebuild); assertEquals("Tiệm An", draft.storeName)
         assertEquals("FR-1", draft.record.lines.single().reference); assertEquals(27_000L, draft.record.net)
+        assertEquals(30_000L, draft.record.gross)
+        assertEquals(3_000L, draft.record.commission)
+        assertEquals(2, draft.record.lines.single().quantity)
+        assertEquals(1000, draft.record.lines.single().commissionBps)
+        assertEquals(SettlementSystemTotals(213000, 30000, 15000, 300), repo.load().systemTotals)
         assertEquals("Đang có khiếu nại", draft.held.single().reason); assertEquals(45_000L, draft.held.single().amount)
         assertEquals("listing does not reveal the account number", 0, reveals())
         overlap = true
         assertTrue(runCatching { repo.createDraft(store, period) }.exceptionOrNull() is SettlementPeriodConflict)
+    }
+
+    @Test fun `old API preserves payable and marks order breakdown and totals unavailable`() = runBlocking {
+        legacy = true
+        val snapshot = repository().load()
+        assertNull(snapshot.systemTotals)
+        val record = snapshot.settlements.single().record
+        assertEquals(false, record.balances?.hasOrderBreakdown)
+        assertEquals(27_000L, record.net)
+        assertEquals(27_000L, record.lines.single().net)
     }
 
     @Test fun `confirm, pending payout with reference, then fail`() = runBlocking {

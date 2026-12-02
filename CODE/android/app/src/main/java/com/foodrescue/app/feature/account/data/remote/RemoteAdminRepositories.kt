@@ -399,13 +399,18 @@ internal class RemoteAdminSettlementRepository(private val api: AdminApi, privat
 
     override suspend fun load(): AdminFinanceSnapshot = coroutineScope {
         val directory = async { allStores(api) }
+        val totals = async {
+            val ledger = optional { api.financeStatistics(null, null) }?.ledger
+            ledger?.let { SettlementSystemTotals(it.verifiedCollectedAmount, it.verifiedRefundedAmount,
+                it.pendingRefundAmount, it.eligibleCommissionAmount) }
+        }
         val list = allPages(key = AdminSettlementDto::id) { api.settlements(page = it) }
         val details = list.map { s -> async { apiCall { api.settlement(s.id) } } }
         val payouts = list.map { it.storeId }.distinct().map { id -> async { id to accounts(id) } }.awaitAll().toMap()
         val stores = directory.await()
         val storeNames = stores.associate { it.id to it.name }
         AdminFinanceSnapshot(details.awaitAll().map { d -> managed(d, storeNames[d.storeId] ?: "Cửa hàng", payouts[d.storeId]) },
-            loadedAt = clock(), eligibleStores = eligibleStores(stores))
+            loadedAt = clock(), eligibleStores = eligibleStores(stores), systemTotals = totals.await())
     }
 
     override suspend fun draftStores(): List<SettlementStoreOption> = eligibleStores(allStores(api))
@@ -473,7 +478,19 @@ internal class RemoteAdminSettlementRepository(private val api: AdminApi, privat
         val status = status(d)
         val start = at(d.periodStartsAt); val end = maxOf(at(d.periodEndsAt), start + 1)
         val confirmed = parseInstantMillisOrNull(d.confirmedAt)
-        val lines = d.lines.map { SettlementLine(it.orderId, it.orderCode.ifBlank { it.orderId.take(8) }, entryLabel(it.entryType), 1, it.amount, 0, 0) }
+        val lines = d.orders?.map { order ->
+            val label = when {
+                order.includesSale -> "Đơn đã giao"
+                order.noShowAmount != 0L -> entryLabel("NO_SHOW_COMPENSATION")
+                else -> entryLabel("ADJUSTMENT")
+            }
+            SettlementLine(order.orderId, order.orderCode, label, order.quantity, order.grossAmount,
+                order.commissionBps, order.commissionAmount, order.refundedAmount, order.storeAmount,
+                order.noShowAmount, order.storeAdjustmentAmount)
+        } ?: d.lines.groupBy { it.orderId }.map { (id, entries) ->
+            SettlementLine(id, entries.first().orderCode.ifBlank { id.take(8) }, "", 0, 0, 0, 0,
+                storeAmount = revenueSum(entries.map { it.amount }))
+        }
         val recovery = d.totalAmount - d.payableAmount
         // Logical order (confirm, then payouts as the server lists them); the transfer time may precede the confirmation.
         val history = mutableListOf<SettlementEvent>()
@@ -493,6 +510,8 @@ internal class RemoteAdminSettlementRepository(private val api: AdminApi, privat
             paidAt = d.payouts.lastOrNull { it.status == "VERIFIED" }?.let { parseInstantMillisOrNull(it.confirmedAt) }.takeIf { status == SettlementStatus.PAID },
             transferReference = d.payouts.lastOrNull { it.status == "VERIFIED" || it.status == "PENDING" }?.transferReference,
             failureReason = last?.failureReason.takeIf { last?.status == "FAILED" }, history = history,
+            balances = SettlementBalances(d.payableAmount, d.verifiedPaidAmount, d.pendingPayoutAmount,
+                d.remainingPayableAmount, d.recoveryAmount, d.orders != null),
             adjustments = if (recovery > 0) listOf(SettlementAdjustment("Thu hồi kỳ trước", d.id, recovery)) else emptyList())
         val issues = buildSet {
             if (status == SettlementStatus.PENDING && d.unresolvedExceptions.isNotEmpty()) add(SettlementIssue.ORDER_CHANGED)

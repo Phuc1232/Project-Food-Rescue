@@ -123,7 +123,9 @@ internal interface AdminApi {
 @Serializable internal data class LedgerStatsDto(
     @Serializable(with = MoneySerializer::class) val verifiedCollectedAmount: Long = 0, @Serializable(with = MoneySerializer::class) val verifiedRefundedAmount: Long = 0,
     @Serializable(with = MoneySerializer::class) val netCashFlowAmount: Long = 0, @Serializable(with = MoneySerializer::class) val completedOrderGrossRevenue: Long = 0,
-    @Serializable(with = MoneySerializer::class) val netCommissionAmount: Long = 0, @Serializable(with = MoneySerializer::class) val totalStoreEntitlementNetAmount: Long = 0)
+    @Serializable(with = MoneySerializer::class) val netCommissionAmount: Long = 0, @Serializable(with = MoneySerializer::class) val totalStoreEntitlementNetAmount: Long = 0,
+    @Serializable(with = MoneySerializer::class) val pendingRefundAmount: Long? = null,
+    @Serializable(with = MoneySerializer::class) val eligibleCommissionAmount: Long? = null)
 @Serializable internal data class SettlementStatsDto(
     @Serializable(with = MoneySerializer::class) val heldAmount: Long = 0, @Serializable(with = MoneySerializer::class) val confirmedRemainingPayableAmount: Long = 0,
     @Serializable(with = MoneySerializer::class) val pendingPayoutAmount: Long = 0, @Serializable(with = MoneySerializer::class) val paidOutVerifiedAmount: Long = 0,
@@ -212,6 +214,14 @@ internal interface AdminApi {
     val confirmedAt: String? = null, val note: String? = null)
 @Serializable internal data class SettlementLineDto(val id: String, val orderId: String, val orderCode: String = "", val entryType: String = "",
     @Serializable(with = MoneySerializer::class) val amount: Long = 0)
+@Serializable internal data class SettlementOrderDto(val orderId: String, val orderCode: String,
+    val quantity: Int, val includesSale: Boolean, val commissionBps: Int,
+    @Serializable(with = MoneySerializer::class) val grossAmount: Long,
+    @Serializable(with = MoneySerializer::class) val commissionAmount: Long,
+    @Serializable(with = MoneySerializer::class) val refundedAmount: Long,
+    @Serializable(with = MoneySerializer::class) val noShowAmount: Long,
+    @Serializable(with = MoneySerializer::class) val storeAdjustmentAmount: Long,
+    @Serializable(with = MoneySerializer::class) val storeAmount: Long)
 @Serializable internal data class HeldItemDto(val orderId: String, val reason: String, @Serializable(with = MoneySerializer::class) val amount: Long = 0,
     val detail: String = "")
 @Serializable internal data class AdminSettlementDetailDto(val id: String, val storeId: String, val settlementCode: String? = null,
@@ -223,7 +233,8 @@ internal interface AdminApi {
     @Serializable(with = MoneySerializer::class) val pendingPayoutAmount: Long = 0,
     @Serializable(with = MoneySerializer::class) val remainingPayableAmount: Long = 0, val confirmedAt: String? = null,
     val snapshotTakenAt: String? = null, val lines: List<SettlementLineDto> = emptyList(), val heldItems: List<HeldItemDto> = emptyList(),
-    val unresolvedExceptions: List<HeldItemDto> = emptyList(), val payouts: List<PayoutDto> = emptyList())
+    val unresolvedExceptions: List<HeldItemDto> = emptyList(), val payouts: List<PayoutDto> = emptyList(),
+    val orders: List<SettlementOrderDto>? = null)
 @Serializable internal data class VerifyPayoutDto(val transferredAt: String, val evidenceFileId: String, val note: String? = null)
 @Serializable internal data class SettlementDraftDto(val storeId: String, val periodStartsAt: String, val periodEndsAt: String)
 @Serializable internal data class AdminPayoutAccountDto(val id: String, val bankCode: String, val accountNumber: String = "", val accountNumberMasked: String = "",

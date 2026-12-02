@@ -65,9 +65,12 @@ class AdminMonitoringAndStatsTests: StoreTestFixtures() {
     }
     @Test fun `AC-03 completed lifecycle draft confirmed and partial payout reconcile`() {
         complete();val initial=report();assertEquals(200,initial.statusCode(),initial.body());val root=json(initial)
+        assertEquals(6000, root["ledger"]["eligibleCommissionAmount"].asInt())
+        assertEquals(0, root["ledger"]["pendingRefundAmount"].asInt())
         assertEquals(60000,root["ledger"]["verifiedCollectedAmount"].asInt());assertEquals(6000,root["ledger"]["netCommissionAmount"].asInt());assertEquals(54000,root["settlementAndHold"]["eligibleUnassignedAmount"].asInt());assertEquals(8,root["orderCountsByStatus"].size())
         val d=call("/api/v1/admin/finance/settlements/draft","POST",mapOf("storeId" to storeId,"periodStartsAt" to clock.time.minusSeconds(86400),"periodEndsAt" to clock.time.plusSeconds(1)),admin);assertEquals(200,d.statusCode(),d.body());val sid=json(d)["id"].asString()
         assertEquals(54000,json(report())["settlementAndHold"]["draftUnconfirmedAmount"].asInt());assertEquals(200,call("/api/v1/admin/finance/settlements/$sid/confirm","POST",token=admin).statusCode())
+        assertEquals(0, json(report())["ledger"]["eligibleCommissionAmount"].asInt())
         val a=call("/api/v1/stores/$storeId/finance/payout-account","PUT",mapOf("bankCode" to "VCB","accountNumber" to "1234567890","accountHolderName" to "OWNER"),owner);val aid=json(a)["id"].asString()
         assertEquals(200,call("/api/v1/admin/finance/stores/$storeId/payout-accounts/$aid/verify","POST",mapOf("expectedVersion" to 1),admin).statusCode())
         val p=call("/api/v1/admin/finance/settlements/$sid/payouts","POST",mapOf("payoutAccountId" to aid,"expectedAccountVersion" to 1,"amount" to 10000,"transferReference" to "STAT-BANK","transferredAt" to clock.time,"evidenceFileId" to imageId(admin)),admin);assertEquals(201,p.statusCode(),p.body())

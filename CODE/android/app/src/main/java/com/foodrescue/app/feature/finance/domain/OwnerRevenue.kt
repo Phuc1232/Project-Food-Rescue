@@ -25,8 +25,9 @@ internal data class RevenueEntry(
 
 /** Finalized lines retain the agreed fee at reconciliation, independent of current settings. */
 internal data class SettlementLine(val orderId: String, val reference: String, val boxName: String,
-    val quantity: Int, val gross: Long, val commissionBps: Int, val commission: Long, val refunded: Long = 0) {
-    val net: Long get() = gross - refunded - commission
+    val quantity: Int, val gross: Long, val commissionBps: Int, val commission: Long, val refunded: Long = 0,
+    val storeAmount: Long? = null, val noShowAmount: Long = 0, val storeAdjustment: Long = 0) {
+    val net: Long get() = storeAmount ?: (gross - refunded - commission)
 }
 internal data class SettlementDestination(val bank: String, val holder: String, val lastFour: String,
     val accountNumber: String? = null)
@@ -34,16 +35,18 @@ internal data class SettlementEvent(val status: SettlementStatus, val actor: Str
 internal data class SettlementAdjustment(val sourceId: String, val orderId: String, val amount: Long) {
     init { require(sourceId.isNotBlank() && orderId.isNotBlank() && amount > 0) }
 }
+internal data class SettlementBalances(val payable: Long, val paid: Long, val pending: Long,
+    val remaining: Long, val recovery: Long, val hasOrderBreakdown: Boolean)
 internal data class RevenueSettlement(val id: String, val storeId: Int, val period: RevenueWindow,
     val lines: List<SettlementLine>, val status: SettlementStatus,
     val destination: SettlementDestination? = null, val updatedAt: Long? = null,
     val paidAt: Long? = null, val transferReference: String? = null, val failureReason: String? = null,
     val revision: Long = 0, val history: List<SettlementEvent> = emptyList(),
-    val adjustments: List<SettlementAdjustment> = emptyList()) {
+    val adjustments: List<SettlementAdjustment> = emptyList(), val balances: SettlementBalances? = null) {
     val gross: Long get() = revenueSum(lines.map { it.gross })
     val commission: Long get() = revenueSum(lines.map { it.commission })
     val adjustment: Long get() = revenueSum(adjustments.map { it.amount })
-    val net: Long get() = revenueSum(lines.map { it.net }) - adjustment
+    val net: Long get() = balances?.payable ?: (revenueSum(lines.map { it.net }) - adjustment)
 }
 internal data class RevenueSnapshot(val entries: List<RevenueEntry> = emptyList(),
     val settlements: List<RevenueSettlement> = emptyList(), val payout: StorePayoutAccount? = null,

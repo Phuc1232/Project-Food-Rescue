@@ -45,6 +45,38 @@ class SettlementAndPayoutTests : StoreTestFixtures() {
         for((type,value) in listOf("STORE_PAYABLE" to amount,"PLATFORM_COMMISSION" to -amount)) jdbc.update("""insert into ledger_entry(id,created_at,event_id,store_id,type,amount,currency,original_entry_id,occurred_at,business_key)
             select ?,now(),?,store_id,'ADJUSTMENT',?,'VND',id,?,? from ledger_entry where type=? and store_id=?""",UUID.randomUUID(),event,value,java.sql.Timestamp.from(clock.time.plusSeconds(2)),"ADJ-$event-$type",type,UUID.fromString(storeId))
     }
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = [3000, 30000])
+    fun `Samsung sale shows gross commission and store entitlement on drafts and paid periods`(price: Int) {
+        val batch = openOffer(storeId, owner, boxes = 1, price = price)
+        val sale = json(placeOrder(customer, batch, 1))["id"].asString()
+        val code = json(call("/api/v1/orders/$sale/payment", "POST", token = customer))["providerOrderCode"].asLong()
+        assertEquals(200, call("/api/v1/payments/webhooks/payos", "POST",
+            (gateway as FakePaymentGateway).webhookFor(code, price.toLong(), "samsung-$price")).statusCode())
+        val saleId = UUID.fromString(sale)
+        jdbc.update("update customer_order set status='COMPLETED',completed_at=? where id=?", java.sql.Timestamp.from(clock.time), saleId)
+        jdbc.update("insert into financial_event(id,created_at,order_id,type,occurred_at,business_key) values (?,now(),?,'ORDER_COMPLETED',?,?)",
+            UUID.randomUUID(), saleId, java.sql.Timestamp.from(clock.time), "ORDER_COMPLETED:$sale")
+        assertEquals(200, call("$management/ledger/reconcile", "POST", token = admin).statusCode())
+        val draft = json(draft())
+        fun checkOrder(view: tools.jackson.databind.JsonNode) {
+            val line = view["orders"].single { it["orderId"].asString() == sale }
+            assertEquals(price, line["grossAmount"].asInt())
+            assertEquals(price / 10, line["commissionAmount"].asInt())
+            assertEquals(price - price / 10, line["storeAmount"].asInt())
+            assertEquals(1000, line["commissionBps"].asInt())
+            assertEquals(1, line["quantity"].asInt())
+            assertEquals(2, view["orders"].single { it["orderId"].asString() == order.toString() }["quantity"].asInt())
+        }
+        checkOrder(draft)
+        val id = confirmed()
+        assertEquals(201, payout(id, verified(), draft["totalAmount"].asInt()).statusCode())
+        checkOrder(detail(id))
+        // Rows written before order breakdowns were persisted still have immutable ledger lines.
+        jdbc.update("""update settlement set held_exceptions_snapshot='{"heldItems":[],"unresolvedExceptions":[]}' where id=?""", UUID.fromString(id))
+        checkOrder(detail(id))
+    }
+
     @Test fun `AC-01 account versions encrypted and owner responses masked`() {
         val a=account();assertEquals(200,a.statusCode(),a.body());assertFalse(a.body().contains("1234567890"));assertEquals("******7890",json(a)["accountNumberMasked"].asString())
         val cipher=jdbc.queryForObject("select account_number_ciphertext from store_payout_account",String::class.java)!!;assertFalse(cipher.contains("1234567890"))
@@ -74,6 +106,11 @@ class SettlementAndPayoutTests : StoreTestFixtures() {
     @Test fun `AC-05 08 negative adjustment enters next period traces origin and blocks payout`() {
         val a=verified();val first=confirmed();adjustment(-60000)
         val d=draft(clock.time.plusSeconds(1),clock.time.plusSeconds(4));assertEquals(200,d.statusCode(),d.body());val second=json(d)["id"].asString()
+        val row = json(d)["orders"].single()
+        assertEquals(0, row["grossAmount"].asInt())
+        assertEquals(-60000, row["storeAdjustmentAmount"].asInt())
+        assertEquals(60000, row["commissionAmount"].asInt())
+        assertEquals(60000, detail(first)["orders"].single()["grossAmount"].asInt())
         assertEquals(60000,json(d)["recoveryAmount"].asInt());assertEquals(first,json(d)["lines"][0]["originalSettlementId"].asString())
         assertEquals(200,call("$management/settlements/$second/confirm","POST",token=admin).statusCode());assertEquals(409,payout(second,a,1).statusCode())
     }
@@ -138,6 +175,11 @@ class SettlementAndPayoutTests : StoreTestFixtures() {
         assertEquals(200,paid.statusCode(),paid.body())
         jdbc.update("update no_show_case set compensation_status='ELIGIBLE' where order_id=?",order)
         val rebuilt=draft();assertEquals(30000,json(rebuilt)["totalAmount"].asInt());val id=json(rebuilt)["id"].asString()
+        val noShow = json(rebuilt)["orders"].single()
+        assertEquals(0, noShow["grossAmount"].asInt())
+        assertEquals(0, noShow["commissionAmount"].asInt())
+        assertEquals(30000, noShow["noShowAmount"].asInt())
+        assertEquals(30000, noShow["refundedAmount"].asInt())
         repeat(2) {val result=call("$management/settlements/$id/confirm","POST",token=admin);assertEquals(200,result.statusCode(),result.body())}
         assertEquals("SETTLED",jdbc.queryForObject("select compensation_status from no_show_case where order_id=?",String::class.java,order))
         assertEquals(1,count("select count(*) from notification where event_code='SETTLEMENT_CONFIRMED'"))

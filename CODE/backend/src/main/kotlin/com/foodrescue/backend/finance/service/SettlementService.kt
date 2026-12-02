@@ -133,9 +133,10 @@ class SettlementService(private val stores: StoreRepository,private val settleme
         draft.periodStartsAt=start;draft.periodEndsAt=end;draft.previousSettlement=previous?.id?.let { settlements.getReferenceById(it) }
         draft.totalAmount=candidate.eligible.fold(BigDecimal.ZERO) { sum,e -> sum+e.amount }.setScale(0)
         draft.snapshotFingerprint=candidate.fingerprint();draft.snapshotTakenAt=clock.instant()
-        draft.heldExceptionsSnapshot=mapper.writeValueAsString(SettlementSnapshotView(candidate.held,candidate.exceptions))
         settlements.saveAndFlush(draft)
         candidate.eligible.forEach { lines.save(SettlementLine(draft.store,draft,ledger.getReferenceById(it.id!!),it.amount.setScale(0))) };lines.flush()
+        draft.heldExceptionsSnapshot = mapper.writeValueAsString(SettlementSnapshotView(candidate.held, candidate.exceptions,
+            queries.orderBreakdown(draft, draft.snapshotTakenAt!!)))
         history.record(actors.getReferenceById(adminId),draft.store,"SETTLEMENT",id,"SETTLEMENT_DRAFT_SAVED",null,mapOf("totalAmount" to draft.totalAmount,"snapshotFingerprint" to draft.snapshotFingerprint))
         return queries.detail(draft)
     }
@@ -150,6 +151,12 @@ class SettlementService(private val stores: StoreRepository,private val settleme
         val expected=candidate.eligible.associate { it.id to it.amount.setScale(0) }
         if(candidate.fingerprint()!=s.snapshotFingerprint || stored!=expected || s.totalAmount.compareTo(expected.values.fold(BigDecimal.ZERO,BigDecimal::add))!=0)
             settlementConflict("Settlement underlying data changed since draft creation; rebuild draft before confirming")
+        val snapshot = s.heldExceptionsSnapshot?.let { mapper.readValue(it, SettlementSnapshotView::class.java) }
+        val ordersAtConfirmation = queries.orderBreakdown(s, clock.instant())
+        if (snapshot?.orders != null && snapshot.orders != ordersAtConfirmation)
+            settlementConflict("Order amounts changed since draft creation; rebuild draft before confirming")
+        if (snapshot?.orders == null)
+            s.heldExceptionsSnapshot = mapper.writeValueAsString(SettlementSnapshotView(candidate.held, candidate.exceptions, ordersAtConfirmation))
         s.status=SettlementStatus.CONFIRMED;s.confirmedBy=actors.getReferenceById(adminId);s.confirmedAt=clock.instant();settlements.saveAndFlush(s)
         candidate.eligible.filter { it.type==LedgerEntryType.NO_SHOW_COMPENSATION }.forEach { e ->
             cases.findByOrderId(e.event.order.id!!)?.let { n ->
