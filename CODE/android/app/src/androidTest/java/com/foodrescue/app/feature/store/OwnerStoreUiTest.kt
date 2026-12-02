@@ -21,7 +21,7 @@ import java.io.File
 class OwnerStoreUiTest {
     @get:Rule val compose = createComposeRule()
     private val profile = OwnerStoreProfile("Tiệm Bánh An Nhiên", "Tiệm bánh", "Nguyễn An", "0901234567",
-        "47 Nguyễn Thượng Hiền", "Bàn Cờ", "Bánh tươi mỗi ngày.", location = GeoPoint(10.777, 106.699))
+        "12 Lê Lợi", "Phường Bến Thành", "Bánh tươi mỗi ngày.", location = GeoPoint(10.7721, 106.6956), district = "Quận 1")
     private val locationSource = object : LocationSource {
         override fun isEnabled() = false
         override suspend fun currentPoint(): GeoPoint? = null
@@ -71,6 +71,7 @@ class OwnerStoreUiTest {
         compose.onNodeWithText("Phường Bến Thành").performScrollTo().performClick()
         compose.waitUntil(5_000) { vm.state.draft.area == "Phường Bến Thành" }
         compose.onNodeWithText("Chọn vị trí trên bản đồ").performScrollTo().performClick()
+        compose.waitUntil(5_000) { vm.state.pinCheck?.result?.status == com.foodrescue.geography.WardPinStatus.MATCH }
         compose.onNodeWithText("Tiếp tục").performClick()
         compose.onNodeWithText("Gửi hồ sơ").performClick()
         compose.onNodeWithText("Vui lòng xác nhận thông tin trước khi gửi.").assertIsDisplayed()
@@ -91,14 +92,13 @@ class OwnerStoreUiTest {
         capture("pending")
     }
 
-    @Test fun reviewKeepsDraftWithoutPinAndRoutesMissingLocationBackToForm() {
+    @Test fun addressStepKeepsDraftWithoutPinAndRequiresLocationBeforeReview() {
         val repository = MemoryStore(OwnerStore(profile.copy(location = null)))
         val vm = StoreManagementViewModel(SavedStateHandle(), repository)
         compose.setContent { FoodRescueTheme { OwnerRoute("partner@example.com", vm, {}, {}, locationSource) } }
         compose.onNodeWithText("Tiếp tục").performClick()
         compose.onNodeWithText("Tiếp tục").performClick()
-        compose.onNodeWithText("Chưa có ghim. Hãy chọn vị trí trước khi gửi hồ sơ.").assertExists()
-        compose.onNodeWithText("Gửi hồ sơ").performClick()
+        compose.onNodeWithText("Gửi hồ sơ").assertDoesNotExist()
         compose.onNodeWithText(StoreField.LOCATION.errorText).performScrollTo().assertIsDisplayed()
         compose.runOnIdle {
             assertEquals(1, vm.state.step)
@@ -115,6 +115,7 @@ class OwnerStoreUiTest {
         compose.setContent { FoodRescueTheme { OwnerRoute("partner@example.com", vm, {}, {}, locationSource) } }
         compose.onNodeWithText("Tiếp tục").performClick()
         compose.runOnIdle { vm.attachDocument("FOOD_SAFETY", "content://example/certificate") }
+        compose.waitUntil(5_000) { vm.state.pinCheck?.result?.status == com.foodrescue.geography.WardPinStatus.MATCH }
         compose.onNodeWithText("Tiếp tục").performClick()
         compose.waitUntil(5_000) { vm.state.step == 2 }
         compose.onNodeWithContentDescription("Bản đồ vị trí cửa hàng đã ghim").assertExists()
@@ -146,6 +147,7 @@ class OwnerStoreUiTest {
             val vm = StoreManagementViewModel(SavedStateHandle(), repository, LocalPayoutBanks.all)
             compose.setContent { FoodRescueTheme { OwnerRoute(email, vm, {}, {}, locationSource) } }
             compose.waitUntil(5_000) { !vm.state.loading }
+            compose.waitUntil(5_000) { vm.state.pinCheck?.result?.status == com.foodrescue.geography.WardPinStatus.MATCH }
             compose.onNodeWithText("Tiếp tục").performClick()
             compose.onNodeWithText("Tiếp tục").performClick()
             compose.onNodeWithText("Gửi hồ sơ").performClick()

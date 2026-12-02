@@ -32,7 +32,7 @@ class PartnerApplicationTests : AuthTestFixtures() {
         val r = upload(content, token, name); assertEquals(201, r.statusCode(), r.body()); return json(r)["id"].asString()
     }
     private fun body(token: String, name: String = "Bánh mì Cô Ba", extra: Map<String, Any?> = emptyMap()): Map<String, Any?> = mapOf(
-        "storeName" to name, "address" to "12 Lê Lợi, Quận 1, TP.HCM", "latitude" to 10.7769, "longitude" to 106.7009,
+        "storeName" to name, "address" to "12 Lê Lợi, Phường Sài Gòn, Quận 1, TP.HCM", "latitude" to 10.7769, "longitude" to 106.7009,
         "timezone" to "Asia/Ho_Chi_Minh", "contactPhone" to "0901234567", "businessDescription" to "Bánh mì, bánh ngọt",
         "openingHours" to listOf(mapOf("dayOfWeek" to 1, "opensAt" to "06:00", "closesAt" to "21:00"),
             mapOf("dayOfWeek" to 5, "opensAt" to "18:00", "closesAt" to "01:00")),
@@ -49,6 +49,28 @@ class PartnerApplicationTests : AuthTestFixtures() {
         val n = json(r)["fieldErrors"]; return (0 until n.size()).map { n[it]["field"].asString() }
     }
     private fun accountId(email: String) = jdbc.queryForObject("select id from account where login_identifier=?", UUID::class.java, email)!!
+
+    @Test fun `pin preview and submission enforce the same ward for old and new clients`() {
+        val token = user()
+        val pin = mapOf("wardCode" to "26956", "latitude" to 10.7947, "longitude" to 106.7218)
+        val address = "Lối phụ, Phường Thạnh Mỹ Tây, Bình Thạnh, TP.HCM"
+        val form = body(token) + mapOf("address" to address) + pin
+        val other = mapOf("latitude" to 10.797134, "longitude" to 106.697190)
+        fun preview(input: Map<String, Any>) = json(call("$base/check-location", "POST", input, token))
+        assertEquals("MATCH", preview(pin)["status"].asString())
+        val mismatch = preview(pin + other)
+        assertEquals("MISMATCH", mismatch["status"].asString())
+        assertEquals("Phường Gia Định", mismatch["actualWard"].asString())
+        assertEquals("UNKNOWN", preview(pin + ("latitude" to 0))["status"].asString())
+        assertTrue("location" in fields(submit(token, form + other)))
+        assertTrue("location" in fields(submit(token, (form - "wardCode") + other)))
+        assertTrue("wardCode" in fields(submit(token, form + ("wardCode" to "26944"))))
+        assertTrue("wardCode" in fields(submit(token, (form - "wardCode") + ("address" to "12 Lê Lợi, Quận 1, TP.HCM"))))
+        assertTrue("location" in fields(submit(token, form + ("latitude" to 0))))
+        assertEquals(0, count("select count(*) from partner_application"))
+        assertEquals(201, submit(token, form).statusCode())
+        assertEquals(200, submit(token, form + other).statusCode())
+    }
 
     @Test fun `AC-01 AC-05 AC-13 valid submission creates pending store without owner rights`() {
         val token = user()

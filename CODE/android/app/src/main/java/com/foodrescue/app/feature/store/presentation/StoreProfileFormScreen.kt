@@ -29,7 +29,7 @@ internal fun StoreProfileFormScreen(state: StoreManagementState, email: String, 
     onEdit: (StoreField, String) -> Unit, onAccept: (Boolean) -> Unit, onNext: () -> Unit,
     onBack: () -> Unit, onSave: () -> Unit, onSaveDraft: () -> Unit, modifier: Modifier = Modifier,
     onChooseLocation: () -> Unit = {}, onAttachDocument: (String, String) -> Unit = { _, _ -> },
-    scrollToAddress: Boolean = false, onAddressShown: () -> Unit = {}) {
+    scrollToAddress: Boolean = false, onAddressShown: () -> Unit = {}, onRetryPin: () -> Unit = {}) {
     val resolver = androidx.compose.ui.platform.LocalContext.current.contentResolver
     var pendingType by rememberSaveable { mutableStateOf<String?>(null) }
     val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
@@ -157,10 +157,19 @@ internal fun StoreProfileFormScreen(state: StoreManagementState, email: String, 
                         { onEdit(StoreField.AREA, it) }, enabled = !state.busy,
                         error = StoreField.AREA.errorText.takeIf { StoreField.AREA in state.errors })
                     StoreValue("Tỉnh / thành phố", "TP. Hồ Chí Minh")
-                    StoreValue("Vị trí trên bản đồ", if (state.draft.location == null) "Chưa chọn vị trí" else "Đã ghim vị trí cửa hàng")
-                    if (StoreField.LOCATION in state.errors) Text(StoreField.LOCATION.errorText,
+                    StoreValue("Vị trí trên bản đồ", when {
+                        state.draft.location == null -> "Chưa chọn vị trí"
+                        registering -> state.pinCheck?.message ?: "Chọn phường / xã để kiểm tra ghim."
+                        else -> "Đã ghim vị trí cửa hàng"
+                    })
+                    if (registering && state.pinCheck?.result?.status == com.foodrescue.geography.WardPinStatus.UNKNOWN)
+                        TextButton(onClick = onRetryPin) { Text("Thử lại") }
+                    if (StoreField.LOCATION in state.errors && (state.draft.location == null ||
+                            state.pinCheck?.result?.status == com.foodrescue.geography.WardPinStatus.MATCH))
+                        Text(if (state.draft.location == null) StoreField.LOCATION.errorText else "Mở bản đồ và xác nhận vị trí đã ghim.",
                         color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                    OutlinedButton(onClick = { finishInput(onChooseLocation) }, enabled = !state.busy,
+                    OutlinedButton(onClick = { finishInput(onChooseLocation) }, enabled = !state.busy &&
+                        (!registering || HcmWards.find(state.draft.area, state.draft.district) != null),
                         modifier = Modifier.fillMaxWidth().bringIntoViewRequester(locationButton)) {
                         FoodRescueGlyph(FoodRescueIcon.PIN)
                         Text(if (state.draft.location == null) "Chọn vị trí trên bản đồ" else "Điều chỉnh vị trí", Modifier.padding(start = 8.dp))

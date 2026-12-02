@@ -17,7 +17,7 @@ class StoreChangeRequestTests : StoreTestFixtures() {
     @Test fun `AC-05 change request records the proposal without touching the store`() {
         val owner = user("owner@example.test"); val admin = makeAdmin("admin@example.test")
         val id = store(owner, admin); val doc = fileId(owner)
-        val r = request(id, owner, mapOf("name" to " Bánh mì Cô Ba 2 ", "address" to "12 Lê Lợi, Quận 1, TP.HCM", "latitude" to 10.78,
+        val r = request(id, owner, mapOf("name" to " Bánh mì Cô Ba 2 ", "address" to "12 Lê Lợi, Phường Sài Gòn, Quận 1, TP.HCM", "latitude" to 10.78,
             "longitude" to 106.7, "note" to "Chuyển địa điểm", "documents" to listOf(mapOf("type" to "FOOD_SAFETY", "fileId" to doc))))
         assertEquals(201, r.statusCode(), r.body())
         val c = json(r)
@@ -25,7 +25,7 @@ class StoreChangeRequestTests : StoreTestFixtures() {
         assertTrue(c["proposed"]["address"].isNull, "unchanged address is not part of the request")
         assertEquals(10.78, c["proposed"]["latitude"].asDouble()); assertEquals(10.7769, c["current"]["latitude"].asDouble())
         assertEquals("Bánh mì Cô Ba", c["current"]["name"].asString()); assertEquals("FOOD_SAFETY", c["documents"][0]["type"].asString())
-        assertEquals(mapOf<String, Any?>("name" to "Bánh mì Cô Ba", "address" to "12 Lê Lợi, Quận 1, TP.HCM", "lat" to "10.7769000",
+        assertEquals(mapOf<String, Any?>("name" to "Bánh mì Cô Ba", "address" to "12 Lê Lợi, Phường Sài Gòn, Quận 1, TP.HCM", "lat" to "10.7769000",
             "lng" to "106.7009000", "status" to "ACTIVE"), storeRow(id))
         assertEquals(c["id"].asString(), json(profile(id, owner))["pendingChangeRequest"]["id"].asString())
         assertEquals(1, count("select count(*) from attachment where store_change_request_id is not null"))
@@ -33,7 +33,7 @@ class StoreChangeRequestTests : StoreTestFixtures() {
 
         val other = user("other@example.test")
         val cases = listOf<Pair<Map<String, Any?>, String>>(
-            mapOf("name" to "Cửa hàng 2", "address" to " 12 Lê Lợi, Quận 1, TP.HCM ") to "changes",
+            mapOf("name" to "Cửa hàng 2", "address" to " 12 Lê Lợi, Phường Sài Gòn, Quận 1, TP.HCM ") to "changes",
             emptyMap<String, Any?>() to "changes",
             mapOf("name" to "  ") to "name",
             mapOf("latitude" to 10.8) to "longitude",
@@ -86,7 +86,7 @@ class StoreChangeRequestTests : StoreTestFixtures() {
         assertEquals("APPROVED", json(approved)["request"]["status"].asString()); assertEquals(accountId("admin@example.test").toString(), json(approved)["resolvedBy"]["id"].asString())
         assertEquals("99 Hai Bà Trưng", storeRow(id)["address"]); assertEquals("10.7800000", storeRow(id)["lat"]); assertEquals("ACTIVE", storeRow(id)["status"])
         val log = jdbc.queryForMap("select before_state, after_state from audit_log where action='STORE_CHANGE_APPROVED'")
-        assertEquals("12 Lê Lợi, Quận 1, TP.HCM", mapper.readTree(log["before_state"] as String)["address"].asString())
+        assertEquals("12 Lê Lợi, Phường Sài Gòn, Quận 1, TP.HCM", mapper.readTree(log["before_state"] as String)["address"].asString())
         assertEquals("99 Hai Bà Trưng", mapper.readTree(log["after_state"] as String)["address"].asString())
         assertEquals(409, decide(admin, req, "REJECT", "muộn").statusCode())
 

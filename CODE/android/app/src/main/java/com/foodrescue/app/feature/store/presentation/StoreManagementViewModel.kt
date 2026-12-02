@@ -12,6 +12,11 @@ import com.foodrescue.app.core.network.ApiException
 import com.foodrescue.app.core.network.ApiError
 import com.foodrescue.app.core.network.userMessage
 import com.foodrescue.geography.HcmWards
+import com.foodrescue.geography.WardPinStatus
+import com.foodrescue.geography.WardPinResult
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -23,6 +28,28 @@ internal class StoreManagementViewModel(
 ) : ViewModel() {
     var state by mutableStateOf(StoreManagementState(banks = banks, requiresDocuments = requiresDocuments))
         private set
+    private var pinJob: Job? = null
+    private val registering get() = state.store?.status in setOf(StoreReviewStatus.DRAFT, StoreReviewStatus.CHANGES_REQUIRED)
+
+    fun retryPin() = checkDraftPin(force = true)
+
+    private fun checkDraftPin(force: Boolean = false) {
+        val point = state.draft.location
+        val ward = HcmWards.find(state.draft.area, state.draft.district)
+        val pending = if (registering && point != null && ward != null) WardPinCheck(ward, point) else null
+        if (!force && state.pinCheck?.copy(result = null) == pending) return
+        pinJob?.cancel()
+        state = state.copy(pinCheck = pending)
+        if (pending == null) return
+        pinJob = viewModelScope.launch {
+            delay(250)
+            val result = try { repository.checkPin(pending.ward.code, pending.point) }
+            catch (cancelled: CancellationException) { throw cancelled }
+            catch (_: Exception) { WardPinResult(WardPinStatus.UNKNOWN) }
+            ensureActive()
+            if (state.pinCheck == pending) state = state.copy(pinCheck = pending.copy(result = result))
+        }
+    }
 
     fun load(force: Boolean = false) {
         if ((!force && !state.loading) || state.busy) return
@@ -46,7 +73,9 @@ internal class StoreManagementViewModel(
                         StorePayoutAccount(name, holder, number.takeIf { value -> value.all { it in '0'..'9' } }.orEmpty())
                     } ?: store.payout.editableDraft(),
                     step = (savedState.get<Int>("store.step") ?: 0).coerceIn(0, 2),
-                    accepted = savedState["store.accepted"] ?: false, loading = false, busy = false)
+                    accepted = savedState["store.accepted"] ?: false, loading = false, busy = false,
+                    pinConfirmed = savedState["store.pinConfirmed"] ?: (draft.location != null))
+                checkDraftPin()
             } catch (error: CancellationException) { throw error
             } catch (_: Exception) { state = state.copy(busy = false, error = "Không tải được thông tin cửa hàng. Vui lòng thử lại.") }
         }
@@ -54,7 +83,9 @@ internal class StoreManagementViewModel(
 
     fun beginProfileEdit() {
         if (state.busy) return
-        state = state.copy(draft = state.store?.profile ?: OwnerStoreProfile(), errors = emptySet(), error = null)
+        state = state.copy(draft = state.store?.profile ?: OwnerStoreProfile(), errors = emptySet(), error = null,
+            pinConfirmed = state.store?.profile?.location != null)
+        checkDraftPin()
         rememberDraft()
     }
 
@@ -73,24 +104,33 @@ internal class StoreManagementViewModel(
             StoreField.CATEGORY -> draft.copy(category = value)
             StoreField.CONTACT -> draft.copy(contactName = value)
             StoreField.PHONE -> draft.copy(phone = value.take(13))
-            StoreField.ADDRESS -> draft.copy(address = value, location = draft.location.takeIf { value.trim() == draft.address.trim() })
+            StoreField.ADDRESS -> draft.copy(address = value, location = draft.location.takeIf { registering || value.trim() == draft.address.trim() })
             StoreField.DISTRICT -> draft.copy(district = value,
-                area = draft.area.takeIf { HcmWards.find(it, value) != null || value == draft.district }.orEmpty(), location = draft.location.takeIf { value == draft.district })
-            StoreField.AREA -> draft.copy(area = value, location = draft.location.takeIf { value.trim() == draft.area.trim() })
+                area = draft.area.takeIf { HcmWards.find(it, value) != null || value == draft.district }.orEmpty(), location = draft.location.takeIf { registering || value == draft.district })
+            StoreField.AREA -> draft.copy(area = value, location = draft.location.takeIf { registering || value.trim() == draft.area.trim() })
             StoreField.DESCRIPTION -> draft.copy(description = value)
             StoreField.OPEN -> draft.copy(opensAt = value.take(5))
             StoreField.CLOSE -> draft.copy(closesAt = value.take(5))
             StoreField.LOCATION -> draft
             StoreField.EMAIL -> draft.copy(contactEmail = value)
         }, errors = state.errors - field, error = null)
+        if (field == StoreField.AREA || field == StoreField.DISTRICT) checkDraftPin()
         rememberDraft()
+    }
+
+    fun previewLocation(point: GeoPoint) {
+        if (!registering || state.draft.location == point) return
+        state = state.copy(draft = state.draft.copy(location = point), pinConfirmed = false, error = null)
+        rememberDraft()
+        checkDraftPin()
     }
 
     fun selectLocation(point: GeoPoint) {
         if (state.busy || point.latitude !in -85.0..85.0) return
-        state = state.copy(draft = state.draft.copy(location = point),
+        state = state.copy(draft = state.draft.copy(location = point), pinConfirmed = true,
             errors = state.errors - StoreField.LOCATION, error = null)
         rememberDraft()
+        checkDraftPin()
     }
 
     fun editPayout(field: PayoutField, input: String) {
@@ -115,8 +155,7 @@ internal class StoreManagementViewModel(
         if (state.busy) return
         val relevant = if (state.step == 0) setOf(StoreField.NAME, StoreField.CATEGORY, StoreField.DESCRIPTION)
             else StoreField.entries.toSet() - setOf(StoreField.NAME, StoreField.CATEGORY, StoreField.DESCRIPTION)
-        // A draft can reach review before the owner has confirmed its pickup pin.
-        val errors = registrationErrors().intersect(relevant) - StoreField.LOCATION
+        val errors = registrationErrors().intersect(relevant)
         state = state.copy(errors = errors)
         if (errors.isEmpty()) setStep((state.step + 1).coerceAtMost(2))
     }
@@ -126,8 +165,11 @@ internal class StoreManagementViewModel(
         val local = repository.saveDraft(state.draft)
         state.store?.copy(profile = local.profile) ?: local
     }
-    private fun registrationErrors() = state.draft.validationErrors() +
-        if (state.requiresDocuments && HcmWards.find(state.draft.area, state.draft.district) == null) setOf(StoreField.AREA) else emptySet()
+    private fun registrationErrors() = buildSet {
+        addAll(state.draft.validationErrors())
+        if (HcmWards.find(state.draft.area, state.draft.district) == null) add(StoreField.AREA)
+        if (!state.pinConfirmed || state.pinCheck?.result?.status != WardPinStatus.MATCH) add(StoreField.LOCATION)
+    }
 
     fun submit() {
         val errors = registrationErrors()
@@ -162,12 +204,15 @@ internal class StoreManagementViewModel(
     fun consumeSaved() { state = state.copy(saved = null) }
     fun clearTransient() {
         state = state.copy(draft = state.store?.profile ?: OwnerStoreProfile(),
+            pinConfirmed = state.store?.profile?.location != null,
             payoutDraft = state.store?.payout.editableDraft(), step = 0, accepted = false, acceptanceError = false,
             errors = emptySet(), payoutErrors = emptySet(), error = null, saved = null)
         savedState.remove<ArrayList<String>>("store.form")
         savedState.remove<ArrayList<String>>("store.bank")
         savedState.remove<Int>("store.step")
         savedState.remove<Boolean>("store.accepted")
+        savedState.remove<Boolean>("store.pinConfirmed")
+        checkDraftPin()
     }
     private fun submissionFailure(error: Throwable, uploadType: String? = null) {
         val api = (error as? ApiException)?.error
@@ -176,7 +221,7 @@ internal class StoreManagementViewModel(
             when (violation.field.substringBefore('[').substringBefore('.')) {
                 "storeName" -> StoreField.NAME
                 "businessDescription" -> StoreField.DESCRIPTION
-                "latitude", "longitude" -> StoreField.LOCATION
+                "latitude", "longitude", "location" -> StoreField.LOCATION
                 "address" -> StoreField.ADDRESS
                 "wardCode" -> StoreField.AREA
                 "legacyDistrict" -> StoreField.DISTRICT
@@ -191,6 +236,7 @@ internal class StoreManagementViewModel(
             index?.let { documentTypes.getOrNull(it) }?.let(::listOf) ?: documentTypes
         }.toSet() + listOfNotNull(uploadType.takeIf { api == null || api is ApiError.Validation })
         val message = when {
+            fields.any { it.field == "location" } -> fields.first { it.field == "location" }.message
             api is ApiError.RateLimited -> api.userMessage()
             uploadType != null && (api == null || api is ApiError.Validation) ->
                 "Kiểm tra " + requiredStoreDocuments[uploadType] + ". Chọn tệp JPEG, PNG, WebP hoặc PDF đọc được, tối đa 10 MB."
@@ -206,6 +252,7 @@ internal class StoreManagementViewModel(
         state = state.copy(busy = false, errors = invalid, documentErrors = badDocs, error = message,
             uploaded = repository.documentDraft?.entries.orEmpty().filterValues { it.fileId != null }.keys)
         setStep(step)
+        if (StoreField.LOCATION in invalid) retryPin()
     }
 
     private fun perform(kind: StoreSaved, action: suspend () -> OwnerStore) {
@@ -222,6 +269,7 @@ internal class StoreManagementViewModel(
                     savedState.remove<ArrayList<String>>("store.bank")
                     savedState.remove<Int>("store.step")
                     savedState.remove<Boolean>("store.accepted")
+                    savedState.remove<Boolean>("store.pinConfirmed")
                 }
             } catch (error: CancellationException) { throw error
             } catch (failure: ApplicationUploadFailure) {
@@ -235,6 +283,7 @@ internal class StoreManagementViewModel(
         }
     }
     private fun rememberDraft() {
+        savedState["store.pinConfirmed"] = state.pinConfirmed
         val d = state.draft
         savedState["store.form"] = arrayListOf(d.name, d.category, d.contactName, d.phone, d.address, d.area, d.description,
             d.opensAt, d.closesAt, d.location?.latitude?.toString().orEmpty(), d.location?.longitude?.toString().orEmpty(), d.contactEmail, d.district)

@@ -14,5 +14,12 @@ data class PartnerApplicationRequest(
     @field:NotBlank @field:Pattern(regexp = "^(0|\\+84)[35789][0-9]{8}$") val contactPhone: String?,
     @field:Size(max = 2000) val businessDescription: String? = null,
     @field:NotEmpty @field:Size(max = 21) @field:Valid val openingHours: List<OpeningHourRequest>?,
-    @field:NotEmpty @field:Size(max = 10) @field:Valid val documents: List<ApplicationDocumentRequest>?
+    @field:NotEmpty @field:Size(max = 10) @field:Valid val documents: List<ApplicationDocumentRequest>?,
+    @field:Pattern(regexp = "[0-9]{5}") val wardCode: String? = null
+)
+
+data class WardPinRequest(
+    @field:Pattern(regexp = "[0-9]{5}") val wardCode: String,
+    @field:DecimalMin("-90") @field:DecimalMax("90") @field:Digits(integer = 2, fraction = 7) val latitude: BigDecimal,
+    @field:DecimalMin("-180") @field:DecimalMax("180") @field:Digits(integer = 3, fraction = 7) val longitude: BigDecimal
 )

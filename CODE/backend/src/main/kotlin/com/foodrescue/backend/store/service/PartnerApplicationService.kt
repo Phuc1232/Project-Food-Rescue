@@ -22,6 +22,8 @@ import com.foodrescue.backend.store.repository.StoreRepository
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import com.foodrescue.geography.HcmWards
+import com.foodrescue.geography.WardBoundaries
+import com.foodrescue.geography.WardPinStatus
 import java.time.Clock
 import java.time.ZoneId
 import java.util.UUID
@@ -55,12 +57,24 @@ class PartnerApplicationService(
         val timezone = request.timezone?.trim().takeUnless { it.isNullOrEmpty() } ?: DEFAULT_ZONE
         val (shifts, hourErrors) = hoursValidator.validate(request.openingHours!!)
         val (documents, documentErrors) = documentValidator.validate(request.documents!!, applicantId)
-        // Existing clients send one formatted address. Recognize canonical wards while accepting legacy free text.
         val addressParts = request.address.orEmpty().split(',').map(String::trim).drop(1)
-        val ward = HcmWards.entries.singleOrNull { it.name in addressParts }
+        val namedWards = HcmWards.entries.filter { it.name in addressParts }
         val district = addressParts.lastOrNull { it in HcmWards.districts }
-        val addressErrors = if (ward != null && district != null && district !in ward.districts)
-            listOf(FieldViolation("legacyDistrict", "District does not match ward")) else emptyList()
+        val ward = if (request.wardCode == null) namedWards.singleOrNull()
+            else namedWards.singleOrNull { it.code == request.wardCode }
+        val addressErrors = buildList {
+            if (ward == null || namedWards.any { it.name != ward.name }) {
+                add(FieldViolation("wardCode", "Chọn phường / xã khớp với địa chỉ hồ sơ."))
+            } else {
+                if (district != null && district !in ward.districts) add(FieldViolation("legacyDistrict", "District does not match ward"))
+                val pin = WardBoundaries.checkPin(ward.code, request.latitude!!.toDouble(), request.longitude!!.toDouble())
+                when (pin.status) {
+                    WardPinStatus.MATCH -> Unit
+                    WardPinStatus.MISMATCH -> add(FieldViolation("location", "Ghim đang ở ${pin.actualWard}. Hồ sơ đang chọn ${ward.name}."))
+                    WardPinStatus.UNKNOWN -> add(FieldViolation("location", "Chưa kiểm tra được phạm vi phường."))
+                }
+            }
+        }
         val errors = addressErrors + hourErrors + documentErrors + listOfNotNull(
             FieldViolation("timezone", "Unknown timezone").takeUnless { validZone(timezone) })
         if (errors.isNotEmpty()) throw ApiException(400, "VALIDATION_FAILED", "Invalid request", errors)

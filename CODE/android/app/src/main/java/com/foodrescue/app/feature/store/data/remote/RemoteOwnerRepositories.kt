@@ -1,6 +1,9 @@
 package com.foodrescue.app.feature.store.data.remote
 
 import com.foodrescue.app.core.common.GeoPoint
+import com.foodrescue.geography.HcmWards
+import com.foodrescue.geography.WardPinResult
+import com.foodrescue.geography.WardPinStatus
 import com.foodrescue.app.core.network.*
 import com.foodrescue.app.feature.auth.domain.AccountSession
 import com.foodrescue.app.feature.discovery.data.remote.OpeningHourDto
@@ -115,8 +118,16 @@ internal class RemoteOwnerStoreRepository(
 
     override suspend fun saveDraft(profile: OwnerStoreProfile): OwnerStore = drafts.saveDraft(profile)
 
+    override suspend fun checkPin(wardCode: String, point: GeoPoint): WardPinResult {
+        val pin = WardPinDto(wardCode, coordinate(point.latitude), coordinate(point.longitude))
+        val response = apiCall { api.checkPin(pin) }
+        val status = WardPinStatus.entries.find { it.name == response.status } ?: WardPinStatus.UNKNOWN
+        return WardPinResult(status, response.actualWard)
+    }
+
     override suspend fun submit(profile: OwnerStoreProfile, documents: Map<String, String>): OwnerStore {
         val location = checkNotNull(profile.location) { "Location required" }
+        val ward = requireNotNull(HcmWards.find(profile.area, profile.district)) { "Ward required" }
         val local = drafts.saveDraft(profile)
         val files = documents.map { (type, uri) ->
             val cached = documentDraft.entries[type]?.takeIf { it.uri == uri }?.fileId
@@ -129,7 +140,7 @@ internal class RemoteOwnerStoreRepository(
         val request = PartnerApplicationDto(profile.name.trim(), profile.fullAddress,
             coordinate(location.latitude), coordinate(location.longitude), contactPhone = profile.phone.trim(),
             businessDescription = profile.description.trim().ifBlank { null },
-            openingHours = OwnerMapping.hours(profile.opensAt, profile.closesAt), documents = files)
+            openingHours = OwnerMapping.hours(profile.opensAt, profile.closesAt), documents = files, wardCode = ward.code)
         val application = try {
             apiCall { api.apply(request) }
         } catch (failure: ApiException) {

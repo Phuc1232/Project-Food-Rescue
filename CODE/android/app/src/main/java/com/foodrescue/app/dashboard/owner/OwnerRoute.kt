@@ -131,14 +131,15 @@ internal fun OwnerRoute(email: String, vm: StoreManagementViewModel, onCustomer:
             }
             page == OwnerPage.LOCATION -> StoreLocationPickerRoute(state.draft.location, state.draft.fullAddress, locationSource,
                 back, { vm.selectLocation(it); page = locationReturn }, street = state.draft.address, ward = state.draft.area,
-                district = state.draft.district, onEditAddress = {
+                district = state.draft.district, onPreviewPin = if (registering) vm::previewLocation else null,
+                pinCheck = state.pinCheck, onRetryPin = vm::retryPin, onEditAddress = {
                     if (locationReturn != OwnerPage.EDIT_PROFILE) vm.editRegistrationAddress()
                     scrollToAddress = true
                     page = locationReturn
                 })
             registering -> StoreProfileFormScreen(state, email, true, vm::edit, vm::accept, vm::nextStep, back, vm::submit, vm::saveDraft,
                 onChooseLocation = chooseLocation, onAttachDocument = vm::attachDocument,
-                scrollToAddress = scrollToAddress, onAddressShown = { scrollToAddress = false })
+                scrollToAddress = scrollToAddress, onAddressShown = { scrollToAddress = false }, onRetryPin = vm::retryPin)
             !approved || page == OwnerPage.REVIEW -> StoreReviewScreen(store, email, back, { vm.beginProfileEdit(); page = OwnerPage.REGISTER })
             page == OwnerPage.PROFILE -> OwnerStoreProfileScreen(store, email, back, { vm.beginProfileEdit(); page = OwnerPage.EDIT_PROFILE },
                 busy = state.busy, error = state.error, onCancelChange = vm::cancelProfileChange, onReload = { vm.load(force = true) })

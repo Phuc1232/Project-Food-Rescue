@@ -6,7 +6,7 @@ tag = str(int(time.time()))
 owner_email, admin_email, customer_email = f"e2e-owner-{tag}@example.test", f"e2e-admin-{tag}@example.test", f"e2e-customer-{tag}@example.test"
 owner = user(owner_email, "Chủ tiệm E2E"); admin = user(admin_email, "Admin E2E"); user(customer_email, "Khách E2E")
 sql(f"insert into account_role(id,created_at,updated_at,version,account_id,role) select '{uuid.uuid4()}',now(),now(),0,id,'ADMIN' from account where login_identifier='{admin_email}'")
-s, app = call("/api/v1/partner-applications", "POST", {"storeName": f"Tiệm E2E {tag}", "address": "12 Lê Lợi, Quận 1, TP.HCM", "latitude": 10.7769, "longitude": 106.7009,
+s, app = call("/api/v1/partner-applications", "POST", {"storeName": f"Tiệm E2E {tag}", "address": "12 Lê Lợi, Phường Sài Gòn, Quận 1, TP.HCM", "wardCode": "26740", "latitude": 10.7769, "longitude": 106.7009,
     "timezone": "Asia/Ho_Chi_Minh", "contactPhone": "0901234567", "businessDescription": "Bánh mì, bánh ngọt",
     "openingHours": [{"dayOfWeek": d, "opensAt": "06:00", "closesAt": "21:00"} for d in range(1, 8)],
     "documents": [{"type": "BUSINESS_REGISTRATION", "fileId": upload(owner, "dkkd.pdf")}, {"type": "FOOD_SAFETY", "fileId": upload(owner, "attp.pdf")}]}, owner)

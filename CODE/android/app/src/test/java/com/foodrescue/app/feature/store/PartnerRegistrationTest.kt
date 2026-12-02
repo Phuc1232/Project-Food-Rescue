@@ -93,6 +93,11 @@ class PartnerRegistrationTest {
             val pendingPin = profile.copy(location = null)
             assertEquals(pendingPin, repository().saveDraft(pendingPin).profile)
             assertEquals(0, server.requestCount)
+            server.enqueue(MockResponse.Builder().code(200).body("""{"status":"MISMATCH","actualWard":"Phường Sài Gòn"}""").build())
+            assertEquals("Phường Sài Gòn", repository().checkPin("26743", point).actualWard)
+            val preview = server.takeRequest()
+            assertEquals("/api/v1/partner-applications/check-location", preview.url.encodedPath)
+            val pin = Json.parseToJsonElement(preview.body!!.utf8()).jsonObject
             fun reject() = server.enqueue(MockResponse.Builder().code(400)
                 .body("""{"code":"VALIDATION_FAILED","fieldErrors":[{"field":"contactPhone","message":"Invalid value"}]}""").build())
             suspend fun rejected(repo: RemoteOwnerStoreRepository) {
@@ -104,6 +109,8 @@ class PartnerRegistrationTest {
             val first = Json.parseToJsonElement(server.takeRequest().body!!.utf8()).jsonObject
             assertEquals("10.7741235", first["latitude"].toString())
             assertEquals("106.6961235", first["longitude"].toString())
+            assertEquals("26743", first["wardCode"]!!.jsonPrimitive.content)
+            for (key in listOf("latitude", "longitude", "wardCode")) assertEquals(pin[key], first[key])
             assertEquals(2, uploads)
             rejected(repository())
             val next = Json.parseToJsonElement(server.takeRequest().body!!.utf8()).jsonObject
