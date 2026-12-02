@@ -100,6 +100,6 @@ class SecurityReviewTests : StoreTestFixtures() {
                 assertEquals(401,r.statusCode(),"$method $path ${r.body()}");checked++
             }
         }
-        assertEquals(149,checked)
+        assertEquals(150,checked)
     }
 }
