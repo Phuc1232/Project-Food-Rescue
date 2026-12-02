@@ -1,4 +1,4 @@
--- FoodRescue demo v1. Apply AFTER Flyway V27. Local development only.
+-- FoodRescue demo v1. Apply AFTER Flyway V27 (tested through V33: same result as seeding at V27, then migrating). Local development only.
 -- No DELETE, TRUNCATE, trigger bypass or mutation of existing business records.
 BEGIN;
 SET LOCAL lock_timeout = '10s';

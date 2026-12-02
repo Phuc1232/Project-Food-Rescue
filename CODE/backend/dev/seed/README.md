@@ -1,6 +1,6 @@
 # Dữ liệu mẫu PostgreSQL FoodRescue
 
-Bộ dữ liệu dành cho database local/test đã chạy Flyway **V1–V27**. Không đưa vào migration và không tự chạy trong production. `demo.sql` chạy được bằng psql hoặc Query Tool của pgAdmin/DBeaver; toàn bộ dữ liệu nằm trong một transaction. Không xóa dữ liệu có sẵn, không tắt trigger lịch sử. Chạy lại sẽ bỏ qua toàn bộ seed v1, không đặt lại mật khẩu, trạng thái hay ngày giờ.
+Bộ dữ liệu dành cho database local/test đã chạy Flyway **V1–V27 trở lên** (đã kiểm tra tới V33: kết quả giống hệt nạp ở V27 rồi migrate tiếp). Không đưa vào migration và không tự chạy trong production. `demo.sql` chạy được bằng psql hoặc Query Tool của pgAdmin/DBeaver; toàn bộ dữ liệu nằm trong một transaction. Không xóa dữ liệu có sẵn, không tắt trigger lịch sử. Chạy lại sẽ bỏ qua toàn bộ seed v1, không đặt lại mật khẩu, trạng thái hay ngày giờ.
 
 ## Chạy nhanh trên Windows
 
