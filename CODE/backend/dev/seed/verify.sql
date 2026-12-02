@@ -1,7 +1,7 @@
 -- Read-only checks. Run immediately after seed, before changing demo data through the app.
 DO $verify$
 BEGIN
- IF (SELECT count(*) FROM account WHERE login_identifier LIKE '%@demo.foodrescue.test') <> 14 THEN
+ IF (SELECT count(*) FROM account WHERE login_identifier LIKE '%@resq.food') <> 14 THEN
    RAISE EXCEPTION 'Expected 14 demo accounts';
  END IF;
  IF (SELECT count(*) FROM customer_order WHERE order_code LIKE 'DEMO-ORD-%') <> 9 THEN
