@@ -39,7 +39,7 @@ def upload(token, name):
     s, b = call("/api/v1/files", "POST", token=token, raw=body, ctype=f"multipart/form-data; boundary={boundary}"); assert s == 201, (s, b); return b["id"]
 
 def store_for(owner, admin, tag, upload_fn=None):
-    s, app = call("/api/v1/partner-applications", "POST", {"storeName": f"Tiệm E2E {tag}", "address": "12 Lê Lợi, Quận 1, TP.HCM", "latitude": 10.7769, "longitude": 106.7009,
+    s, app = call("/api/v1/partner-applications", "POST", {"storeName": f"Tiệm E2E {tag}", "address": "12 Lê Lợi, Phường Sài Gòn, Quận 1, TP.HCM", "wardCode": "26740", "latitude": 10.7769, "longitude": 106.7009,
         "timezone": "Asia/Ho_Chi_Minh", "contactPhone": "0901234567", "businessDescription": "Bánh mì, bánh ngọt",
         "openingHours": [{"dayOfWeek": d, "opensAt": "00:00", "closesAt": "23:59"} for d in range(1, 8)],
         "documents": [{"type": "BUSINESS_REGISTRATION", "fileId": upload(owner, "dkkd.pdf")}, {"type": "FOOD_SAFETY", "fileId": upload(owner, "attp.pdf")}]}, owner)

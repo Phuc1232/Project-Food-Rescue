@@ -1,6 +1,19 @@
 package com.foodrescue.app.feature.store.presentation
 
 import com.foodrescue.app.feature.store.domain.*
+import com.foodrescue.app.core.common.GeoPoint
+import com.foodrescue.geography.HcmWard
+import com.foodrescue.geography.WardPinResult
+import com.foodrescue.geography.WardPinStatus
+
+internal data class WardPinCheck(val ward: HcmWard, val point: GeoPoint, val result: WardPinResult? = null) {
+    val message get() = when (result?.status) {
+        null -> "Đang kiểm tra phạm vi phường…"
+        WardPinStatus.MATCH -> "Vị trí thuộc ${ward.name.replaceFirstChar { it.lowercase() }}."
+        WardPinStatus.MISMATCH -> "Ghim đang ở ${result.actualWard}. Hồ sơ đang chọn ${ward.name}."
+        WardPinStatus.UNKNOWN -> "Chưa kiểm tra được phạm vi phường."
+    }
+}
 
 internal enum class StoreSaved { DRAFT, APPLICATION, PROFILE, PAYOUT, CHANGE_CANCELLED }
 internal data class StoreManagementState(
@@ -11,6 +24,8 @@ internal data class StoreManagementState(
     val errors: Set<StoreField> = emptySet(),
     val payoutErrors: Set<PayoutField> = emptySet(),
     val accepted: Boolean = false,
+    val pinCheck: WardPinCheck? = null,
+    val pinConfirmed: Boolean = false,
     val acceptanceError: Boolean = false,
     val busy: Boolean = false,
     val loading: Boolean = true,

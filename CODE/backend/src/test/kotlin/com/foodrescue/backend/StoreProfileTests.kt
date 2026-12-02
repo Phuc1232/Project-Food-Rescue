@@ -17,7 +17,7 @@ class StoreProfileTests : StoreTestFixtures() {
         val r = profile(id, owner); assertEquals(200, r.statusCode(), r.body())
         val p = json(r)
         assertEquals("Bánh mì Cô Ba", p["name"].asString()); assertEquals("Bánh mì, bánh ngọt", p["description"].asString())
-        assertEquals("12 Lê Lợi, Quận 1, TP.HCM", p["address"].asString()); assertEquals(10.7769, p["latitude"].asDouble())
+        assertEquals("12 Lê Lợi, Phường Sài Gòn, Quận 1, TP.HCM", p["address"].asString()); assertEquals(10.7769, p["latitude"].asDouble())
         assertEquals("Asia/Ho_Chi_Minh", p["timezone"].asString()); assertEquals("ACTIVE", p["status"].asString())
         assertTrue(p["statusReason"].isNull); assertTrue(p["pendingChangeRequest"].isNull); assertTrue(p.has("version"))
         assertEquals("06:00", p["openingHours"][0]["opensAt"].asString()); assertFalse(p["openingHours"][0]["closesNextDay"].asBoolean())

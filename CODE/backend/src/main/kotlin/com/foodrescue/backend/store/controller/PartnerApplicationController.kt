@@ -4,6 +4,8 @@ package com.foodrescue.backend.store.controller
 import com.foodrescue.backend.common.security.CurrentAccount
 import com.foodrescue.backend.store.dto.MyPartnerApplicationResponse
 import com.foodrescue.backend.store.dto.PartnerApplicationRequest
+import com.foodrescue.backend.store.dto.WardPinRequest
+import com.foodrescue.geography.WardBoundaries
 import com.foodrescue.backend.store.service.PartnerApplicationService
 import jakarta.validation.Valid
 import org.springframework.http.HttpStatus
@@ -22,4 +24,8 @@ class PartnerApplicationController(private val applications: PartnerApplicationS
 
     @GetMapping("/me")
     fun mine(): MyPartnerApplicationResponse = applications.mine(current.get().accountId)
+
+    @PostMapping("/check-location")
+    fun checkLocation(@Valid @RequestBody pin: WardPinRequest) =
+        WardBoundaries.checkPin(pin.wardCode, pin.latitude.toDouble(), pin.longitude.toDouble())
 }

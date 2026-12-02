@@ -1497,7 +1497,8 @@
                   "summary": "New application",
                   "value": {
                     "storeName": "Bánh mì Cô Ba",
-                    "address": "12 Lê Lợi, Quận 1, TP.HCM",
+                    "address": "12 Lê Lợi, Phường Sài Gòn, Quận 1, TP.HCM",
+                    "wardCode": "26740",
                     "latitude": 10.7769,
                     "longitude": 106.7009,
                     "timezone": "Asia/Ho_Chi_Minh",
@@ -1652,6 +1653,31 @@
           "503": {
             "$ref": "#/components/responses/Error503"
           }
+        }
+      }
+    },
+    "/api/v1/partner-applications/check-location": {
+      "post": {
+        "operationId": "check_partner_application_location",
+        "tags": ["Partner applications"],
+        "security": [{"bearerAuth": []}],
+        "summary": "Check a pickup pin against the selected ward boundary",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {
+          "type": "object",
+          "required": ["wardCode", "latitude", "longitude"],
+          "properties": {
+            "wardCode": {"type": "string", "pattern": "^[0-9]{5}$"},
+            "latitude": {"type": "number", "minimum": -90, "maximum": 90, "multipleOf": 0.0000001},
+            "longitude": {"type": "number", "minimum": -180, "maximum": 180, "multipleOf": 0.0000001}
+          }
+        }}}},
+        "responses": {
+          "200": {"description": "A point on a shared boundary is accepted for either adjoining ward. An unresolved point cannot be submitted.", "content": {"application/json": {"schema": {
+            "type": "object", "required": ["status"],
+            "properties": {"status": {"type": "string", "enum": ["MATCH", "MISMATCH", "UNKNOWN"]}, "actualWard": {"type": ["string", "null"]}}
+          }}}},
+          "400": {"description": "Invalid coordinates or ward code format"},
+          "401": {"description": "Authentication required"}
         }
       }
     },
@@ -13507,6 +13533,11 @@
           "documents"
         ],
         "properties": {
+            "wardCode": {
+              "type": "string",
+              "pattern": "^[0-9]{5}$",
+              "description": "Selected ward code. Must agree with the canonical ward in the formatted address. Legacy submissions without a code need an unambiguous ward in the address."
+            },
           "storeName": {
             "type": "string",
             "minLength": 1,

@@ -57,7 +57,7 @@ abstract class StoreTestFixtures : AuthTestFixtures() {
     /** Submits a partner application; approve=true lets [adminToken] approve it (store ACTIVE). Returns the store id. */
     fun store(ownerToken: String, adminToken: String?, name: String = "Bánh mì Cô Ba"): String {
         val r = call("/api/v1/partner-applications", "POST", mapOf(
-            "storeName" to name, "address" to "12 Lê Lợi, Quận 1, TP.HCM", "latitude" to 10.7769, "longitude" to 106.7009,
+            "storeName" to name, "address" to "12 Lê Lợi, Phường Sài Gòn, Quận 1, TP.HCM", "latitude" to 10.7769, "longitude" to 106.7009,
             "timezone" to "Asia/Ho_Chi_Minh", "contactPhone" to "0901234567", "businessDescription" to "Bánh mì, bánh ngọt",
             "openingHours" to listOf(mapOf("dayOfWeek" to 1, "opensAt" to "06:00", "closesAt" to "21:00")),
             "documents" to listOf(mapOf("type" to "BUSINESS_REGISTRATION", "fileId" to fileId(ownerToken)),
@@ -126,7 +126,7 @@ abstract class StoreTestFixtures : AuthTestFixtures() {
         jdbc.update("""insert into customer_order(id,created_at,version,updated_at,customer_id,store_id,sale_batch_id,order_code,quantity,status,
             hold_expires_at,unit_price,total_amount,minimum_value,currency,safety_warnings_snapshot,pickup_address_snapshot,pickup_starts_at,
             pickup_ends_at,policy_id,commission_rate,no_show_retention_rate,dispute_window_hours,cancellation_terms_snapshot,refund_terms_snapshot,
-            accepted_at) values (?,now(),0,now(),?,?,?,?,1,'CONFIRMED',?,30000,30000,60000,'VND','Có gluten','12 Lê Lợi, Quận 1, TP.HCM',?,?,?,0.1,0.5,48,'terms','terms',?)""",
+            accepted_at) values (?,now(),0,now(),?,?,?,?,1,'CONFIRMED',?,30000,30000,60000,'VND','Có gluten','12 Lê Lợi, Phường Sài Gòn, Quận 1, TP.HCM',?,?,?,0.1,0.5,48,'terms','terms',?)""",
             id, customer, UUID.fromString(storeId), batchId, "FR-" + id.toString().take(8), Timestamp.from(now.plusSeconds(600)),
             Timestamp.from(now.plusSeconds(7200)), Timestamp.from(now.plusSeconds(10800)), policy, Timestamp.from(now))
         return id

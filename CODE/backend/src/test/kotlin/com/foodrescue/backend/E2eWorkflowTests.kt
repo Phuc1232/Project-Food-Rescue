@@ -82,7 +82,7 @@ class E2eWorkflowTests : StoreTestFixtures() {
             "/api/v1/partner-applications", "POST",
             mapOf(
                 "storeName" to "Bánh mì Cô Ba E2E",
-                "address" to "12 Lê Lợi, Quận 1, TP.HCM",
+                "address" to "12 Lê Lợi, Phường Sài Gòn, Quận 1, TP.HCM",
                 "latitude" to 10.7769,
                 "longitude" to 106.7009,
                 "timezone" to "Asia/Ho_Chi_Minh",

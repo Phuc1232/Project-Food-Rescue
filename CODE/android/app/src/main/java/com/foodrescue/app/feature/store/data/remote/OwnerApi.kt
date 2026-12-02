@@ -16,6 +16,7 @@ import retrofit2.http.*
 
 /** Owner endpoints: partner application, store profile, payout, menu, templates, batches, orders, staff, finance. */
 internal interface OwnerApi {
+    @POST("api/v1/partner-applications/check-location") suspend fun checkPin(@Body body: WardPinDto): WardPinResponseDto
     @GET("api/v1/partner-applications/me") suspend fun myApplication(): MyApplicationDto
     @POST("api/v1/partner-applications") suspend fun apply(@Body body: PartnerApplicationDto): MyApplicationDto
     @GET("api/v1/stores/{s}/profile") suspend fun profile(@Path("s") store: String): StoreProfileDto
@@ -61,9 +62,11 @@ internal interface OwnerApi {
 
 @Serializable internal data class OpeningHourWriteDto(val dayOfWeek: Int, val opensAt: String, val closesAt: String)
 @Serializable internal data class DocumentRefDto(val type: String, val fileId: String)
+@Serializable internal data class WardPinDto(val wardCode: String, val latitude: Double, val longitude: Double)
+@Serializable internal data class WardPinResponseDto(val status: String, val actualWard: String? = null)
 @Serializable internal data class PartnerApplicationDto(val storeName: String, val address: String, val latitude: Double, val longitude: Double,
     val timezone: String = "Asia/Ho_Chi_Minh", val contactPhone: String, val businessDescription: String? = null,
-    val openingHours: List<OpeningHourWriteDto>, val documents: List<DocumentRefDto>)
+    val openingHours: List<OpeningHourWriteDto>, val documents: List<DocumentRefDto>, val wardCode: String)
 @Serializable internal data class SubmissionDto(val storeName: String, val address: String, val latitude: Double, val longitude: Double,
     val contactPhone: String = "", val businessDescription: String? = null, val openingHours: List<OpeningHourDto> = emptyList())
 @Serializable internal data class ApplicationDto(val id: String, val revision: Int = 1, val status: String, val submittedAt: String,

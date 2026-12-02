@@ -34,7 +34,7 @@ class OrderPlacementTests : StoreTestFixtures() {
         val r = preview(c, batch, 2); assertEquals(200, r.statusCode(), r.body())
         val p = json(r)
         assertEquals(60000, p["totalAmount"].asInt()); assertEquals(30000, p["unitPrice"].asInt()); assertEquals(60000, p["minimumValuePerBox"].asInt())
-        assertEquals("12 Lê Lợi, Quận 1, TP.HCM", p["pickupAddress"].asString()); assertEquals(10, p["holdMinutes"].asInt())
+        assertEquals("12 Lê Lợi, Phường Sài Gòn, Quận 1, TP.HCM", p["pickupAddress"].asString()); assertEquals(10, p["holdMinutes"].asInt())
         assertEquals(1, p["policy"]["version"].asInt()); assertEquals(30000, p["policy"]["noShowRetentionAmount"].asInt())
         assertEquals("Có gluten", p["safetyWarnings"][0].asString())
         assertEquals(0, count("select count(*) from customer_order")); assertEquals(3, available(batch))

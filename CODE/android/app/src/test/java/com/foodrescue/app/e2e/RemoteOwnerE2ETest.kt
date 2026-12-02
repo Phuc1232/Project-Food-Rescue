@@ -49,8 +49,8 @@ class RemoteOwnerE2ETest {
         val stores = RemoteOwnerStoreRepository(api(), context, uploader, MemoryDrafts())
         assertEquals(StoreReviewStatus.DRAFT, stores.load().status)
 
-        val profile = OwnerStoreProfile("Tiệm E2E Owner", "Tiệm bánh", "Chủ E2E", "0901234567", "12 Lê Lợi", "Quận 1",
-            "Bánh trong ngày", "00:00", "23:59", GeoPoint(10.7769, 106.7009, 0f))
+        val profile = OwnerStoreProfile("Tiệm E2E Owner", "Tiệm bánh", "Chủ E2E", "0901234567", "12 Lê Lợi", "Phường Sài Gòn",
+            "Bánh trong ngày", "00:00", "23:59", GeoPoint(10.7769, 106.7009, 0f), district = "Quận 1")
         val pending = stores.submit(profile, mapOf("BUSINESS_REGISTRATION" to "content://dkkd", "FOOD_SAFETY" to "content://attp"))
         assertEquals(StoreReviewStatus.PENDING, pending.status); assertEquals("Tiệm E2E Owner", pending.profile.name)
         val application = E2e.raw("GET", "api/v1/admin/partner-applications?status=SUBMITTED", admin.token).second!!.jsonObject["content"]!!.jsonArray
