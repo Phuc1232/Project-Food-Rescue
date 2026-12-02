@@ -1,6 +1,6 @@
 # Dữ liệu mẫu PostgreSQL FoodRescue
 
-Bộ dữ liệu dành cho database local/test đã chạy Flyway **V1–V27**. Không đưa vào migration và không tự chạy trong production. `demo.sql` chạy được bằng psql hoặc Query Tool của pgAdmin/DBeaver; toàn bộ dữ liệu nằm trong một transaction. Không xóa dữ liệu có sẵn, không tắt trigger lịch sử. Chạy lại sẽ bỏ qua toàn bộ seed v1, không đặt lại mật khẩu, trạng thái hay ngày giờ.
+Bộ dữ liệu dành cho database local/test đã chạy Flyway **V1–V27 trở lên** (đã kiểm tra tới V33: kết quả giống hệt nạp ở V27 rồi migrate tiếp). Không đưa vào migration và không tự chạy trong production. `demo.sql` chạy được bằng psql hoặc Query Tool của pgAdmin/DBeaver; toàn bộ dữ liệu nằm trong một transaction. Không xóa dữ liệu có sẵn, không tắt trigger lịch sử. Chạy lại sẽ bỏ qua toàn bộ seed v1, không đặt lại mật khẩu, trạng thái hay ngày giờ.
 
 ## Chạy nhanh trên Windows
 
@@ -37,24 +37,24 @@ Các khóa `demo-v1` và mật khẩu bên dưới là thông tin công khai ch�
 
 ## Tài khoản
 
-Mật khẩu chung: **`Demo-foodrescue-123!`**. Tài khoản đã xác minh email; hash Argon2id đúng cấu hình backend.
+Mật khẩu chung: **`foodrescue123`**. Tài khoản đã xác minh email; hash Argon2id đúng cấu hình backend.
 
 | Email | Dùng để kiểm tra |
 | --- | --- |
-| `admin@demo.foodrescue.test` | Admin: hồ sơ đối tác, đổi thông tin, khiếu nại, thanh toán, hoàn tiền, sổ cái, đối soát |
-| `customer@demo.foodrescue.test` | Customer có 9 đơn ở các trạng thái khác nhau |
-| `customer2@demo.foodrescue.test` | Customer mới, chưa có đơn |
-| `owner1@demo.foodrescue.test` | Tiệm bánh Cô Ba: menu, tài liệu giá, đóng hộp, vận hành, nhân viên, tài chính |
-| `owner2@demo.foodrescue.test` | Cơm nhà An, Quận 3 |
-| `owner3@demo.foodrescue.test` | Rau xanh Thảo Điền, TP Thủ Đức |
-| `owner4@demo.foodrescue.test` | Trà bánh Bình Thạnh |
-| `owner5@demo.foodrescue.test` | Hồ sơ đối tác đang chờ duyệt |
-| `owner6@demo.foodrescue.test` | Cửa hàng tạm khóa |
-| `staff@demo.foodrescue.test` | Nhân viên ACTIVE ở tiệm bánh, đủ 6 quyền Staff |
-| `invited@demo.foodrescue.test` | Lời mời INVITED để thử chấp nhận/từ chối/thu hồi |
-| `revoked@demo.foodrescue.test` | Nhân viên đã thu hồi quyền |
-| `newowner@demo.foodrescue.test` | Chưa có cửa hàng, dùng thử đăng ký đối tác |
-| `locked@demo.foodrescue.test` | Tài khoản bị khóa, không đăng nhập được trước khi Admin mở khóa |
+| `admin@resq.food` | Admin: hồ sơ đối tác, đổi thông tin, khiếu nại, thanh toán, hoàn tiền, sổ cái, đối soát |
+| `customer@resq.food` | Customer có 9 đơn ở các trạng thái khác nhau |
+| `customer2@resq.food` | Customer mới, chưa có đơn |
+| `owner1@resq.food` | Tiệm bánh Cô Ba: menu, tài liệu giá, đóng hộp, vận hành, nhân viên, tài chính |
+| `owner2@resq.food` | Cơm nhà An, Quận 3 |
+| `owner3@resq.food` | Rau xanh Thảo Điền, TP Thủ Đức |
+| `owner4@resq.food` | Trà bánh Bình Thạnh |
+| `owner5@resq.food` | Hồ sơ đối tác đang chờ duyệt |
+| `owner6@resq.food` | Cửa hàng tạm khóa |
+| `staff@resq.food` | Nhân viên ACTIVE ở tiệm bánh, đủ 6 quyền Staff |
+| `invited@resq.food` | Lời mời INVITED để thử chấp nhận/từ chối/thu hồi |
+| `revoked@resq.food` | Nhân viên đã thu hồi quyền |
+| `newowner@resq.food` | Chưa có cửa hàng, dùng thử đăng ký đối tác |
+| `locked@resq.food` | Tài khoản bị khóa, không đăng nhập được trước khi Admin mở khóa |
 
 ## Kịch bản có sẵn
 

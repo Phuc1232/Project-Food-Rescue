@@ -14,7 +14,9 @@
         "StringLike": {
           "token.actions.githubusercontent.com:sub": [
             "repo:Phuc1232/Project-Food-Rescue:ref:refs/heads/master",
-            "repo:Phuc1232/Project-Food-Rescue:ref:refs/tags/backend-v*"
+            "repo:Phuc1232/Project-Food-Rescue:ref:refs/tags/backend-v*",
+            "repo:Phuc1232@185083030/Project-Food-Rescue@1423367133:ref:refs/heads/master",
+            "repo:Phuc1232@185083030/Project-Food-Rescue@1423367133:ref:refs/tags/backend-v*"
           ]
         }
       }
