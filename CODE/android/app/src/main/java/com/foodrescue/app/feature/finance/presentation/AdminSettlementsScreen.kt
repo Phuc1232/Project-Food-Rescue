@@ -37,10 +37,11 @@ internal fun AdminSettlementsScreen(state: AdminFinanceState, onSearch: (String)
             } }
             item { FoodRescueCard {
                 StoreSectionTitle("Giao dịch toàn hệ thống")
-                RevenueMoneyLine("Khách đã thanh toán", revenueSum(state.snapshot.entries.map { it.gross }))
-                RevenueMoneyLine("Đã hoàn cho khách", revenueSum(state.snapshot.entries.map { it.refunded }))
-                RevenueMoneyLine("Đang chờ hoàn", revenueSum(state.snapshot.entries.map { it.refundPending }))
-                RevenueMoneyLine("Hoa hồng đủ điều kiện", revenueSum(state.snapshot.entries.map { it.commission }))
+                val totals = state.snapshot.systemTotals
+                listOf("Khách đã thanh toán" to totals?.collected, "Đã hoàn cho khách" to totals?.refunded,
+                    "Đang chờ hoàn" to totals?.pendingRefund, "Hoa hồng đủ điều kiện" to totals?.eligibleCommission).forEach { (label, amount) ->
+                    if (amount != null) RevenueMoneyLine(label, amount) else StoreValue(label, "Chưa có dữ liệu")
+                }
                 Text("Đơn chưa giao, No-show và đơn đang khiếu nại được giữ ngoài kỳ chờ xác nhận.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } }

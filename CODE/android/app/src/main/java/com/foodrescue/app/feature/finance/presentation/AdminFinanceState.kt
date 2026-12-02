@@ -27,8 +27,10 @@ internal data class AdminFinanceState(val snapshot: AdminFinanceSnapshot? = null
     }
     val ready: Long get() = revenueSum(snapshot?.settlements.orEmpty().filter {
         it.record.status in listOf(SettlementStatus.READY, SettlementStatus.FAILED)
-    }.map { it.record.net })
-    val paid: Long get() = revenueSum(snapshot?.settlements.orEmpty().filter { it.record.status == SettlementStatus.PAID }.map { it.record.net })
+    }.map { it.record.balances?.remaining ?: it.record.net })
+    val paid: Long get() = revenueSum(snapshot?.settlements.orEmpty().map {
+        it.record.balances?.paid ?: if (it.record.status == SettlementStatus.PAID) it.record.net else 0
+    })
     val needsEvidence: Boolean get() = decision?.let { selected?.needsEvidence(it.action) } == true
     val transferredAtMillis: Long? get() = parseVietnamTimestamp(transferredAt)
     val transferTimeError: String? get() = if (attempted && needsEvidence &&

@@ -28,9 +28,13 @@ internal data class ManagedSettlement(val storeName: String, val record: Revenue
         SettlementStatus.PAID, SettlementStatus.VOIDED -> emptyList()
     }
 }
+internal data class SettlementSystemTotals(val collected: Long?, val refunded: Long?, val pendingRefund: Long?, val eligibleCommission: Long?)
 internal data class AdminFinanceSnapshot(val settlements: List<ManagedSettlement> = emptyList(),
     val entries: List<RevenueEntry> = emptyList(), val loadedAt: Long = 0,
-    val eligibleStores: List<SettlementStoreOption> = emptyList())
+    val eligibleStores: List<SettlementStoreOption> = emptyList(),
+    val systemTotals: SettlementSystemTotals? = SettlementSystemTotals(revenueSum(entries.map { it.gross }),
+        revenueSum(entries.map { it.refunded }), revenueSum(entries.map { it.refundPending }),
+        revenueSum(entries.map { it.commission })))
 internal data class SettlementDecision(val action: SettlementAction, val reason: String = "",
     val transferReference: String = "",
     /** Server payouts: verifying (COMPLETE) needs the transfer time and the bank statement / receipt file. */

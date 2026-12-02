@@ -20,7 +20,7 @@ import java.util.UUID
 @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
 class AdminFinanceStatsService(private val stores: StoreRepository,private val settlements: SettlementRepository,
     private val queries: SettlementQueryService,private val jdbc: NamedParameterJdbcTemplate,private val mapper: ObjectMapper) {
-    private val ledgerNames=listOf("verifiedCollectedAmount","verifiedRefundedAmount","netCashFlowAmount","completedOrderGrossRevenue","grossCommissionAmount","commissionAdjustmentAmount","netCommissionAmount","grossStorePayableAmount","storePayableAdjustmentAmount","netStorePayableAmount","grossNoShowCompensationAmount","noShowAdjustmentAmount","netNoShowCompensationAmount","totalStoreEntitlementNetAmount","totalLedgerAllocatedAmount","completedOrderCount")
+    private val ledgerNames=listOf("verifiedCollectedAmount","verifiedRefundedAmount","netCashFlowAmount","completedOrderGrossRevenue","grossCommissionAmount","commissionAdjustmentAmount","netCommissionAmount","grossStorePayableAmount","storePayableAdjustmentAmount","netStorePayableAmount","grossNoShowCompensationAmount","noShowAdjustmentAmount","netNoShowCompensationAmount","totalStoreEntitlementNetAmount","totalLedgerAllocatedAmount","completedOrderCount","pendingRefundAmount","eligibleCommissionAmount")
     private val settlementNames=listOf("heldNoShowAmount","heldDisputedSalesAmount","heldAmount","draftUnconfirmedAmount","eligibleUnassignedAmount","eligibleUnsettledAmount","confirmedSettledLedgerAmount","confirmedSettlementTotalAmount","confirmedSettlementPayableAmount","confirmedSettlementRecoveryAmount","paidOutVerifiedAmount","pendingPayoutAmount","confirmedRemainingPayableAmount","outstandingRecoveryDebtAmount","totalEstimatedPayableAmount","confirmedSettlementCount")
     private fun zeros(names: List<String>)=names.associateWith { BigDecimal.ZERO }.toMutableMap()
     private fun MutableMap<String,BigDecimal>.add(key: String,amount: BigDecimal) {this[key]=getValue(key)+amount.setScale(0)}
@@ -35,12 +35,28 @@ class AdminFinanceStatsService(private val stores: StoreRepository,private val s
         val completed=jdbc.queryForMap("""SELECT count(*) n,coalesce(sum(total_amount),0) amount FROM customer_order WHERE store_id=:store AND status='COMPLETED'
             AND (cast(:from AS timestamptz) IS NULL OR completed_at>=:from) AND (cast(:to AS timestamptz) IS NULL OR completed_at<=:to)""",args)
         l["completedOrderCount"]=BigDecimal((completed["n"] as Number).toLong());l["completedOrderGrossRevenue"]=(completed["amount"] as BigDecimal).setScale(0)
-        val entries=jdbc.queryForList("""SELECT l.type,l.amount,original.type original_type,o.status order_status,n.compensation_status,s.status settlement_status,
+        l["pendingRefundAmount"] = jdbc.queryForObject("""
+            SELECT coalesce(sum(coalesce(r.approved_amount, r.requested_amount)), 0)
+            FROM refund_request r JOIN customer_order o ON o.id = r.order_id
+            WHERE o.store_id = :store AND r.status IN ('PENDING', 'APPROVED')
+                AND (cast(:from AS timestamptz) IS NULL OR r.created_at >= :from)
+                AND (cast(:to AS timestamptz) IS NULL OR r.created_at <= :to)
+        """, args, BigDecimal::class.java)!!.setScale(0)
+        val entries=jdbc.queryForList("""SELECT l.id,l.event_id,e.order_id,l.type,l.amount,original.type original_type,o.status order_status,n.compensation_status,s.status settlement_status,
             EXISTS(SELECT 1 FROM complaint c WHERE c.order_id=o.id AND c.status IN ('OPEN','INVESTIGATING','AWAITING_EVIDENCE','DECIDED')) disputed
             FROM ledger_entry l JOIN financial_event e ON e.id=l.event_id JOIN customer_order o ON o.id=e.order_id
             LEFT JOIN ledger_entry original ON original.id=l.original_entry_id LEFT JOIN no_show_case n ON n.order_id=o.id
             LEFT JOIN settlement_line sl ON sl.ledger_entry_id=l.id LEFT JOIN settlement s ON s.id=sl.settlement_id
             WHERE l.store_id=:store AND (cast(:from AS timestamptz) IS NULL OR l.occurred_at>=:from) AND (cast(:to AS timestamptz) IS NULL OR l.occurred_at<=:to)""",args)
+        // Use the store entitlement from the same posting to identify open commission.
+        // For a platform-only adjustment the original sale determines its settlement status.
+        val eligibleEvents = entries.filter { it["order_status"] == "COMPLETED" && it["disputed"] == false &&
+            it["settlement_status"] in listOf(null, "DRAFT") &&
+            (it["type"] == "STORE_PAYABLE" || it["original_type"] == "STORE_PAYABLE") }.map { it["event_id"] }.toSet()
+        val storeEvents = entries.filter { it["type"] == "STORE_PAYABLE" || it["original_type"] == "STORE_PAYABLE" }
+            .map { it["event_id"] }.toSet()
+        val openSales = entries.filter { it["type"] == "STORE_PAYABLE" && it["event_id"] in eligibleEvents }
+            .map { it["order_id"] }.toSet()
         entries.forEach { e ->
             val type=e["type"] as String;val amount=(e["amount"] as BigDecimal).setScale(0);val original=e["original_type"] as? String
             when(type) {
@@ -51,6 +67,9 @@ class AdminFinanceStatsService(private val stores: StoreRepository,private val s
                 "NO_SHOW_COMPENSATION" -> l.add("grossNoShowCompensationAmount",amount)
                 "ADJUSTMENT" -> when(original) {"PLATFORM_COMMISSION" -> l.add("commissionAdjustmentAmount",amount);"STORE_PAYABLE" -> l.add("storePayableAdjustmentAmount",amount);"NO_SHOW_COMPENSATION" -> l.add("noShowAdjustmentAmount",amount)}
             }
+            if ((type == "PLATFORM_COMMISSION" || (type == "ADJUSTMENT" && original == "PLATFORM_COMMISSION")) &&
+                (e["event_id"] in eligibleEvents || (e["event_id"] !in storeEvents && e["order_id"] in openSales)))
+                l.add("eligibleCommissionAmount", amount)
             val base=if(type=="ADJUSTMENT") original else type
             if(base in setOf("STORE_PAYABLE","NO_SHOW_COMPENSATION")) {
                 val bucket=when {

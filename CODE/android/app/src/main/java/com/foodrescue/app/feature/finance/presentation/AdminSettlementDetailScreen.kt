@@ -57,7 +57,7 @@ internal fun AdminSettlementDetailScreen(state: AdminFinanceState, onBack: () ->
         }
         record.transferReference?.let { StoreValue("Mã chuyển tiền", it) }
         record.paidAt?.let { StoreValue("Đã chi trả lúc", revenueDate(it, "HH:mm · dd/MM/yyyy")) }
-        if (record.adjustments.isNotEmpty()) FoodRescueCard {
+        if (!item.manualPayout && record.adjustments.isNotEmpty()) FoodRescueCard {
             StoreSectionTitle("Bù trừ hoàn tiền kỳ trước")
             record.adjustments.forEach { offset ->
                 StoreValue(offset.sourceId, money(offset.amount))
@@ -67,9 +67,12 @@ internal fun AdminSettlementDetailScreen(state: AdminFinanceState, onBack: () ->
         StoreSectionTitle("${record.lines.size} đơn được đối soát")
         record.lines.forEach { line -> FoodRescueCard {
             StoreValue(line.reference, money(line.net))
-            Text("${line.quantity} hộp · ${line.boxName}", style = MaterialTheme.typography.bodyMedium)
-            StoreValue("Hoa hồng ${revenueRate(line.commissionBps)}", money(line.commission))
-            if (line.refunded > 0) StoreValue("Đã hoàn", money(line.refunded))
+            if (record.balances?.hasOrderBreakdown != false) {
+                Text("${line.quantity} hộp · ${line.boxName}", style = MaterialTheme.typography.bodyMedium)
+                StoreValue(if (line.gross > 0) "Hoa hồng (tỷ lệ gốc ${revenueRate(line.commissionBps)})" else "Hoa hồng trong kỳ", money(line.commission))
+                if (line.refunded > 0) StoreValue("Đã hoàn", money(line.refunded))
+                if (line.storeAdjustment != 0L) StoreValue("Điều chỉnh quyền lợi cửa hàng", money(line.storeAdjustment))
+            }
         } }
         FoodRescueCard {
             StoreSectionTitle("Lịch sử xử lý")
@@ -89,11 +92,25 @@ internal fun AdminSettlementDetailScreen(state: AdminFinanceState, onBack: () ->
 @Composable
 internal fun SettlementMoneyCard(record: RevenueSettlement, modifier: Modifier = Modifier) {
     FoodRescueCard(modifier) {
-        RevenueMoneyLine("Tổng tiền đơn hàng", record.gross)
-        RevenueMoneyLine("Đã hoàn trong các đơn", revenueSum(record.lines.map { it.refunded }))
-        RevenueMoneyLine("Hoa hồng FoodRescue", record.commission)
+        if (record.balances?.hasOrderBreakdown == false) {
+            Text("Chưa có dữ liệu chi tiết về tiền đơn, hoàn tiền và hoa hồng.")
+        } else {
+            RevenueMoneyLine("Tổng tiền đơn đã giao", record.gross)
+            RevenueMoneyLine("Đã hoàn trong các đơn", revenueSum(record.lines.map { it.refunded }))
+            RevenueMoneyLine("Hoa hồng FoodRescue", record.commission)
+            val compensation = revenueSum(record.lines.map { it.noShowAmount })
+            if (compensation != 0L) RevenueMoneyLine("Bù đắp khách không đến nhận", compensation)
+            val adjustment = revenueSum(record.lines.map { it.storeAdjustment })
+            if (adjustment != 0L) RevenueMoneyLine("Điều chỉnh quyền lợi cửa hàng", adjustment)
+        }
+        record.balances?.let { if (it.recovery > 0) RevenueMoneyLine("Khoản phải thu hồi", it.recovery) }
         if (record.adjustment > 0) RevenueMoneyLine("Bù trừ hoàn tiền kỳ trước", record.adjustment)
         HorizontalDivider()
         RevenueMoneyLine("Cửa hàng được nhận", record.net, emphasized = true)
+        record.balances?.let { if (it.paid > 0 || it.pending > 0) {
+            RevenueMoneyLine("Đã chi", it.paid)
+            RevenueMoneyLine("Lệnh chi đang chờ", it.pending)
+            RevenueMoneyLine("Còn phải chi", it.remaining)
+        } }
     }
 }

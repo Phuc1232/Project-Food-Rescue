@@ -20315,6 +20315,23 @@
           }
         }
       },
+      "SettlementOrderView": {
+        "type": "object",
+        "required": ["orderId", "orderCode", "quantity", "includesSale", "grossAmount", "commissionBps", "commissionAmount", "refundedAmount", "noShowAmount", "storeAdjustmentAmount", "storeAmount"],
+        "properties": {
+          "orderId": {"type": "string", "format": "uuid"},
+          "orderCode": {"type": "string"},
+          "quantity": {"type": "integer"},
+          "includesSale": {"type": "boolean"},
+          "grossAmount": {"type": "integer", "description": "Gross completed sale included in this period, before refunds and commission."},
+          "commissionBps": {"type": "integer", "description": "Original sale commission rate in basis points."},
+          "commissionAmount": {"type": "integer", "description": "Signed net platform commission attributed to this period."},
+          "refundedAmount": {"type": "integer", "description": "Verified refunds newly reported for this order."},
+          "noShowAmount": {"type": "integer"},
+          "storeAdjustmentAmount": {"type": "integer", "description": "Signed change to store entitlement included in storeAmount."},
+          "storeAmount": {"type": "integer", "description": "Sum of this order's signed store settlement lines."}
+        }
+      },
       "SettlementDetailView": {
         "type": "object",
         "required": [
@@ -20396,6 +20413,10 @@
             "items": {
               "$ref": "#/components/schemas/SettlementLineView"
             }
+          },
+          "orders": {
+            "type": "array",
+            "items": {"$ref": "#/components/schemas/SettlementOrderView"}
           },
           "heldItems": {
             "type": "array",
@@ -20982,6 +21003,8 @@
           "completedOrderCount"
         ],
         "properties": {
+          "pendingRefundAmount": {"type": "integer", "description": "Outstanding pending or approved refund obligations."},
+          "eligibleCommissionAmount": {"type": "integer", "description": "Net commission on completed eligible sales and adjustments awaiting settlement confirmation."},
           "verifiedCollectedAmount": {
             "type": "integer"
           },

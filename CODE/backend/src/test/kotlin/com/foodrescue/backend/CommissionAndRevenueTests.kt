@@ -92,10 +92,22 @@ class CommissionAndRevenueTests : StoreTestFixtures() {
         assertEquals(54000,json(call("$base/entitlements",token=owner))["summary"]["totalHeldAmount"].asInt())
         val decision=call("/api/v1/admin/complaints/$id/decide","POST",mapOf("outcome" to "PARTIAL","responsibility" to "STORE","reason" to "Confirmed","refundAllocations" to listOf(mapOf("paymentId" to payment,"amount" to 30000))),admin)
         assertEquals(200,decision.statusCode(),decision.body()); reconcile(); assertEquals(0,ledger()["commissionAdjustment"].asInt())
+        val held = json(call("/api/v1/admin/finance/statistics?storeId=$storeId", token = admin))["ledger"]
+        assertEquals(30000, held["pendingRefundAmount"].asInt())
+        assertEquals(0, held["eligibleCommissionAmount"].asInt())
         val rid=jdbc.queryForObject("select id from refund_request where complaint_id=?",UUID::class.java,UUID.fromString(id))!!
         assertEquals(200,call("/api/v1/admin/refund-requests/$rid/approve","POST",mapOf("amount" to 30000,"note" to "Approved"),admin).statusCode())
         val r=call("/api/v1/admin/refund-requests/$rid/confirm","POST",mapOf("bankTransactionId" to "T83-REFUND","evidenceFileId" to imageId(admin),"transferredAt" to clock.time),admin)
         assertEquals(200,r.statusCode(),r.body()); assertTrue(ledger()["balanced"].asBoolean()); assertEquals(-3000,ledger()["commissionAdjustment"].asInt())
+        val draft = call("/api/v1/admin/finance/settlements/draft", "POST", mapOf("storeId" to storeId,
+            "periodStartsAt" to clock.time.minusSeconds(60), "periodEndsAt" to clock.time.plusSeconds(1)), admin)
+        assertEquals(200, draft.statusCode(), draft.body())
+        val summary = json(draft)["orders"].single()
+        assertEquals(60000, summary["grossAmount"].asInt())
+        assertEquals(30000, summary["refundedAmount"].asInt())
+        assertEquals(3000, summary["commissionAmount"].asInt())
+        assertEquals(-27000, summary["storeAdjustmentAmount"].asInt())
+        assertEquals(27000, summary["storeAmount"].asInt())
         assertEquals(2,count("select count(*) from ledger_entry where type='ADJUSTMENT' and original_entry_id is not null"))
     }
     @Test fun `AC-08 parallel reconciliation and replay are idempotent`() {
