@@ -97,3 +97,31 @@
 .results [aria-current] { background: var(--forest); color: white; border-radius: .4rem; }
 .results [aria-current]:hover { background: #23584b; }
 .results [aria-current] span:last-child { color: var(--lime); }
+.map-card {
+  padding: clamp(1rem, 3vw, 2rem);
+  background: var(--pale);
+  border-radius: 1rem;
+}
+#boundary {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-block: .85rem;
+  background: #f7faf6;
+  border-radius: .5rem;
+}
+.map-note { margin-bottom: .65rem; }
+.directory-footer {
+  border-top: 1px solid var(--line);
+  padding-top: 1.25rem;
+  color: var(--muted);
+}
+.directory-footer p { margin-bottom: .4rem; }
+.directory-footer a { display: inline-block; margin: .2rem 1rem .2rem 0; }
+@media (max-width: 700px) {
+  .directory-nav { display: flex; }
+  .search { grid-template-columns: 1fr; }
+  .clear { justify-self: start; }
+  .directory-grid { grid-template-columns: 1fr; }
+  .results { max-height: 13rem; }
+}
