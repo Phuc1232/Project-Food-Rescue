@@ -103,3 +103,40 @@ export function readWards() {
   return [...wards.values()];
 }
 
+export function renderWards(wards) {
+  const result = [
+    '// Generated from the FoodRescue geographic snapshot by scripts/build-ward-directory.mjs.',
+    '// WGS84 coordinate pairs are [longitude, latitude]. Each polygon starts with its outer ring.',
+    'const foodRescueWards = [',
+  ];
+  for (const ward of wards) {
+    result.push('  {', '    code: ' + JSON.stringify(ward.code) + ',',
+      '    name: ' + JSON.stringify(ward.name) + ',',
+      '    areas: ' + JSON.stringify(ward.areas) + ',', '    polygons: [');
+    for (const polygon of ward.polygons) {
+      result.push('      [');
+      for (const ring of polygon) {
+        result.push('        [');
+        for (const [x, y] of ring) result.push('          [' + x + ', ' + y + '],');
+        result.push('        ],');
+      }
+      result.push('      ],');
+    }
+    result.push('    ],', '  },');
+  }
+  result.push('];', '');
+  return result.join('\n');
+}
+
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) {
+  const wards = readWards();
+  const rendered = renderWards(wards);
+  if (process.argv.includes('--check')) {
+    if (readFileSync(output, 'utf8').replaceAll('\r\n', '\n') !== rendered) {
+      throw new Error('Ward directory differs from the source. Run npm run areas:build.');
+    }
+  } else {
+    writeFileSync(output, rendered);
+  }
+  console.log(wards.length + ' ward boundaries verified: ' + fileURLToPath(output));
+}
