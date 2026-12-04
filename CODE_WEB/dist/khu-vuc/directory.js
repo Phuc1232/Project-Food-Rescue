@@ -114,3 +114,41 @@ function filterWards() {
   show(matches.includes(linked) ? linked : matches.includes(selected) ? selected : matches[0]);
 }
 
+function followLink() {
+  const ward = byCode.get(currentCode());
+  if (!ward) { filterWards(); return; }
+  if (!list.querySelector('[data-code="' + ward.code + '"]')) {
+    query.value = '';
+    area.value = '';
+    filterWards();
+  }
+  show(ward);
+}
+
+function applyFilters() {
+  filterWards();
+  if (currentCode() && currentCode() !== selected?.code) {
+    const url = new URL(location.href);
+    url.hash = '';
+    history.replaceState(null, '', url.href);
+  }
+}
+
+query.addEventListener('input', applyFilters);
+area.addEventListener('change', applyFilters);
+const filters = document.querySelector('#filters');
+filters.addEventListener('submit', event => event.preventDefault());
+filters.addEventListener('reset', () => requestAnimationFrame(applyFilters));
+window.addEventListener('hashchange', followLink);
+// A second click on the same fragment does not trigger hashchange.
+list.addEventListener('click', event => {
+  const link = event.target.closest('a[data-code]');
+  if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+    show(byCode.get(link.dataset.code));
+    if (matchMedia('(max-width: 700px)').matches) {
+      card.scrollIntoView({ block: 'start' });
+    }
+  }
+});
+document.querySelector('#interactive').hidden = false;
+filterWards();
