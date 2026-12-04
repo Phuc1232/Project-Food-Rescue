@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#104b40">
+  <meta name="description" content="Tra cứu tên phường, xã, đặc khu TP.HCM theo tên hiện tại, mã hành chính và khu vực cũ trong danh mục FoodRescue.">
+  <title>Tra cứu phường, xã TP.HCM · FoodRescue</title>
+  <link rel="icon" href="../assets/logo.svg">
+  <link rel="stylesheet" href="../styles.css">
+  <link rel="stylesheet" href="./directory.css">
+  <script defer src="./wards.js"></script>
+  <script defer src="./directory.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Đến nội dung chính</a>
+  <header class="masthead wrap directory-nav">
+    <a class="brand" href="../index.html">
+      <img src="../assets/logo.svg" width="36" height="36" alt="">FoodRescue
+    </a>
+    <a class="pill small" href="../index.html#tai-ung-dung">Tải ứng dụng</a>
+  </header>
+  <main class="wrap directory" id="main">
+    <header class="directory-title">
+      <h1>Tra cứu phường, xã <em>TP.HCM</em></h1>
+      <p>Tìm theo tên phường, mã hành chính hoặc tên quận, huyện cũ. Mở ứng dụng FoodRescue để xem cửa hàng và hộp đang bán.</p>
+    </header>
+    <noscript>Trang tra cứu cần JavaScript. Bạn cũng có thể đọc
+      <a href="https://github.com/Phuc1232/Project-Food-Rescue/blob/master/CODE/backend/geography/resources/hcm-wards.txt">danh mục phường, xã trong dự án</a>.
+    </noscript>
+    <div id="interactive" hidden>
+      <form class="search" role="search" id="filters">
+        <label>Tên hoặc mã
+          <input id="query" type="search" placeholder="Ví dụ: Thủ Đức, Cần Giờ…" autocomplete="off">
+        </label>
+        <label>Khu vực cũ
+          <select id="area"><option value="">Tất cả khu vực</option></select>
+        </label>
+        <button class="clear" type="reset">Xóa bộ lọc</button>
+      </form>
+      <div class="directory-grid">
+        <section aria-labelledby="results-title">
+          <h2 id="results-title">Danh sách khu vực</h2>
+          <p id="count" role="status"></p>
+          <ul id="results" class="results"></ul>
+        </section>
+        <section class="map-card" id="map-card" aria-labelledby="ward-title">
+          <h2 id="ward-title"></h2>
+          <p class="ward-meta" id="ward-meta"></p>
+          <canvas id="boundary" width="600" height="370" role="img"></canvas>
+          <p class="map-note">Đường bao minh họa được rút gọn từ dữ liệu địa giới. Phía trên là hướng Bắc.</p>
+          <a id="permalink" href="#main">Liên kết đến khu vực này</a>
+        </section>
+      </div>
+    </div>
+    <footer class="directory-footer">
+      <p>Danh mục dùng chung với ứng dụng FoodRescue. Hình học dựa trên bản chụp địa giới tháng 3/2026.</p>
+      <a href="https://github.com/Phuc1232/Project-Food-Rescue/blob/master/CODE/backend/geography/BOUNDARIES.md">Nguồn dữ liệu địa giới</a>
+      <a href="../index.html">Về trang giới thiệu</a>
+    </footer>
+  </main>
+</body>
+</html>
