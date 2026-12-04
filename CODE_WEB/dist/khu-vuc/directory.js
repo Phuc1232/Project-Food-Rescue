@@ -86,3 +86,31 @@ function show(ward) {
   draw(ward);
 }
 
+function filterWards() {
+  const terms = normalize(query.value).split(/\s+/).filter(Boolean);
+  const matches = wards.filter(ward =>
+    (!area.value || ward.areas.includes(area.value)) &&
+    terms.every(term => searchKeys.get(ward.code).includes(term))
+  );
+  const fragment = document.createDocumentFragment();
+  for (const ward of matches) {
+    const item = document.createElement('li');
+    const link = document.createElement('a');
+    const name = document.createElement('span');
+    const code = document.createElement('span');
+    name.textContent = ward.name;
+    code.textContent = ward.code;
+    link.href = '#p-' + ward.code;
+    link.dataset.code = ward.code;
+    link.append(name, code);
+    item.append(link);
+    fragment.append(item);
+  }
+  list.replaceChildren(fragment);
+  count.textContent = matches.length
+    ? matches.length + ' khu vực'
+    : 'Không tìm thấy. Hãy thử tên khác hoặc xóa bộ lọc.';
+  const linked = byCode.get(currentCode());
+  show(matches.includes(linked) ? linked : matches.includes(selected) ? selected : matches[0]);
+}
+
