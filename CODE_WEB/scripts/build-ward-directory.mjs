@@ -80,3 +80,26 @@ function simplifyRing(field) {
   return ring.length >= 4 ? ring : points;
 }
 
+export function readWards() {
+  const rows = lines(readFileSync(new URL('hcm-wards.txt', geo), 'utf8'));
+  const wards = new Map();
+  for (const row of rows) {
+    const [code, name, aliases] = row.split('|');
+    if (wards.has(code) || !/^\d{5}$/.test(code) || !name || !aliases) {
+      throw new Error('Invalid or duplicated ward in catalog: ' + row);
+    }
+    wards.set(code, { code, name, areas: aliases.split(';'), polygons: [] });
+  }
+  const polygons = gunzipSync(readFileSync(new URL('hcm-ward-polygons.txt.gz', geo)));
+  for (const row of lines(polygons.toString('utf8'))) {
+    const [code, ...rings] = row.split('|');
+    const ward = wards.get(code);
+    if (!ward || !rings.length) throw new Error('Unknown boundary: ' + code);
+    ward.polygons.push(rings.map(simplifyRing));
+  }
+  for (const ward of wards.values()) {
+    if (!ward.polygons.length) throw new Error('Missing boundary: ' + ward.code);
+  }
+  return [...wards.values()];
+}
+
