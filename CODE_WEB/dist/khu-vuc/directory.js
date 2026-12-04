@@ -86,3 +86,69 @@ function show(ward) {
   draw(ward);
 }
 
+function filterWards() {
+  const terms = normalize(query.value).split(/\s+/).filter(Boolean);
+  const matches = wards.filter(ward =>
+    (!area.value || ward.areas.includes(area.value)) &&
+    terms.every(term => searchKeys.get(ward.code).includes(term))
+  );
+  const fragment = document.createDocumentFragment();
+  for (const ward of matches) {
+    const item = document.createElement('li');
+    const link = document.createElement('a');
+    const name = document.createElement('span');
+    const code = document.createElement('span');
+    name.textContent = ward.name;
+    code.textContent = ward.code;
+    link.href = '#p-' + ward.code;
+    link.dataset.code = ward.code;
+    link.append(name, code);
+    item.append(link);
+    fragment.append(item);
+  }
+  list.replaceChildren(fragment);
+  count.textContent = matches.length
+    ? matches.length + ' khu vực'
+    : 'Không tìm thấy. Hãy thử tên khác hoặc xóa bộ lọc.';
+  const linked = byCode.get(currentCode());
+  show(matches.includes(linked) ? linked : matches.includes(selected) ? selected : matches[0]);
+}
+
+function followLink() {
+  const ward = byCode.get(currentCode());
+  if (!ward) { filterWards(); return; }
+  if (!list.querySelector('[data-code="' + ward.code + '"]')) {
+    query.value = '';
+    area.value = '';
+    filterWards();
+  }
+  show(ward);
+}
+
+function applyFilters() {
+  filterWards();
+  if (currentCode() && currentCode() !== selected?.code) {
+    const url = new URL(location.href);
+    url.hash = '';
+    history.replaceState(null, '', url.href);
+  }
+}
+
+query.addEventListener('input', applyFilters);
+area.addEventListener('change', applyFilters);
+const filters = document.querySelector('#filters');
+filters.addEventListener('submit', event => event.preventDefault());
+filters.addEventListener('reset', () => requestAnimationFrame(applyFilters));
+window.addEventListener('hashchange', followLink);
+// A second click on the same fragment does not trigger hashchange.
+list.addEventListener('click', event => {
+  const link = event.target.closest('a[data-code]');
+  if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+    show(byCode.get(link.dataset.code));
+    if (matchMedia('(max-width: 700px)').matches) {
+      card.scrollIntoView({ block: 'start' });
+    }
+  }
+});
+document.querySelector('#interactive').hidden = false;
+filterWards();
