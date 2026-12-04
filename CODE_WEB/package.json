@@ -8,7 +8,9 @@
     "dev": "node scripts/serve.mjs",
     "start": "node scripts/serve.mjs",
     "build": "node scripts/check.mjs",
-    "check": "node scripts/check.mjs"
+    "check": "node scripts/check.mjs",
+    "areas:build": "node scripts/build-ward-directory.mjs",
+    "areas:check": "node scripts/build-ward-directory.mjs --check"
   },
   "engines": { "node": ">=20" }
 }
