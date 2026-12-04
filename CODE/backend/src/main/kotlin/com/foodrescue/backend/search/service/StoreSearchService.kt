@@ -38,11 +38,11 @@ class StoreSearchService(private val jdbc: NamedParameterJdbcTemplate, private v
         val total = jdbc.queryForObject("SELECT count(*) FROM store s WHERE $clause", p, Long::class.java)!!
         p.addValue("limit", size).addValue("offset", page * size)
         val distance = if (geo != null) Geo.DISTANCE_SQL else "NULL::float8"
-        val rows = jdbc.query("""SELECT s.id, s.name, s.district_code, s.address, s.latitude, s.longitude, $distance AS distance_km, $OPEN_OFFERS AS offers
+        val rows = jdbc.query("""SELECT s.id, s.name, s.avatar_file_id, s.district_code, s.address, s.latitude, s.longitude, $distance AS distance_km, $OPEN_OFFERS AS offers
             FROM store s WHERE $clause ORDER BY ${if (geo != null) "distance_km" else "s.name"}, s.id LIMIT :limit OFFSET :offset""", p) { rs, _ ->
             StoreCard(rs.getObject("id", UUID::class.java), rs.getString("name"), rs.getString("address"), rs.getBigDecimal("latitude"),
                 rs.getBigDecimal("longitude"), rs.getObject("distance_km")?.let { Geo.round((it as Number).toDouble()) }, rs.getLong("offers"),
-                Geo.directions(rs.getBigDecimal("latitude"), rs.getBigDecimal("longitude")), rs.getString("district_code"))
+                Geo.directions(rs.getBigDecimal("latitude"), rs.getBigDecimal("longitude")), rs.getString("district_code"), rs.getObject("avatar_file_id", UUID::class.java))
         }
         return PageResponse(rows, page, size, total, ((total + size - 1) / size).toInt())
     }
@@ -58,9 +58,9 @@ class StoreSearchService(private val jdbc: NamedParameterJdbcTemplate, private v
             .addValue("minLng", minLng).addValue("maxLng", maxLng)
         val districtFilter = if (districtCode == null) "" else "AND s.district_code = :districtCode"
         p.addValue("districtCode", districtCode)
-        return jdbc.query("""SELECT s.id, s.name, s.district_code, s.latitude, s.longitude, $OPEN_OFFERS > 0 AS has_offers FROM store s
+        return jdbc.query("""SELECT s.id, s.name, s.avatar_file_id, s.district_code, s.latitude, s.longitude, $OPEN_OFFERS > 0 AS has_offers FROM store s
             WHERE s.status = 'ACTIVE' AND ${Geo.BOX_SQL} $districtFilter ORDER BY s.name, s.id LIMIT 500""", p) { rs, _ ->
-            StorePin(rs.getObject("id", UUID::class.java), rs.getString("name"), rs.getBigDecimal("latitude"), rs.getBigDecimal("longitude"), rs.getBoolean("has_offers"), rs.getString("district_code"))
+            StorePin(rs.getObject("id", UUID::class.java), rs.getString("name"), rs.getBigDecimal("latitude"), rs.getBigDecimal("longitude"), rs.getBoolean("has_offers"), rs.getString("district_code"), rs.getObject("avatar_file_id", UUID::class.java))
         }
     }
 

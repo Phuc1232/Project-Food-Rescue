@@ -51,13 +51,13 @@ internal interface SearchApi {
 )
 @Serializable internal data class StoreCardDto(
     val id: String, val name: String, val address: String, val latitude: Double, val longitude: Double,
-    val distanceKm: Double? = null, val openOffers: Int = 0, val directionsUrl: String = "", val districtCode: String? = null,
+    val distanceKm: Double? = null, val openOffers: Int = 0, val directionsUrl: String = "", val districtCode: String? = null, val avatarFileId: String? = null,
 )
 @Serializable internal data class OpeningHourDto(val dayOfWeek: Int = 1, val shiftNumber: Int = 1, val opensAt: String = "", val closesAt: String = "", val closesNextDay: Boolean = false)
 @Serializable internal data class StorePublicDto(
     val id: String, val name: String, val description: String? = null, val address: String,
     val latitude: Double, val longitude: Double, val timezone: String = "Asia/Ho_Chi_Minh",
-    val openingHours: List<OpeningHourDto> = emptyList(),
+    val openingHours: List<OpeningHourDto> = emptyList(), val avatarFileId: String? = null,
 )
 @Serializable internal data class FoodCategoryDto(val code: String, val name: String)
 @Serializable internal data class FinancialPolicyDto(
@@ -66,4 +66,4 @@ internal interface SearchApi {
     val cancellationTerms: String = "", val refundTerms: String = "",
 )
 
-@Serializable internal data class StorePinDto(val id: String, val name: String, val latitude: Double, val longitude: Double, val hasOpenOffers: Boolean, val districtCode: String? = null)
+@Serializable internal data class StorePinDto(val id: String, val name: String, val latitude: Double, val longitude: Double, val hasOpenOffers: Boolean, val districtCode: String? = null, val avatarFileId: String? = null)

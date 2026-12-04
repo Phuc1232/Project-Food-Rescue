@@ -179,6 +179,7 @@ private fun SignedInRoutes(profile: CustomerProfile, session: SessionViewModel, 
             onStaff = if (session.isStaffIdentity) session::switchToStaff else null, notifications = notifications,
             invitations = invitations, onChangePassword = onChangePassword, auth = authRepository,
             // Accepting makes the assignment ACTIVE: re-read /accounts/me so the staff role appears without signing in again.
+            onAvatarChanged = { authRepository?.currentSession()?.let(session::refreshRemote) },
             onInvitationAccepted = { authRepository?.currentSession()?.let(session::signInRemote) })
     } else if (destination == Destinations.OWNER) {
         val account = profile.email.trim().lowercase(Locale.ROOT)

@@ -30,15 +30,16 @@ private val FilterSaver = listSaver<DiscoveryFilters, Int>(
 )
 
 @Composable
-internal fun FilterSheet(state: DiscoveryUiState, onApply: (DiscoveryFilters) -> Unit) {
+internal fun FilterSheet(state: DiscoveryUiState, onClose: () -> Unit, onApply: (DiscoveryFilters) -> Unit) {
     var draft by rememberSaveable(state.filters, stateSaver = FilterSaver) { mutableStateOf(state.filters) }
     val priceCeiling = remember(state.source, state.filters.price) { maxOf(catalogPriceCeiling(state.source), state.filters.price?.max ?: 0) }
     Column(Modifier.fillMaxWidth().fillMaxHeight(.94f)) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Bộ lọc", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
+            TextButton(onClick = { draft = DiscoveryFilters() }) { Text("Đặt lại") }
+            TextButton(onClick = onClose) { Text("Đóng") }
+        }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Bộ lọc", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
-                TextButton(onClick = { draft = DiscoveryFilters() }) { Text("Đặt lại") }
-            }
             Text("Mức giá mỗi hộp", style = MaterialTheme.typography.titleSmall)
             PriceRangePicker(draft.price, priceCeiling) { draft = draft.copy(price = it) }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)

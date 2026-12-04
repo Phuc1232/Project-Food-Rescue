@@ -21,6 +21,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.foodrescue.app.core.designsystem.component.ProfileAvatar
+import com.foodrescue.app.core.designsystem.component.AvatarEditor
 import androidx.activity.compose.BackHandler
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.CancellationException
@@ -31,19 +33,17 @@ internal fun CustomerProfileScreen(profile: CustomerProfile, onEdit: () -> Unit,
     onLogout: () -> Unit, onPartner: () -> Unit = {}, isPartner: Boolean = false, onStaff: (() -> Unit)? = null,
     notificationBadge: String? = null, onNotifications: (() -> Unit)? = null,
     /** Extra account cards (e.g. staff invitations) shown under the profile card. */
-    extra: @Composable ColumnScope.() -> Unit = {}, onChangePassword: (() -> Unit)? = null) {
+    extra: @Composable ColumnScope.() -> Unit = {}, onChangePassword: (() -> Unit)? = null,
+    onAvatarChanged: suspend () -> Unit) {
     var confirm by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
         Text("Tài khoản", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
         FoodRescueCard {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = CircleShape) {
-                    Box(Modifier.size(60.dp), contentAlignment = Alignment.Center) {
-                        Text(profile.name.take(1).uppercase(), fontSize = 24.sp, color = MaterialTheme.colorScheme.primary)
-                    }
-                }
+                ProfileAvatar(profile.name, profile.avatarFileId?.let { "api/v1/accounts/me/avatar/$it" })
                 Text(profile.name, style = MaterialTheme.typography.titleMedium)
             }
+            CustomerAvatarEditor(profile, onAvatarChanged)
             HorizontalDivider()
             Text(profile.email, style = MaterialTheme.typography.bodyMedium)
             Text(profile.phone.ifBlank { "Chưa thêm số điện thoại" }, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -84,7 +84,8 @@ internal fun CustomerProfileScreen(profile: CustomerProfile, onEdit: () -> Unit,
 }
 
 @Composable
-internal fun EditCustomerProfileScreen(profile: CustomerProfile, onBack: () -> Unit, onSave: suspend (String, String) -> Boolean, phoneIsLocal: Boolean = false) {
+internal fun EditCustomerProfileScreen(profile: CustomerProfile, onBack: () -> Unit, onSave: suspend (String, String) -> Boolean, phoneIsLocal: Boolean = false,
+    onAvatarChanged: suspend () -> Unit = {}) {
     var name by rememberSaveable { mutableStateOf(profile.name) }
     var phone by rememberSaveable { mutableStateOf(profile.phone) }
     var busy by remember { mutableStateOf(false) }
@@ -106,6 +107,8 @@ internal fun EditCustomerProfileScreen(profile: CustomerProfile, onBack: () -> U
             }
         }, Modifier.fillMaxWidth(), enabled = !busy && !nameError && !phoneError)
     }) {
+        ProfileAvatar(profile.name, profile.avatarFileId?.let { "api/v1/accounts/me/avatar/$it" })
+        CustomerAvatarEditor(profile, onAvatarChanged)
         Text("Để cửa hàng dễ liên hệ với bạn", style = MaterialTheme.typography.headlineSmall)
         if (error) Text("Chưa lưu được thông tin. Vui lòng thử lại.", color = MaterialTheme.colorScheme.error)
         OutlinedTextField(name, { name = it.take(120) }, label = { Text("Họ và tên") }, singleLine = true, enabled = !busy,
@@ -118,4 +121,9 @@ internal fun EditCustomerProfileScreen(profile: CustomerProfile, onBack: () -> U
             supportingText = { if (phoneError) Text("Nhập 10 số bắt đầu bằng 0 hoặc số dạng +84.") else if (phoneIsLocal) Text("Chỉ lưu trên thiết bị này; cửa hàng chưa nhận được số này từ hồ sơ.") },
             modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp))
     }
+}
+
+@Composable
+private fun CustomerAvatarEditor(profile: CustomerProfile, onAvatarChanged: suspend () -> Unit) {
+    AvatarEditor("api/v1/accounts/me/avatar", profile.avatarFileId != null, profile.avatarSupported, onAvatarChanged)
 }

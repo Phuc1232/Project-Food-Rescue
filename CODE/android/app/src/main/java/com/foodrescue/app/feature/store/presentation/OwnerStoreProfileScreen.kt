@@ -19,11 +19,14 @@ internal fun OwnerStoreProfileScreen(store: OwnerStore, email: String, onBack: (
         if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         error?.let { FoodRescueCard { Text(it, color = MaterialTheme.colorScheme.error); TextButton(onReload) { Text("Tải lại") } } }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            StoreIconTile(FoodRescueIcon.STORE)
+            ProfileAvatar(store.profile.name, store.avatarFileId?.let { "api/v1/stores/${store.serverId}/avatar/$it" })
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(store.profile.name, style = MaterialTheme.typography.headlineMedium)
                 StoreStatusBadge(store.status)
             }
+        }
+        store.serverId?.let { id ->
+            AvatarEditor("api/v1/stores/$id/avatar", store.avatarFileId != null, store.avatarSupported) { onReload() }
         }
         FoodRescueCard { StoreProfileValues(store.profile, email) }
         store.profile.pickupLocation?.let { PickupDirectionsButton(it, Modifier.fillMaxWidth()) }

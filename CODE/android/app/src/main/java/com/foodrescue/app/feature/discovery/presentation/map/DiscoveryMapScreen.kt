@@ -74,7 +74,8 @@ internal fun CatalogStoreMapScreen(
         val landscape = maxWidth > maxHeight
         val panelWidth = if (landscape) maxWidth * .44f else maxWidth
         val cardMaxHeight = if (landscape) (maxHeight - with(density) { topInset.toDp() } - 12.dp).coerceAtLeast(80.dp) else maxHeight * .52f
-        NativeLocationMap(offers.map { LocationMapPin(it.id, it.location, it.label) }, selected?.id, fit, retry, topInset, bottomInset, viewport,
+        NativeLocationMap(offers.map { LocationMapPin(it.id, it.location, it.label,
+            storeName = it.box?.store ?: it.store?.name, avatarPath = it.box?.storeAvatarPath ?: it.store?.avatarPath) }, selected?.id, fit, retry, topInset, bottomInset, viewport,
             onSelect, onViewport, { load = it }, Modifier.fillMaxSize(), customerPoint = state.point, locateRequest = locate,
             sidePanelInset = if (landscape) with(density) { panelWidth.roundToPx() } else 0)
 

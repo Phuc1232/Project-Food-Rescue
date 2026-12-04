@@ -79,7 +79,7 @@ internal class RemoteAuthRepository(
 
 internal fun AccountProfileDto.toSession() = AccountSession(
     accountId = id,
-    profile = CustomerProfile(displayName, email),
+    profile = CustomerProfile(displayName, email, avatarFileId = avatarFileId, avatarSupported = avatarSupported),
     version = version,
     isAdmin = "ADMIN" in roles,
     stores = stores.map { StoreAccess(it.storeId, it.owner, it.permissions.toSet()) },

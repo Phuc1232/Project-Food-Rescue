@@ -16,6 +16,7 @@ internal fun PublicStoreDetailScreen(store: PublicStore, onBack: () -> Unit, onM
     offers: List<CatalogBox>, onBox: (Int) -> Unit) {
     FoodRescuePage("Thông tin cửa hàng", onBack) {
         Text(store.category, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+        ProfileAvatar(store.name, store.avatarPath)
         Text(store.name, style = MaterialTheme.typography.headlineMedium)
         if (store.description.isNotBlank()) Text(store.description, style = MaterialTheme.typography.bodyMedium)
         FoodRescueCard {

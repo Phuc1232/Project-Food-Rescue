@@ -39,6 +39,7 @@ internal fun StoreDetailScreen(offers: List<CatalogBox>, onBack: () -> Unit, onB
         item { CatalogPhoto(store, Modifier.fillMaxWidth().height(190.dp)) }
         item {
             Column(Modifier.padding(horizontal = 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                com.foodrescue.app.core.designsystem.component.ProfileAvatar(store.store, store.storeAvatarPath)
                 Text(store.store, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                 Text(store.district + if (store.distanceMeters >= 0) " · ${distance(store.distanceMeters)}" else "",
                     color = MaterialTheme.colorScheme.onSurfaceVariant)

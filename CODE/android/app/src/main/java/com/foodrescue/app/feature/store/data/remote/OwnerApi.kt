@@ -76,7 +76,7 @@ internal interface OwnerApi {
 @Serializable internal data class MyApplicationDto(val store: StoreSummaryDto, val current: ApplicationDto, val history: List<ApplicationHistoryDto> = emptyList())
 @Serializable internal data class StoreProfileDto(val id: String, val name: String, val description: String? = null, val address: String,
     val latitude: Double, val longitude: Double, val status: String, val statusReason: String? = null, val version: Long,
-    val openingHours: List<OpeningHourDto> = emptyList())
+    val openingHours: List<OpeningHourDto> = emptyList(), val avatarFileId: String? = null, val avatarSupported: Boolean = false)
 @Serializable internal data class StoreProfileUpdateDto(val version: Long, val description: String?, val openingHours: List<OpeningHourWriteDto>)
 @Serializable internal data class ChangeRequestDto(val name: String? = null, val address: String? = null, val latitude: Double? = null,
     val longitude: Double? = null, val note: String? = null)

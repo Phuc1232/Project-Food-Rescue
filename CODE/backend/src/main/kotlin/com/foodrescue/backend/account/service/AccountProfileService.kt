@@ -41,6 +41,6 @@ class AccountProfileService(
     private fun profile(account: Account): AccountProfileResponse {
         val id = account.id!!
         return AccountProfileResponse(id, account.loginIdentifier, account.displayName,
-            roles.findAllByAccountId(id).map { it.role.name }, stores.contexts(id), account.version)
+            roles.findAllByAccountId(id).map { it.role.name }, stores.contexts(id), account.version, account.avatarFileId)
     }
 }

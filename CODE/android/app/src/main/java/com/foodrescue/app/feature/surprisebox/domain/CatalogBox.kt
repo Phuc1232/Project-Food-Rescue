@@ -25,6 +25,7 @@ data class CatalogBox(
     val pickupStartMillis: Long? = null,
     val pickupEndMillis: Long? = null,
     val coverPath: String? = null,
+    val storeAvatarPath: String? = null,
 ) {
     val isAvailable: Boolean get() = remaining > 0
 }

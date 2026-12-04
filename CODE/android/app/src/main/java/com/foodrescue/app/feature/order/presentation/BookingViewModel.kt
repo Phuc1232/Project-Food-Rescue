@@ -73,6 +73,20 @@ internal class BookingViewModel(
     private var lastSync = 0L
     /** True when the server owns orders (remote API); the cancel page then asks the server how to cancel. */
     val remoteOrders: Boolean get() = remote != null
+    // Only recently placed holds or a pending payment explicitly opened on this device may celebrate.
+    private fun trackCheckout(id: String) {
+        val pending = saved.get<ArrayList<String>>("checkout.awaitingConfirmation").orEmpty()
+        saved["checkout.awaitingConfirmation"] = ArrayList((pending.filterNot { it == id } + id).takeLast(32))
+    }
+
+    fun consumeCelebration(order: BoxReservation): Boolean {
+        if (order.serverStatus != "CONFIRMED") return false
+        val pending = saved.get<ArrayList<String>>("checkout.awaitingConfirmation") ?: return false
+        if (order.id !in pending) return false
+        saved["checkout.awaitingConfirmation"] = ArrayList(pending.filterNot { it == order.id })
+        return true
+    }
+
     fun consumePendingOpen() { pendingOpen = null }
     fun dismissNotice() { notice = null }
 
@@ -190,6 +204,7 @@ internal class BookingViewModel(
     fun openPayment(id: String): Boolean {
         if (remote != null) {
             val order = state.reservations.firstOrNull { it.id == id } ?: return false
+            if (order.serverStatus == "PENDING_PAYMENT") trackCheckout(order.id)
             if (order.payment?.linkCheck != null) {
                 remoteAction(id, open = "payment:$id") { remote.refresh(id) }
                 return false
@@ -408,6 +423,7 @@ internal class BookingViewModel(
         viewModelScope.launch {
             try {
                 val order = remote.place(box, draft.quantity, state.financialTerms.version, key)
+                trackCheckout(order.id)
                 saved.remove<String>(PLACE_KEY)
                 update(state.copy(reservations = listOf(order) + state.reservations.filterNot { it.id == order.id }, draft = null, issue = null))
                 pendingOpen = "reservation:${order.id}"
@@ -558,6 +574,7 @@ internal class BookingViewModel(
     }
 
     fun clear() {
+        saved.remove<ArrayList<String>>("checkout.awaitingConfirmation")
         saved.remove<ArrayList<String>>(DRAFT)
         saved.remove<ArrayList<String>>(HOLDS)
         saved.remove<String>(FILTER)

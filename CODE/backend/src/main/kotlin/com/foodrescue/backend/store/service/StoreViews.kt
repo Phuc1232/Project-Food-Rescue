@@ -32,10 +32,10 @@ class StoreViews(
 
     fun profile(store: Store) = StoreProfileView(store.id!!, store.name, store.description, store.address, store.latitude,
         store.longitude, store.timezone, store.status.name, store.statusReason, store.statusChangedAt, store.version,
-        openingHours(store), requests.findFirstByStoreIdAndStatus(store.id!!, StoreChangeRequestStatus.PENDING)?.let(::request))
+        openingHours(store), requests.findFirstByStoreIdAndStatus(store.id!!, StoreChangeRequestStatus.PENDING)?.let(::request), store.avatarFileId)
 
     fun public(store: Store) = StorePublicView(store.id!!, store.name, store.description, store.address, store.latitude,
-        store.longitude, store.timezone, openingHours(store))
+        store.longitude, store.timezone, openingHours(store), store.avatarFileId)
 
     fun request(r: StoreChangeRequest): ChangeRequestView {
         val docs = documents(r)

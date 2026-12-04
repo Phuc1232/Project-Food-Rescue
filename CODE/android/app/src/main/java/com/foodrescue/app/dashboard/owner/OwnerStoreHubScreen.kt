@@ -20,6 +20,7 @@ internal fun OwnerStoreHubScreen(store: OwnerStore, email: String, onProfile: ()
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         Text("Cửa hàng", style = MaterialTheme.typography.headlineLarge)
         StoreHeroCard("ĐỐI TÁC FOODRESCUE", store.profile.name) {
+            ProfileAvatar(store.profile.name, store.avatarFileId?.let { "api/v1/stores/${store.serverId}/avatar/$it" })
             StoreStatusBadge(store.status)
             Text(store.profile.category + " · " + store.profile.area, color = androidx.compose.ui.graphics.Color(0xFFCCE2D7),
                 style = MaterialTheme.typography.bodyMedium)

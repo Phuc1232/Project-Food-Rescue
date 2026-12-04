@@ -113,7 +113,8 @@ internal class RemoteOwnerStoreRepository(
                 StoreProfileChange(change.id, StoreChangeStatus.entries.find { it.name == change.status } ?: StoreChangeStatus.UNKNOWN,
                     change.current.values(), change.proposed.values(), parseInstantMillis(change.requestedAt),
                     parseInstantMillisOrNull(change.resolvedAt), change.resolutionReason)
-            }, applicationStatus = application.current.status)
+            }, applicationStatus = application.current.status, serverId = application.store.id,
+            avatarFileId = profile?.avatarFileId, avatarSupported = profile?.avatarSupported == true)
     }
 
     override suspend fun saveDraft(profile: OwnerStoreProfile): OwnerStore = drafts.saveDraft(profile)

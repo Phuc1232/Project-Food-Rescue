@@ -64,6 +64,7 @@ internal data class OwnerStore(
     val governance: StoreGovernance = StoreGovernance(),
     val profileChanges: List<StoreProfileChange> = emptyList(),
     val applicationStatus: String? = null,
+    val serverId: String? = null, val avatarFileId: String? = null, val avatarSupported: Boolean = false,
 )
 
 internal val storeCategories = listOf("Tiệm bánh", "Nhà hàng", "Quán ăn", "Cà phê & đồ uống", "Thực phẩm & tạp hóa")

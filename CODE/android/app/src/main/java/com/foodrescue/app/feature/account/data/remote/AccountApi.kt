@@ -15,5 +15,6 @@ internal interface AccountApi {
 @Serializable internal data class AccountProfileDto(
     val id: String, val email: String, val displayName: String,
     val roles: List<String> = emptyList(), val stores: List<StoreAccessDto> = emptyList(), val version: Long,
+    val avatarFileId: String? = null, val avatarSupported: Boolean = false,
 )
 @Serializable internal data class ProfileUpdateDto(val displayName: String, val version: Long)

@@ -68,7 +68,7 @@ class SessionViewModel(private val saved: SavedStateHandle) : ViewModel() {
         if (remote?.accountId != session.accountId) return signInRemote(session)
         remote = session
         accessVersion = session.version; saved[ACCESS_VERSION] = accessVersion
-        profile?.let { save(it.copy(name = session.profile.name)) }
+        profile?.let { save(session.profile.copy(phone = it.phone)) }
     }
 
     internal fun signIn(login: AccountLogin, role: RoleNavigation.Role) {

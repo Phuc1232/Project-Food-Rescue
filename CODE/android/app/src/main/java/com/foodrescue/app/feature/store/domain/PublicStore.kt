@@ -8,6 +8,7 @@ internal data class PublicStore(
     val phone: String, val area: String, val opensAt: String, val closesAt: String,
     val location: PickupLocation,
     val contactEmail: String = "",
+    val avatarPath: String? = null,
 )
 
 internal interface PublicStoreRepository {

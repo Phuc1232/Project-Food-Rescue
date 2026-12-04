@@ -46,7 +46,7 @@ internal class RemoteCatalogRepository(
     }
     override suspend fun mapStores(bounds: com.foodrescue.app.feature.discovery.domain.StoreMapBounds): List<PublicStore> =
         apiCall { api.map(bounds.minLat, bounds.maxLat, bounds.minLng, bounds.maxLng, bounds.districtCode) }.map { pin ->
-            StoreCardDto(pin.id, pin.name, "", pin.latitude, pin.longitude, openOffers = if (pin.hasOpenOffers) 1 else 0, districtCode = pin.districtCode).toPublicStore()
+            StoreCardDto(pin.id, pin.name, "", pin.latitude, pin.longitude, openOffers = if (pin.hasOpenOffers) 1 else 0, districtCode = pin.districtCode, avatarFileId = pin.avatarFileId).toPublicStore()
         }
 
 
@@ -85,7 +85,7 @@ internal class RemoteCatalogRepository(
             val locations = storeCards.toMutableMap()
             for (id in offerDtos.map { it.storeId }.distinct().filterNot { it in locations }) {
                 val detail = storeDetails[id] ?: apiCall { api.store(id) }.also { storeDetails[id] = it }
-                locations[id] = StoreCardDto(detail.id, detail.name, detail.address, detail.latitude, detail.longitude)
+                locations[id] = StoreCardDto(detail.id, detail.name, detail.address, detail.latitude, detail.longitude, avatarFileId = detail.avatarFileId)
             }
             boxes = offerDtos.map { it.toCatalogBox(locations[it.storeId]) }
             stores = storeCards.values.map { it.toPublicStore() }
@@ -106,7 +106,7 @@ internal class RemoteCatalogRepository(
         val storeId = storeIdOf(id) ?: return stores.firstOrNull { it.id == id }
         storeDetails[storeId] = apiCall { api.store(storeId) }
         val d = checkNotNull(storeDetails[storeId])
-        val result = (stores.firstOrNull { it.id == id } ?: StoreCardDto(d.id, d.name, d.address, d.latitude, d.longitude).toPublicStore()).withDetail(storeId)
+        val result = (stores.firstOrNull { it.id == id } ?: StoreCardDto(d.id, d.name, d.address, d.latitude, d.longitude, avatarFileId = d.avatarFileId).toPublicStore()).withDetail(storeId).copy(avatarPath = d.avatarFileId?.let { "api/v1/stores/$storeId/avatar/$it" })
         stores = stores.filterNot { it.id == id } + result
         return result
     }
@@ -151,6 +151,7 @@ internal class RemoteCatalogRepository(
             storeId = storeKey, pickupEndHour = hourOf(end), batchId = batchId,
             salesStartMillis = 0, salesEndMillis = parseInstantMillis(orderDeadline),
             pickupStartMillis = start, pickupEndMillis = end,
+            storeAvatarPath = store?.avatarFileId?.let { "api/v1/stores/$storeId/avatar/$it" },
             coverPath = if (hasCover) "api/v1/surprise-boxes/$batchId/cover" else null,
         ).withDetail()
     }
@@ -158,7 +159,8 @@ internal class RemoteCatalogRepository(
     private fun StoreCardDto.toPublicStore(): PublicStore {
         val key = stableIntId(id).also { synchronized(storeIds) { storeIds[it] = id } }
         return PublicStore(key, name, if (openOffers > 0) "$openOffers hộp đang bán" else "Chưa có hộp mở bán",
-            "", "", StoreDistricts.label(districtCode) ?: StoreDistricts.fromAddress(address).orEmpty(), "", "", PickupLocation(latitude, longitude, address.ifBlank { name })).withDetail(id)
+            "", "", StoreDistricts.label(districtCode) ?: StoreDistricts.fromAddress(address).orEmpty(), "", "", PickupLocation(latitude, longitude, address.ifBlank { name }),
+            avatarPath = avatarFileId?.let { "api/v1/stores/$id/avatar/$it" }).withDetail(id)
     }
 
     companion object {

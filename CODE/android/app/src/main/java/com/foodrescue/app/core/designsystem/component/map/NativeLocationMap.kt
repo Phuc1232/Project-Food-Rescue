@@ -6,6 +6,15 @@ import com.foodrescue.app.core.common.GeoPoint
 import android.content.Context
 import android.content.ComponentCallbacks
 import android.content.res.Configuration
+import coil3.SingletonImageLoader
+import coil3.request.ImageRequest
+import coil3.request.SuccessResult
+import coil3.request.allowHardware
+import coil3.toBitmap
+import com.foodrescue.app.core.network.ApiImage
+import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -51,7 +60,8 @@ import kotlin.math.roundToInt
 
 internal enum class MapLoadState { LOADING, READY, ERROR }
 internal enum class LocationMapMode { BROWSE, PICK, PREVIEW }
-internal data class LocationMapPin(val id: Int, val location: PickupLocation, val priceLabel: String)
+internal data class LocationMapPin(val id: Int, val location: PickupLocation, val priceLabel: String,
+    val storeName: String? = null, val avatarPath: String? = null)
 
 @Composable
 internal fun NativeLocationMap(
@@ -118,6 +128,11 @@ private class LocationMapController(
     private var started = false
     private var resumed = false
     private var destroyed = false
+    private val avatarScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val avatarSlots = Semaphore(4)
+    private val avatarJobs = mutableMapOf<String, Job>()
+    private val avatars = mutableMapOf<String, Bitmap>()
+    private val failedAvatars = mutableSetOf<String>()
     private val imageKeys = mutableSetOf<String>()
     val view: MapView
     private val memoryCallbacks = object : ComponentCallbacks {
@@ -201,6 +216,7 @@ private class LocationMapController(
         bottomInset = if (side > 0) px(74) else bottom
         map?.uiSettings?.setAttributionMargins(leftInset + px(12), px(8), px(12), bottomInset + px(10))
         if (retry != retryRequest) {
+            failedAvatars.clear()
             retryRequest = retry
             loadStyle()
             return
@@ -259,12 +275,22 @@ private class LocationMapController(
 
     private fun updatePins() {
         val loaded = style ?: return
+        val paths = offers.mapNotNull { it.avatarPath }.toSet()
+        avatars.keys.retainAll(paths)
+        failedAvatars.retainAll(paths)
+        (avatarJobs.keys - paths).forEach { avatarJobs.remove(it)?.cancel() }
+        val activeKeys = mutableSetOf<String>()
         val features = offers.mapNotNull { box ->
             val location = box.location
             val chosen = box.id == selectedId
-            val key = "price-${box.id}-${box.priceLabel}-$chosen"
-            val label = box.priceLabel
-            if (imageKeys.add(key)) loaded.addImage(key, pricePin(label, chosen))
+            val image = avatars[box.avatarPath]
+            val key = "pin-${box.id}-${box.storeName}-${box.priceLabel}-${box.avatarPath}-$chosen-${image != null}"
+            activeKeys += key
+            if (imageKeys.add(key)) {
+                val bitmap = if (mode == LocationMapMode.BROWSE && box.storeName != null)
+                    avatarPin(box.storeName, image, chosen) else pricePin(box.priceLabel, chosen)
+                loaded.addImage(key, bitmap)
+            }
             Feature.fromGeometry(Point.fromLngLat(location.longitude, location.latitude)).apply {
                 addNumberProperty("boxId", box.id)
                 addNumberProperty("order", if (chosen) 1 else 0)
@@ -274,6 +300,23 @@ private class LocationMapController(
         loaded.getSourceAs<GeoJsonSource>(SOURCE)?.setGeoJson(FeatureCollection.fromFeatures(features))
         loaded.getLayerAs<SymbolLayer>(PINS)?.setFilter(Expression.neq(Expression.get("boxId"), Expression.literal(selectedId ?: -1)))
         loaded.getLayerAs<SymbolLayer>(SELECTED_PIN)?.setFilter(Expression.eq(Expression.get("boxId"), Expression.literal(selectedId ?: -1)))
+        (imageKeys - activeKeys).forEach { loaded.removeImage(it); imageKeys.remove(it) }
+        for (path in paths) {
+            if (path in avatars || path in avatarJobs || path in failedAvatars) continue
+            avatarJobs[path] = avatarScope.launch(start = CoroutineStart.LAZY) {
+                val bitmap = try {
+                    avatarSlots.withPermit {
+                        val request = ImageRequest.Builder(context).data(ApiImage(path)).size(96).allowHardware(false).build()
+                        (SingletonImageLoader.get(context).execute(request) as? SuccessResult)?.image?.toBitmap()
+                    }
+                } catch (cancelled: CancellationException) { throw cancelled }
+                catch (_: Exception) { null }
+                if (bitmap == null) failedAvatars += path else avatars[path] = bitmap
+                avatarJobs.remove(path)
+                if (!destroyed && bitmap != null) updatePins()
+            }
+            avatarJobs[path]?.start()
+        }
     }
 
     fun showPosition(point: GeoPoint?) {
@@ -331,6 +374,36 @@ private class LocationMapController(
         if (animate) ready.easeCamera(update, 450) else ready.moveCamera(update)
     }
 
+    private fun avatarPin(name: String, image: Bitmap?, selected: Boolean): Bitmap {
+        val size = px(if (selected) 46 else 36)
+        val tail = px(7)
+        val result = createBitmap(size, size + tail)
+        result.density = context.resources.displayMetrics.densityDpi
+        val canvas = Canvas(result)
+        val center = size / 2f
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+        paint.color = if (selected) Color.rgb(0, 94, 79) else Color.WHITE
+        canvas.drawPath(Path().apply {
+            moveTo(center - tail, size - tail.toFloat()); lineTo(center, size + tail.toFloat())
+            lineTo(center + tail, size - tail.toFloat()); close()
+        }, paint)
+        canvas.drawCircle(center, center, center, paint)
+        val radius = center - px(if (selected) 3 else 2)
+        canvas.clipPath(Path().apply { addCircle(center, center, radius, Path.Direction.CW) })
+        if (image != null) {
+            val inset = center - radius
+            canvas.drawBitmap(image, null, RectF(inset, inset, size - inset, size - inset), paint)
+        } else {
+            canvas.drawColor(Color.rgb(217, 237, 226))
+            paint.color = Color.rgb(0, 85, 72)
+            paint.textSize = size * .47f
+            paint.typeface = Typeface.DEFAULT_BOLD
+            paint.textAlign = Paint.Align.CENTER
+            canvas.drawText(name.trim().take(1).uppercase(), center, center - (paint.ascent() + paint.descent()) / 2, paint)
+        }
+        return result
+    }
+
     private fun pricePin(label: String, selected: Boolean): Bitmap {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 11f, context.resources.displayMetrics)
@@ -375,6 +448,7 @@ private class LocationMapController(
         if (resumed) view.onPause()
         if (started) view.onStop()
         destroyed = true
+        avatarScope.cancel()
         context.unregisterComponentCallbacks(memoryCallbacks)
         view.onDestroy()
     }

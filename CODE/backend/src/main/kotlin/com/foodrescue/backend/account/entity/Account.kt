@@ -28,5 +28,7 @@ class Account(
     var statusReason: String? = null,
 
     @field:Column(name = "status_changed_at", nullable = true)
-    var statusChangedAt: java.time.Instant? = null
+    var statusChangedAt: java.time.Instant? = null,
+    @field:Column(name = "avatar_file_id")
+    var avatarFileId: java.util.UUID? = null
 ) : MutableEntity()

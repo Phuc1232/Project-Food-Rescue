@@ -42,5 +42,7 @@ class Store(
     var statusReason: String? = null,
 
     @field:Column(name = "status_changed_at", nullable = true)
-    var statusChangedAt: Instant? = null
+    var statusChangedAt: Instant? = null,
+    @field:Column(name = "avatar_file_id")
+    var avatarFileId: java.util.UUID? = null
 ) : MutableEntity()

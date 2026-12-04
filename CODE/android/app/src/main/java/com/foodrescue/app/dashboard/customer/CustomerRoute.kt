@@ -66,6 +66,7 @@ internal fun CustomerRoute(
     onInvitationAccepted: suspend () -> Unit = {},
     onChangePassword: (() -> Unit)? = null,
     auth: com.foodrescue.app.feature.auth.domain.AuthRepository? = null,
+    onAvatarChanged: suspend () -> Unit = {},
 ) {
     var navigation by rememberSaveable(stateSaver = NavigationSaver) { mutableStateOf(CustomerNavigation()) }
     var modal by rememberSaveable { mutableStateOf<String?>(null) }
@@ -99,6 +100,17 @@ internal fun CustomerRoute(
     val reservation = bookingState.reservations.firstOrNull { it.id == reservationId }
     val paymentId = navigation.current?.takeIf { it.startsWith("payment:") }?.substringAfter(':')
     val paymentReservation = bookingState.reservations.firstOrNull { it.id == paymentId && it.cancelledAtMillis == null }
+    val checkout = paymentReservation ?: reservation
+    var celebrating by remember(profile.email) { mutableStateOf<String?>(null) }
+    LaunchedEffect(checkout?.id, checkout?.serverStatus) {
+        if (checkout != null && booking.consumeCelebration(checkout)) celebrating = checkout.id
+    }
+    if (checkout != null && celebrating == checkout.id) {
+        OrderSuccessCelebration(checkout.quantity, checkout.boxSnapshot?.store.orEmpty()) {
+            celebrating = null
+            if (paymentId != null) navigation = navigation.back().open("reservation:" + checkout.id)
+        }
+    }
     val paymentBox = paymentReservation?.boxSnapshot ?: bookingState.catalog.firstOrNull { it.id == paymentReservation?.boxId }
     val cancelId = navigation.current?.takeIf { it.startsWith("cancel:") }?.substringAfter(':')
     val refundId = navigation.current?.takeIf { it.startsWith("refund:") }?.substringAfter(':')
@@ -152,7 +164,7 @@ internal fun CustomerRoute(
             onSubmitted = { navigation = navigation.back().open("complaints").open("complaint:$it") },
             onOrders = { navigation = navigation.selectTab(2) }, modifier = modifier)
     } else if (navigation.current == "profile") {
-        EditCustomerProfileScreen(profile, back, onProfile, phoneIsLocal = auth != null)
+        EditCustomerProfileScreen(profile, back, onProfile, phoneIsLocal = auth != null, onAvatarChanged = onAvatarChanged)
     } else if (cancelId != null) {
         if (booking.remoteOrders) LaunchedEffect(cancelId) { booking.loadCancellation(cancelId) }
         CancelOrderScreen(bookingState, cancelId, back, booking::chooseCancellationReason, booking::changeCancellationNote,
@@ -265,7 +277,7 @@ internal fun CustomerRoute(
                         onLogout()
                     }, onPartner, isPartner, onStaff, notificationBadge = notifications?.state?.badge,
                         onNotifications = if (notifications?.state?.available == true) ({ open("notifications") }) else null,
-                        onChangePassword = onChangePassword, extra = {
+                        onAvatarChanged = onAvatarChanged, onChangePassword = onChangePassword, extra = {
                         if (auth != null) com.foodrescue.app.feature.auth.presentation.DeviceSessionsCard(auth, onLogout)
                         if (invitations != null) {
                             LaunchedEffect(invitations) { invitations.refresh() }
@@ -283,10 +295,12 @@ internal fun CustomerRoute(
         }
     }
     if (modal != null) ModalBottomSheet(onDismissRequest = { modal = null },
+        sheetGesturesEnabled = modal != "filters",
+        dragHandle = if (modal == "filters") null else ({ BottomSheetDefaults.DragHandle() }),
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = colors.surface,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)) {
         when (modal) {
-            "filters" -> FilterSheet(state) { vm.filters(it); modal = null }
+            "filters" -> FilterSheet(state, onClose = { modal = null }) { vm.filters(it); modal = null }
             "area" -> CustomerAreaSheet(state, locationSource,
                 { vm.district(it); viewport = emptyList(); modal = null },
                 { vm.location(it); viewport = emptyList(); modal = null },
