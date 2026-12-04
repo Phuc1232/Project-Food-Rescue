@@ -46,3 +46,37 @@ function simplifyOpen(points, toleranceMetres) {
   return [...keep].sort((a, b) => a - b).map(index => points[index]);
 }
 
+function simplifyRing(field) {
+  const values = field.trim().split(/\s+/).map(Number);
+  if (values.length % 2 || !values.every(Number.isSafeInteger)) {
+    throw new Error('Invalid coordinate pair');
+  }
+  const points = [];
+  for (let i = 0; i < values.length; i += 2) {
+    points.push([values[i] / 1e6, values[i + 1] / 1e6]);
+  }
+  const first = points[0];
+  const end = points.at(-1);
+  if (!first || first[0] !== end[0] || first[1] !== end[1]) {
+    throw new Error('Expected a closed polygon ring');
+  }
+  // Split the closed loop into two open arcs before simplifying them.
+  let far = 0;
+  let max = 0;
+  for (let i = 1; i < points.length - 1; i++) {
+    const distance = squaredDistance(points[i], first, first);
+    if (distance > max) {
+      max = distance;
+      far = i;
+    }
+  }
+  // The reader fits each outline into a small panel. Keep finer details of
+  // smaller wards; these display shapes are independent of pickup validation.
+  const toleranceMetres = Math.max(6, Math.sqrt(max) / 100);
+  const left = simplifyOpen(points.slice(0, far + 1), toleranceMetres);
+  const right = simplifyOpen(points.slice(far), toleranceMetres);
+  const ring = left.concat(right.slice(1));
+  // Retain the original outline of islands too small for this tolerance.
+  return ring.length >= 4 ? ring : points;
+}
+
