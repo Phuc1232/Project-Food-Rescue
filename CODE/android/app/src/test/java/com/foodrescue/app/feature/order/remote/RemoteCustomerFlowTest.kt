@@ -34,6 +34,7 @@ class RemoteCustomerFlowTest {
     private var orderStatus = "PENDING_PAYMENT"
     @Volatile private var paymentStatus = "READY"
     private var placeStatus = 201
+    private var coordinateFields = ""
     private val batch = "0b6d7a0e-1111-4c1b-9a51-000000000001"
     private val store = "5a1c3f00-2222-4c1b-9a51-000000000002"
     private val order = "9e9e9e9e-3333-4c1b-9a51-000000000003"
@@ -41,7 +42,7 @@ class RemoteCustomerFlowTest {
     private fun json(code: Int, body: String) = MockResponse.Builder().code(code).addHeader("Content-Type", "application/json").body(body).build()
     private fun orderView() = """{"id":"$order","orderCode":"FR123456","status":"$orderStatus","storeId":"$store","storeName":"Tiệm An","batchId":"$batch",
         "quantity":2,"unitPrice":50000,"totalAmount":100000,"minimumValuePerBox":120000,"currency":"VND","safetyWarnings":"Có sữa",
-        "pickupAddress":"1 Lê Lợi","pickupStartsAt":"2026-11-29T11:00:00Z","pickupEndsAt":"2026-11-29T12:00:00Z",
+        "pickupAddress":"1 Lê Lợi",${coordinateFields}"pickupStartsAt":"2026-11-29T11:00:00Z","pickupEndsAt":"2026-11-29T12:00:00Z",
         "holdExpiresAt":"2026-11-29T08:10:00Z","acceptedAt":"2026-11-29T08:00:00Z",
         "policy":{"version":3,"noShowRetentionRate":0.5,"noShowRetentionAmount":50000,"disputeWindowHours":48,"cancellationTerms":"","refundTerms":""},
         "statusReason":null,"statusChangedAt":"2026-11-29T08:02:00Z"}"""
@@ -96,6 +97,25 @@ class RemoteCustomerFlowTest {
         val http = HttpClientFactory(ApiConfig(server.url("/").toString()), InMemoryTokenStore(TokenPair("t", 0, "r", 0)), SessionEvents())
         val catalog = RemoteCatalogRepository(http.create(), clock = { now })
         return catalog to RemoteCustomerOrderGateway(http.create(), catalog, files)
+    }
+
+    @Test fun `paid order directions survive empty catalog and never adopt a newer store pin`() = runBlocking {
+        orderStatus = "CONFIRMED"
+        val (catalog, gateway) = stack()
+        coordinateFields = """"pickupLatitude":10.78,"pickupLongitude":106.75,"""
+        val orderPin = gateway.refresh(order).boxSnapshot!!.location!!
+        assertEquals(10.78, orderPin.latitude, 0.0)
+        assertEquals(106.75, orderPin.longitude, 0.0)
+        assertEquals("1 Lê Lợi", orderPin.address)
+
+        catalog.refresh(force = true)
+        assertNotEquals(orderPin, catalog.getBoxes().single().location)
+        for (fields in listOf("", """"pickupLatitude":10.78,""", """"pickupLatitude":99,"pickupLongitude":106.75,""")) {
+            coordinateFields = fields
+            val historical = gateway.refresh(order)
+            assertNull(historical.boxSnapshot!!.location)
+            assertEquals("1 Lê Lợi", historical.pickupAddress)
+        }
     }
 
     @Test fun `preview reads authoritative price pickup and policy before a hold exists`() = runBlocking {

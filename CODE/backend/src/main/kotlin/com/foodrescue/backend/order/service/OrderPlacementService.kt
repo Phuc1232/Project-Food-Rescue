@@ -111,7 +111,8 @@ class OrderPlacementService(private val outbox: NotificationOutboxService,
         val order = orders.saveAndFlush(CustomerOrder(customer, batch.store, batch, codes.next(), r.quantity, OrderStatus.PENDING_PAYMENT, holdUntil,
             batch.sellingPrice, batch.sellingPrice * BigDecimal(r.quantity), batch.minimumValue, "VND", warnings, batch.store.address,
             batch.pickupStartsAt, batch.pickupEndsAt, policy, policy.commissionRate, policy.noShowRetentionRate, policy.disputeWindowHours,
-            policy.cancellationTerms, policy.refundTerms, now, idempotencyKey = key))
+            policy.cancellationTerms, policy.refundTerms, now, idempotencyKey = key,
+            pickupLatitudeSnapshot = batch.store.latitude, pickupLongitudeSnapshot = batch.store.longitude))
         allocations.saveAll(held.map { BoxAllocation(batch.store, order, it, batch, AllocationStatus.HELD, now, holdUntil) })
         held.forEach { it.status = BoxStatus.RESERVED }
         boxes.saveAllAndFlush(held)

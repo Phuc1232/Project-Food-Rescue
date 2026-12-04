@@ -1,6 +1,9 @@
 package com.foodrescue.app.feature.order.presentation
 
+import android.app.Activity
+import android.app.Instrumentation
 import android.content.ClipboardManager
+import android.content.Intent
 import android.graphics.Bitmap
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.asAndroidBitmap
@@ -55,6 +58,52 @@ class OrderScreenTest {
         compose.onNodeWithText("Chỉ đường đến cửa hàng").performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Xem thanh toán").performClick()
         assertEquals(1, payments)
+    }
+
+    @Test fun oldPaidOrderSearchesItsRecordedAddressEvenWhenCatalogHasAPin() {
+        val address = "2/5 Võ Oanh, phường Thạnh Mỹ Tây"
+        detail(paid.copy(serverStatus = "CONFIRMED", pickupAddress = address))
+        compose.onNodeWithText(address).performScrollTo().assertIsDisplayed()
+        val link = clickMapButton("Tìm địa chỉ trên bản đồ")
+        assertEquals("/maps/search/", link.path)
+        assertEquals(address, link.getQueryParameter("query"))
+        compose.onNodeWithText("Chỉ đường đến cửa hàng").assertDoesNotExist()
+    }
+
+    @Test fun newPaidOrderOffersDirectionsToItsRecordedPin() {
+        val pin = com.foodrescue.app.core.common.PickupLocation(10.78, 106.75, "12 Lê Lợi")
+        detail(paid.copy(serverStatus = "CONFIRMED", boxSnapshot = boxes.first().copy(location = pin), pickupAddress = pin.address))
+        compose.onNodeWithText(pin.address).performScrollTo().assertIsDisplayed()
+        val link = clickMapButton("Chỉ đường đến cửa hàng")
+        assertEquals("/maps/dir/", link.path)
+        assertEquals("10.78,106.75", link.getQueryParameter("destination"))
+    }
+
+    private fun clickMapButton(label: String): android.net.Uri {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        var opened: Intent? = null
+        val monitor = object : Instrumentation.ActivityMonitor() {
+            override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? {
+                if (intent.action != Intent.ACTION_VIEW) return null
+                opened = intent
+                return Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null)
+            }
+        }
+        instrumentation.addMonitor(monitor)
+        try {
+            compose.onNodeWithText(label).performScrollTo().assertIsEnabled().performClick()
+            compose.waitForIdle()
+            assertEquals("com.google.android.apps.maps", opened?.`package`)
+            return requireNotNull(opened?.data)
+        } finally {
+            instrumentation.removeMonitor(monitor)
+        }
+    }
+
+    @Test fun orderWithoutAnAddressOrPinExplainsWhyDirectionsAreUnavailable() {
+        detail(paid.copy(serverStatus = "CONFIRMED"))
+        compose.onNodeWithText("Đơn này chưa có địa chỉ nhận hộp.").performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Chỉ đường đến cửa hàng").performScrollTo().assertIsNotEnabled()
     }
 
     @Test fun unpaidHoldHasNoPickupCodeAndStillRequiresCancellationConfirmation() {

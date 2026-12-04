@@ -48,6 +48,7 @@ internal data class BoxReservation(
     val serverStatus: String? = null,
     val orderCode: String? = null,
     val refundHistory: List<String> = emptyList(),
+    val pickupAddress: String? = null,
 ) {
     init {
         require(id.isNotBlank() && quantity > 0)

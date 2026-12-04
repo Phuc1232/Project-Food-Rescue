@@ -165,7 +165,7 @@ internal class RemoteCustomerOrderGateway(
                 RemoteCatalogRepository.hours(start) + "–" + RemoteCatalogRepository.hours(end), known?.description.orEmpty(),
                 view.safetyWarnings, RemoteCatalogRepository.CITY, -1, RemoteCatalogRepository.hourOf(start),
                 RemoteCatalogRepository.initials(view.storeName),
-                known?.location,
+                pickupLocationOrNull(view.pickupLatitude, view.pickupLongitude, view.pickupAddress.ifBlank { view.storeName }),
                 stableIntId(view.storeId), RemoteCatalogRepository.hourOf(end), view.batchId, 0, start, start, end, known?.coverPath),
             noShow = if (view.status == "NO_SHOW") NoShowReceipt("server-${view.id}", emptyList(), view.statusReason.orEmpty().take(500),
                 "store", "Cửa hàng", maxOf(changed, end)) else null,
@@ -174,11 +174,9 @@ internal class RemoteCustomerOrderGateway(
                 cancellationTerms = view.policy.cancellationTerms, refundTerms = view.policy.refundTerms, serverManaged = true),
             serverPickupCode = pickup?.code?.takeIf { pickup.usable },
             serverStatus = view.status, orderCode = view.orderCode,
-        ).also { pickupAddresses[view.id] = view.pickupAddress }
+            pickupAddress = view.pickupAddress.trim().ifEmpty { null },
+        )
     }
-
-    /** Address text of each order (OrderView has no coordinates). */
-    val pickupAddresses = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     private companion object {
         val PICKUP_STATUSES = setOf("CONFIRMED", "HANDOVER_IN_PROGRESS", "PENDING_NO_SHOW")
@@ -186,5 +184,7 @@ internal class RemoteCustomerOrderGateway(
     }
 }
 
-internal fun pickupLocationOrNull(lat: Double?, lng: Double?, address: String) =
-    if (lat != null && lng != null && address.isNotBlank()) PickupLocation(lat, lng, address) else null
+private fun pickupLocationOrNull(lat: Double?, lng: Double?, address: String): PickupLocation? {
+    if (lat == null || lng == null || lat !in -90.0..90.0 || lng !in -180.0..180.0) return null
+    return PickupLocation(lat, lng, address.ifBlank { "Điểm nhận hộp" })
+}

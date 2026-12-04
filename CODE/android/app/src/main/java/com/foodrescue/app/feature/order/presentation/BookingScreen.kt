@@ -78,7 +78,7 @@ internal fun BookingScreen(
             Text("Giá trị thực phẩm tối thiểu: " + money(bookingTotal(box.minimumValue, draft.quantity)),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        BookingPickupCard(box, draft.pickup)
+        BookingPickupCard(box.location?.address ?: box.district, draft.pickup)
         FoodRescueCard {
             Text("Thanh toán", style = MaterialTheme.typography.titleMedium)
             Text("QR payOS", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)

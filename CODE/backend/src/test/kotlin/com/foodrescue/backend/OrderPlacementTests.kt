@@ -92,7 +92,11 @@ class OrderPlacementTests : StoreTestFixtures() {
 
     @Test fun `AC-06 snapshot survives later changes, policy must match`() {
         val batch = setup(); val c = user("customer@example.test")
-        val id = json(placeOrder(c, batch, 1))["id"].asString()
+        val placed = json(placeOrder(c, batch, 1))
+        val id = placed["id"].asString()
+        assertEquals(10.7769, placed["pickupLatitude"].asDouble())
+        assertEquals(106.7009, placed["pickupLongitude"].asDouble())
+        jdbc.update("update store set address='New address', latitude=10.8, longitude=106.8 where id=?", UUID.fromString(store))
         call("/api/v1/stores/$store/sale-batches/$batch/status", "POST", mapOf("action" to "PAUSE"), owner)
         val v = json(call("/api/v1/stores/$store/sale-batches/$batch", token = owner))["version"].asLong()
         assertEquals(409, call("/api/v1/stores/$store/sale-batches/$batch", "PATCH", mapOf("version" to v, "sellingPrice" to 45000), owner).statusCode()) // has orders
@@ -100,11 +104,28 @@ class OrderPlacementTests : StoreTestFixtures() {
             "disputeWindowHours" to 48, "cancellationTerms" to "x", "refundTerms" to "y", "reason" to "z"), admin)
         assertEquals(201, r.statusCode(), r.body())
         val o = json(call("/api/v1/orders/$id", token = c))
+        assertEquals("12 Lê Lợi, Phường Sài Gòn, Quận 1, TP.HCM", o["pickupAddress"].asString())
+        assertEquals(placed["pickupLatitude"], o["pickupLatitude"])
+        assertEquals(placed["pickupLongitude"], o["pickupLongitude"])
         assertEquals(1, o["policy"]["version"].asInt()); assertEquals(0.5, o["policy"]["noShowRetentionRate"].asDouble()); assertEquals(30000, o["unitPrice"].asInt())
         call("/api/v1/stores/$store/sale-batches/$batch/status", "POST", mapOf("action" to "RESUME"), owner)
         val stale = placeOrder(c, batch, 1, policyVersion = 1)
         assertEquals("POLICY_CHANGED", json(stale)["code"].asString()); assertEquals("2", json(stale)["fieldErrors"][0]["message"].asString())
         assertEquals(201, placeOrder(c, batch, 1, policyVersion = 2).statusCode())
+    }
+
+    @Test fun `legacy paid order keeps its address without borrowing coordinates from the store`() {
+        val batch = setup()
+        val customer = user("legacy@example.test")
+        val id = order(store, batch, "legacy@example.test")
+        jdbc.update("update store set address='New address', latitude=10.8, longitude=106.8 where id=?", UUID.fromString(store))
+        val response = call("/api/v1/orders/$id", token = customer)
+        assertEquals(200, response.statusCode(), response.body())
+        val view = json(response)
+        assertEquals("CONFIRMED", view["status"].asString())
+        assertEquals("12 Lê Lợi, Phường Sài Gòn, Quận 1, TP.HCM", view["pickupAddress"].asString())
+        assertTrue(view.path("pickupLatitude").isNull || view.path("pickupLatitude").isMissingNode)
+        assertTrue(view.path("pickupLongitude").isNull || view.path("pickupLongitude").isMissingNode)
     }
 
     @Test fun `AC-07 closed offers, quantities, own store, auth`() {

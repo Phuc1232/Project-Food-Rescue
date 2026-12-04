@@ -106,5 +106,11 @@ class CustomerOrder(
     var statusReason: String? = null,
 
     @field:Column(name = "status_changed_at", nullable = true)
-    var statusChangedAt: Instant? = null
+    var statusChangedAt: Instant? = null,
+
+    @field:Column(name = "pickup_latitude_snapshot", precision = 10, scale = 7, updatable = false)
+    val pickupLatitudeSnapshot: BigDecimal? = null,
+
+    @field:Column(name = "pickup_longitude_snapshot", precision = 10, scale = 7, updatable = false)
+    val pickupLongitudeSnapshot: BigDecimal? = null
 ) : MutableEntity()

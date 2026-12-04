@@ -101,13 +101,11 @@ internal fun ReservationScreen(
             Text("Số lượng: " + reservation.quantity + " hộp", style = MaterialTheme.typography.bodyLarge)
             BookingAmount("Tổng tiền", reservation.total)
         }
-        if (box != null) {
-            BookingPickupCard(box, reservation.pickup)
-            if (status == OrderStatus.WAITING_PICKUP) PickupDirectionsButton(box.location)
-        } else FoodRescueCard {
-            Text("Giờ nhận tại cửa hàng", style = MaterialTheme.typography.titleMedium)
-            Text(bookingDate(reservation.pickup.startMillis) + "\n" + bookingHours(reservation.pickup))
-            Text("Thông tin cửa hàng hiện không khả dụng.", style = MaterialTheme.typography.bodySmall)
+        val pickupBox = reservation.boxSnapshot ?: box?.takeUnless { reservation.isRemote }
+        val pickupAddress = reservation.pickupAddress ?: pickupBox?.location?.address
+        BookingPickupCard(pickupAddress, reservation.pickup)
+        if (status == OrderStatus.WAITING_PICKUP) {
+            PickupDirectionsButton(pickupBox?.location, fallbackAddress = pickupAddress)
         }
         FoodRescueCard {
             Text("Thông tin thanh toán", style = MaterialTheme.typography.titleMedium)

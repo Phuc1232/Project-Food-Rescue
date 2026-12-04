@@ -9,7 +9,7 @@ class MapDirectionsTest {
 
     @Test fun fallsBackToBrowserWithTheSameDestination() {
         val attempts = mutableListOf<Pair<String, String?>>()
-        val opened = openDirectionsWithFallback(destination) { url, app ->
+        val opened = openMapWithFallback(directionsUrl(destination)) { url, app ->
             attempts += url to app
             app == null
         }
@@ -23,8 +23,19 @@ class MapDirectionsTest {
 
     @Test fun nativeSuccessDoesNotOpenBrowserAndMissingHandlersReportFailure() {
         var attempts = 0
-        assertTrue(openDirectionsWithFallback(destination) { _, _ -> attempts++; true })
+        assertTrue(openMapWithFallback(directionsUrl(destination)) { _, _ -> attempts++; true })
         assertEquals(1, attempts)
-        assertFalse(openDirectionsWithFallback(destination) { _, _ -> false })
+        assertFalse(openMapWithFallback(directionsUrl(destination)) { _, _ -> false })
+    }
+
+    @Test fun addressSearchPreservesVietnameseAndReservedCharactersThroughBrowserFallback() {
+        val address = "2/5 Võ Oanh & ngõ #1, TP. Hồ Chí Minh"
+        val url = addressSearchUrl(address)
+        assertTrue(url.startsWith("https://www.google.com/maps/search/?api=1&query="))
+        val query = java.net.URI(url).rawQuery.split('&').single { it.startsWith("query=") }
+        assertEquals(address, java.net.URLDecoder.decode(query.removePrefix("query="), "UTF-8"))
+        val attempts = mutableListOf<Pair<String, String?>>()
+        assertTrue(openMapWithFallback(url) { target, app -> attempts += target to app; app == null })
+        assertEquals(listOf(url to GOOGLE_MAPS_PACKAGE, url to null), attempts)
     }
 }

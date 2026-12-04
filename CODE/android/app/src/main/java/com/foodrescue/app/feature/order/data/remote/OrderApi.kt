@@ -59,6 +59,7 @@ internal fun OrderCancellationDto.toCancellationRequest() = CancellationRequest(
     val safetyWarnings: String = "", val pickupAddress: String = "", val pickupStartsAt: String, val pickupEndsAt: String,
     val holdExpiresAt: String, val acceptedAt: String, val policy: PolicySummaryDto = PolicySummaryDto(),
     val statusReason: String? = null, val statusChangedAt: String? = null,
+    val pickupLatitude: Double? = null, val pickupLongitude: Double? = null,
 )
 @Serializable internal data class OrderSummaryDto(val id: String, val orderCode: String, val status: String, val storeId: String = "",
     val storeName: String = "", val quantity: Int = 1, @Serializable(with = MoneySerializer::class) val totalAmount: Long = 0)

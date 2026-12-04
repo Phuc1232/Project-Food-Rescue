@@ -48,7 +48,7 @@ internal fun BookingBoxSummary(box: CatalogBox, modifier: Modifier = Modifier) {
 }
 
 @Composable
-internal fun BookingPickupCard(box: CatalogBox, pickup: PickupWindow, modifier: Modifier = Modifier) {
+internal fun BookingPickupCard(address: String?, pickup: PickupWindow, modifier: Modifier = Modifier) {
     FoodRescueCard(modifier) {
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             FoodRescueGlyph(FoodRescueIcon.CLOCK, tint = MaterialTheme.colorScheme.primary)
@@ -57,7 +57,7 @@ internal fun BookingPickupCard(box: CatalogBox, pickup: PickupWindow, modifier: 
         Text(bookingHours(pickup), style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.primary)
         Text(bookingDate(pickup.startMillis), style = MaterialTheme.typography.bodyLarge)
         HorizontalDivider()
-        Text(box.location?.address ?: box.district, style = MaterialTheme.typography.bodyMedium)
+        Text(address ?: "Đơn này chưa có địa chỉ nhận hộp.", style = MaterialTheme.typography.bodyMedium)
     }
 }
 
