@@ -25,3 +25,64 @@ for (const name of legacyAreas.sort(collator.compare)) {
   area.add(new Option(name, name));
 }
 
+function draw(ward) {
+  const ctx = canvas.getContext('2d');
+  canvas.setAttribute('aria-label', 'Hình dạng địa giới của ' + ward.name);
+  if (!ctx) return;
+  const width = canvas.width;
+  const height = canvas.height;
+  ctx.clearRect(0, 0, width, height);
+  // Equirectangular projection at the latitude of this ward.
+  const points = ward.polygons.flat(2);
+  let west = Infinity, east = -Infinity, north = -Infinity, south = Infinity;
+  for (const [lon, lat] of points) {
+    west = Math.min(west, lon);
+    east = Math.max(east, lon);
+    north = Math.max(north, lat);
+    south = Math.min(south, lat);
+  }
+  const latitudeScale = Math.cos((north + south) * Math.PI / 360);
+  const dx = (east - west) * latitudeScale;
+  const dy = north - south;
+  const scale = Math.min((width - 48) / dx, (height - 48) / dy);
+  if (!Number.isFinite(scale)) return;
+  const left = (width - dx * scale) / 2;
+  const top = (height - dy * scale) / 2;
+  ctx.fillStyle = '#bcdcab';
+  ctx.strokeStyle = '#205d49';
+  ctx.lineWidth = 1.8;
+  ctx.lineJoin = 'round';
+  for (const polygon of ward.polygons) {
+    ctx.beginPath();
+    for (const ring of polygon) {
+      for (const [i, point] of ring.entries()) {
+        const x = left + (point[0] - west) * latitudeScale * scale;
+        const y = top + (north - point[1]) * scale;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+    }
+    ctx.fill('evenodd');
+    ctx.stroke();
+  }
+}
+
+function currentCode() {
+  return /^#p-(\d{5})$/.exec(location.hash)?.[1];
+}
+
+function show(ward) {
+  selected = ward;
+  card.hidden = !ward;
+  for (const link of list.querySelectorAll('a')) {
+    if (link.dataset.code === ward?.code) link.setAttribute('aria-current', 'true');
+    else link.removeAttribute('aria-current');
+  }
+  if (!ward) return;
+  title.textContent = ward.name;
+  meta.textContent = 'Mã ' + ward.code + ' · Khu vực cũ: ' + ward.areas.join(', ');
+  permalink.href = '#p-' + ward.code;
+  draw(ward);
+}
+
